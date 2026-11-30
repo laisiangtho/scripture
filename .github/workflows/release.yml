@@ -350,7 +350,9 @@ jobs:
         run: |
           sdkmanager=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)
           if [ -z "$sdkmanager" ]; then echo "::error::no sdkmanager under $ANDROID_HOME/cmdline-tools"; exit 1; fi
-          yes | "$sdkmanager" --licenses > /dev/null
+          # yes ends on SIGPIPE once sdkmanager stops reading; under pipefail
+          # that alone would fail the step.
+          (yes || true) | "$sdkmanager" --licenses > /dev/null
           "$sdkmanager" --install "ndk;28.2.13676358"
           echo "NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable

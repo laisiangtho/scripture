@@ -23,6 +23,7 @@
     "preview": "vite preview",
     "tauri:web": "vite build --config vite.tauri.config.js",
     "tauri:serve": "vite --config vite.tauri.config.js",
+    "tauri": "tauri",
     "app": "tauri dev",
     "app:build": "tauri build",
     "app:android": "tauri android build",
