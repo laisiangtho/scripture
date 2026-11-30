@@ -448,7 +448,29 @@ export async function installFromLibrary(page, identify, { timeout = 60000 } = {
   if (!(await row.count())) {
     await page.locator('.lib-tab[data-page="more"]').click();
     await page.locator('.lib-src[data-source="catalog"]').click();
-    await row.first().waitFor();
+    await row.first().waitFor().catch(async (err) => {
+      // Say why, rather than only that it timed out: how many such rows there
+      // are, how big, and what above them is hidden or has no size.
+      const why = await page.evaluate((id) => {
+        const rows = [...document.querySelectorAll(`.library-item[data-identify="${id}"]`)];
+        const describe = (el) => {
+          const r = el.getBoundingClientRect();
+          const s = getComputedStyle(el);
+          return `${el.tagName.toLowerCase()}.${[...el.classList].join('.')} ${Math.round(r.width)}×${Math.round(r.height)} display:${s.display} visibility:${s.visibility}${el.hidden ? ' [hidden]' : ''}`;
+        };
+        const lines = [`${rows.length} row(s); ${document.querySelectorAll('.library-item').length} library items in all; active source ${document.querySelector('.lib-src[aria-pressed="true"], .lib-src.is-on')?.dataset.source ?? '?'}`];
+        for (const el of rows.slice(0, 2)) {
+          lines.push(describe(el));
+          for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) {
+            const r = up.getBoundingClientRect();
+            const s = getComputedStyle(up);
+            if (up.hidden || s.display === 'none' || s.visibility !== 'visible' || r.width === 0 || r.height === 0) lines.push(`  hidden by ${describe(up)}`);
+          }
+        }
+        return lines.join('\n');
+      }, identify).catch((e) => `(could not inspect the page: ${e.message})`);
+      throw new Error(`${err.message}\n${why}`);
+    });
   }
   // Messages from an install before stay while the pointer is on them, and
   // on a phone the last one sits over this row's button; they are not what
