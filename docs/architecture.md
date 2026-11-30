@@ -2,7 +2,7 @@
 
 Status: the Phase 1 feature set and its shell behaviour are ported, and Phase 2 now goes past them (26.09.26.4) — see README.md for commands and layout. Phase 1 single-file `index.html` is preserved as git tag `v0.2.0`; Phase 2 intentionally drops the single-file / no-build-tools constraint.
 
-Targets: web (PWA over HTTPS) and desktop (Electron), sharing one UI codebase.
+Targets: web (PWA over HTTPS) and the app (Tauri: Windows, macOS, Linux, Android, iOS), sharing one UI codebase. The app replaced an Electron desktop build on 2026-11-30; section 9 says why and what changed.
 
 Beyond Phase 1, this build adds: a settings page features contribute their own rows to; a ribbon the reader arranges; palette verbs (`note ps 23:1-6`, `find mercy`); taking a passage out as Markdown, a citation or a printed sheet; verse cards drawn from templates the reader owns; study projects, which hold the passages a sermon or a lesson is made from; a public "Data and formats" document; and a first-run screen. Sections 3c-ii, 3c-iii, 3d-ii, 3d-iii, 3d-iv and 9e cover them.
 
@@ -262,7 +262,7 @@ nothing of Zolai), and fewer than 8% of strings identical to English.
 | **IndexedDB** | **Chosen** — quota is a large share of free disk; available in workers; atomic transactions |
 | OPFS | Deferred — same quota/eviction as IndexedDB; only worthwhile for SQLite-WASM full-text search later |
 | File System Access API | Rejected as primary — Chromium only, permission prompts |
-| Electron `fs` (`userData`) | Deferred — only if another app needs user-visible files |
+| Files in the app's data folder, through the shell | Deferred — only if iOS's limits on a webview's storage prove too small for whole translations (section 9, *Engines*) |
 
 Layout:
 
@@ -273,7 +273,7 @@ Layout:
 - Install / update: a worker fetches, validates, splits and writes everything in **one readwrite transaction**; the previous copy remains until the new one commits.
 - `navigator.storage.persist()` requested on first install. Safari evicts script-writable storage after 7 days of no interaction for non-installed sites; installed PWAs are exempt.
 - UI shows per-translation size and "Remove offline copy".
-- Electron uses the same IndexedDB code; the renderer is served from a custom `app://` protocol (standard + secure privileges), never `file://`.
+- The app uses the same IndexedDB code; Tauri serves the page from its own origin (`tauri://localhost`, or `http://tauri.localhost` on Windows and Android), never `file://`.
 
 ---
 
@@ -452,7 +452,7 @@ Two rules keep the rest honest. A stored id this build no longer has is dropped 
 
 ## 3d. Workspace, source mode and chrome
 
-- **Versioning**: `yy.mm.dd.build`. `scripts/version.mjs` writes `app/version.js` (display), `package.json` (`yy.m.d`, the semver npm and electron-builder need) and electron-builder's `buildVersion`. The version appears in Settings, in the About command and in the export envelope.
+- **Versioning**: `yy.mm.dd.build`. `scripts/version.mjs` writes `app/version.js` (display, and what the updater compares), `package.json` and `tauri.conf.json` (`yy.m.d`, the semver npm and the installers need), and the stores' build number, `yymmddbb`, into `bundle.android.versionCode` and `bundle.iOS.bundleVersion`. The Linux packages and the updater's manifest carry the build in semver's build metadata (`26.10.18+2`), which dpkg and rpm order after the day's earlier builds. The version appears in Settings, in the About command and in the export envelope.
 - **Tabs** each carry their own passage; the active tab mirrors into the shared state that the tree, status bar and panes read. Tabs, the active index, sidebar widths, chrome toggles, typography and mode are all in settings, so a session reopens as it was left.
 - **Detached windows** are in-app frames (`shell/floats.js`) holding the same leaf — or the same doc, mounted a second time — that the workspace builds. Not a second OS window: the web build has none, and one renderer keeps docked and floating from drifting apart.
 - **Dragging** (`shell/dragdrop.js`) is pointer-event based throughout: tab reorder, tab out of the strip (> 52 px below it) to detach with a preview of the window it would become, a detached window dragged back over the strip to dock, sidebar pane tabs reordered / moved to another row / moved to the other sidebar / dropped into a body half to split it, pane heads to swap panes, sidebar edges and row dividers to resize. Two rules hold every drag together, and both were learned from defects:
@@ -1563,18 +1563,20 @@ app/                      shared UI — never imports from targets/
 targets/
   csp.js                  production Content-Security-Policy
   web/                    index.html, main.js, platform.js, theme.css, manifest, sw.js, shell-plugin.js
-  desktop/                index.html, main.js, platform.js, theme.css, preload.js,
-                          electron/ (index, window, state, protocol, ipc)
+  tauri/                  index.html, main.js, platform.js, theme.css, speech.js
+    src-tauri/            the shell: lib.rs, commands.rs, policy.rs, update.rs,
+                          tauri.conf.json, capabilities/, icons/
+    plugins/speech/       Android's TextToSpeech, for read aloud
 public/                   category.json, book.json, icons
-assets/                   desktop packaging icon
+assets/                   the app's icon sources; linux/ AppStream metadata
 scripts/aliases.mjs  scripts/version.mjs
 test/                     unit + boundary tests, fixtures
   e2e/                    harness.mjs (server, browser, fixtures), app.test.mjs,
-                          perf.mjs (measurements), desktop.mjs (packaged app)
+                          perf.mjs (measurements), tauri.mjs (the app, over WebDriver)
 .github/workflows/        check.yml on every push, release.yml on a v-tag
 ```
 
-Toolchain: Vite 7 (electron-vite 5 supports Vite 5–7), electron-vite 5, Electron 44, electron-builder 26. No runtime dependencies.
+Toolchain: Vite 7, Tauri 2.12 (CLI from npm, crates from crates.io), Rust ≥ 1.90. No runtime npm dependencies; the page reaches the shell through `window.__TAURI__`, not Tauri's npm packages.
 
 ## 6b. Phase 1 shell
 
@@ -1599,13 +1601,13 @@ Two behaviours are deliberately not Phase 1's:
 Rule: shared code under `app/` never asks which target it runs in. Variation is decided once, in `targets/*/main.js`, by **composition**.
 
 ```js
-// targets/desktop/main.js
+// targets/tauri/main.js (abridged)
 /**
- * Desktop (Electron renderer) build composition.
+ * The app's page in the Tauri builds (desktop, Android, iOS).
  *
  * Differs from the web build only in what is listed here: an extra feature
- * (export-chapter, which needs a native save dialog), the desktop platform
- * services, and the desktop theme.
+ * (export-chapter, which needs a native save dialog), the platform services
+ * backed by the shell (platform.js), and the app's theme.
  */
 import { start } from '../../app/boot.js';
 import library from '../../app/features/library/index.js';
@@ -1644,7 +1646,7 @@ export default {
 
 - The command palette, menus and settings are built from registered features, so an absent feature leaves no dead UI.
 - `boot` throws at startup if a listed feature requires a capability the platform lacks (fail-fast, clear message naming feature and capability).
-- `test/boundaries.test.js` fails the suite if any file under `app/` imports from `targets/` or references `electron`, `window.lai`, `import.meta.env.MODE` or compares `platform.id`; and if `app/core/` touches the DOM, storage, `fetch` or `import.meta.glob`.
+- `test/boundaries.test.js` fails the suite if any file under `app/` imports from `targets/` or references Electron or Tauri, `window.__TAURI__`, `window.__LAI_NATIVE__`, `window.lai`, `import.meta.env.MODE` or compares `platform.id`; and if `app/core/` touches the DOM, storage, `fetch` or `import.meta.glob`.
 
 Verified: the web bundle contains no export-chapter code; the desktop accent token appears only in desktop CSS.
 
@@ -1660,21 +1662,109 @@ Trade-offs accepted:
 | Path | Content |
 |---|---|
 | `dist/web/` | Static PWA build |
-| `out/` | Compiled Electron main/preload/renderer |
-| `release/` | Installers (`.exe`, `.dmg`, AppImage) |
+| `dist/tauri/` | The app's page, embedded by the shell |
+| `targets/tauri/src-tauri/target/` | The shell's Rust build, and the installers under `release/bundle/` |
+| `targets/tauri/src-tauri/gen/` | The Android and iOS projects `tauri android init` / `tauri ios init` generate, and the capability schemas |
+| `release/` | The installers gathered under their published names (`scripts/collect-bundles.mjs`) |
 
-All three are git-ignored.
+All are git-ignored.
 
 ---
 
-## 9. Security (desktop)
+## 9. The app: Tauri
 
-- Renderer: `contextIsolation`, `sandbox`, no `nodeIntegration`; preload exposes only `saveFile`, `openExternal`, `appInfo`, `checkUpdate`, `fetchBytes` and the window-frame hint.
-- The window shows the app and nothing else: `will-navigate`, `will-redirect` and `will-frame-navigate` refuse any address that is not the app's (a link the app does not handle, a file dropped on the window), and `window.open` is refused, with https links handed to the system browser.
-- IPC handlers reject senders whose frame is not the app's; inputs are validated; `openExternal` and `fetchBytes` accept `https:` only, `fetchBytes` refuses a redirect off https, gives up on a server silent for 30 s, and stops at 150 MB.
-- "The app's" is decided by protocol and host (`isAppUrl` in `targets/desktop/electron/policy.js`), not by `URL.origin`: Node's URL gives every non-special scheme the origin `'null'`, so `app://lai`, `file:`, `data:` and `about:blank` would all compare equal. That was the first version, and a dropped file could replace the app and reach the bridge. `test/desktop-policy.test.js` holds the cases.
-- `app://` handler normalises paths and refuses anything outside `out/renderer/` (traversal requests return 404/403).
-- Production CSP on both targets: scripts and styles from `'self'`; `connect-src` is `'self'` and `https:` (see 3d-x-b) — fetched data is parsed, never executed.
+The desktop build was Electron until 2026-11-30; it is now Tauri, and the same
+build makes the Android and iOS apps. Decided then: Tauri on every system,
+Linux included; the window buttons drawn by the app on Windows and Linux; Android
+and iOS together; Tauri's updater, which installs in place. The plan and the
+reasons are in the project's `tauri-migration.md`.
+
+What changed and what did not. `app/` did not change beyond what any target
+could use: everything native was already one `platform` object with a handful
+of capabilities, and the new target implements the same ones
+(`targets/tauri/platform.js`) on the shell's commands
+(`src-tauri/src/commands.rs`):
+
+| Capability | Under Tauri |
+|---|---|
+| `saveFile` | The dialog plugin's save dialog, then the shell writes the file (on a phone, through the fs plugin, which knows Android's `content://` and iOS's security-scoped files) |
+| `openExternal` | The opener plugin, https only |
+| `appInfo` | The version from `app/version.js` (read by `build.rs`), Tauri's and the webview's versions, the system |
+| `fetchBytes` | reqwest in the shell: https only, redirects only to https and at most 10, 150 MB at most, given up after 30 s without a byte. The answer is the raw bytes (an `ArrayBuffer`), prefixed with the content type's length and the type |
+| `checkUpdate`, `installUpdate` | The updater plugin (below); desktop only |
+| `windowControls` | The window's own minimise, maximise, close and dragging, for the app-drawn caption (`app/shell/caption.js`) |
+| `backButton` | Android's Back, stepping back through the phone shell (`phone.systemBack()`) and leaving the app only from the reading |
+| `print: false` | A phone's webview opens no print dialog, so *Print a sheet* is not offered there |
+
+`window.__LAI_NATIVE__` (`{ os, frame }`) is set by the shell before the page's
+scripts run, because the band's layout depends on it and asking would mean
+waiting.
+
+### Security
+
+- Only the app's own window gets the commands (`capabilities/*.json`, `windows: ["main"]`, nothing for remote pages). Each command is its own permission (`build.rs`, `AppManifest`), and the plugins the shell uses — dialog, fs, opener, updater — are used from Rust only, after the shell's own checks; the page is granted nothing of them. `test/tauri.test.js` holds the capabilities to the command list; `test/e2e/tauri.mjs` shows the page refused when it calls a plugin itself.
+- The window shows the app and nothing else (`on_navigation`): an address that is not the app's — by scheme, host and port (`policy::is_app_url`) — is refused; an https one goes to the system browser. A file dropped on the window is taken by Tauri's drop handler and never navigated to.
+- The content policy is the web build's (`targets/csp.js`), set by Tauri from `tauri.conf.json` so it can add what its IPC needs; `test/tauri.test.js` holds the two equal.
+- `policy.rs` has the shell's rules and their tests (`cargo test`).
+
+### Engines
+
+Electron shipped one Chromium. Tauri uses the system's webview: WebView2 on
+Windows, Android's System WebView, WKWebView on macOS and iOS, WebKitGTK on
+Linux. The app's floor is the Safari 16.4 engine (macOS 13.3, iOS 16.4,
+WebKitGTK 2.40) and Chromium 111: `DecompressionStream('deflate-raw')`,
+`adoptedStyleSheets`, `:has()`, container queries and `color-mix()` all need
+it. `test/e2e/tauri.mjs` checks each in the real Linux webview, and the browser
+suites run in Playwright's WebKit as well as Chromium (`E2E_BROWSER=webkit`).
+
+Read aloud depends on the webview's `speechSynthesis`. Android's has none
+(Chromium issue 40417848), so the app adds a stand-in backed by Android's own
+TextToSpeech (`targets/tauri/speech.js`, `plugins/speech`), and the feature is
+the same code everywhere. Ubuntu's WebKitGTK has none either, and there is no
+stand-in yet: on Linux the command says read aloud is not available. Electron
+could read aloud on Linux where speech-dispatcher was installed; this is a loss
+there until a Linux stand-in is written (the same plugin, backed by
+speech-dispatcher).
+
+The status bar's storage figure reads "unknown" in WebKitGTK, which does not
+report an estimate.
+
+### Window
+
+No system title bar on Windows and Linux: the app draws minimise, maximise and
+close at the end of the band (`.caption`, 3 × 46 px, `--wc-w`), and the band
+moves the window. macOS keeps its traffic lights, inset over the band
+(`TitleBarStyle::Overlay`). WebKit and WebView2 ignore CSS `app-region`, so a
+press on the band's drag regions (`.band-drag`, minus its controls) starts the
+move from the page (`startDragging`), and a double click maximises. On
+Windows 11, hovering the app's maximise button does not show the Snap Layouts
+menu (the system's own button would); Win+Z still does.
+
+Window size, place and maximised state are kept by the window-state plugin,
+restored before the window is shown; a second launch focuses the open window
+(single-instance plugin).
+
+### Updates
+
+`latest.json` on the latest release names the version (`26.10.18+2`) and, for
+each system that installs itself, the installer and its signature, made with
+the release's private key (`TAURI_SIGNING_PRIVATE_KEY`); the public key is in
+`tauri.conf.json`, and a download whose signature does not match it is
+refused. The comparison is the app's own (`policy::is_newer`, against
+`app/version.js`), because semver calls two builds of one day equal. Windows
+(NSIS), macOS and an AppImage install the update and restart; a `.deb` or
+`.rpm` belongs to the package manager, and the reader gets the release page.
+A release stays a draft until every installer is attached, and a release with
+no desktop installers is never marked latest, so `releases/latest` always has
+a `latest.json`.
+
+### Readers coming from the Electron app
+
+Electron kept the library in Chromium's profile (`~/.config/Lai Siangtho`,
+`%APPDATA%\Lai Siangtho`, `~/Library/Application Support/Lai Siangtho`); Tauri's
+webview keeps its own, and cannot read that one. Translations download again;
+notes, marks, projects and settings move with the one-file export (Settings → *Your material*)
+made in the Electron app and restored in the new one.
 
 ---
 
@@ -1704,19 +1794,19 @@ Neither target downloads anything without being asked. The mechanism differs and
 |---|---|---|
 | Web | `updates` (`targets/web/register-sw.js`) | A new service worker installs and **waits**. The reader is offered *Reload*; `apply()` posts `take-over`, the worker calls `skipWaiting()`, and `controllerchange` reloads every open page of the app — not only the one where the reader said yes, since the new worker deletes the old build's cache and the host no longer has its hashed files. The first worker ever installed takes over a page that had none, and that reloads nothing. The precache is fetched with `cache: 'reload'`, past the browser's HTTP cache, so a build never caches the previous build's `index.html`. Assets from two builds never mix. |
 | Web | `install` | The browser's own install offer, held until the reader asks for it, rather than shown as a banner. |
-| Desktop | `checkUpdate` | The **main process** queries the releases API and returns `{ current, latest, url, newer }`; versions are compared part by part, so `26.10.1` is newer than `26.9.24`. Nothing is downloaded or installed — the reader gets a link. |
+| Desktop app | `checkUpdate`, `installUpdate` | The shell asks the updater for the latest release's `latest.json` and returns `{ current, latest, url, newer, install }`; versions are compared part by part with the build of the day (section 9, *Updates*). Where the copy can replace itself (`install`), the reader is offered *Install and restart*; otherwise a link to the release. Nothing is downloaded until the reader asks. |
+| Phone apps | — | Updated by their stores; no command. |
 
-The check runs at most once a day, silently unless there is something to say, and by hand from the palette. It runs in the main process, which is held to neither the page's content policy nor GitHub's CORS answers, and compares the release tag with `VERSION` from `app/version.js` — the same `yy.mm.dd.build` form — never with `app.getVersion()`, which is package.json's three-part semver and would call the running build's own release newer.
+The check runs at most once a day, silently unless there is something to say, and by hand from the palette.
 
 ---
 
 ## 9d. Distribution
 
-- Releases are made in `laisiangtho/lab`, the same repository the desktop update check reads; the tag (`v26.09.24.3`) is the stamped version with a `v`, and the check compares the two.
-- Targets: AppImage, `.deb`, `.rpm` and `.tar.gz` (x64); NSIS installer and portable `.exe` (x64); dmg + zip (arm64 and x64, ad-hoc signed). The AppImage uses the static 1.0.x runtime, which needs no `libfuse.so.2`; the `.deb` and `.rpm` carry a maintainer address and take `buildNumber` as their package revision. `docs/releasing.md` has the reasons for each.
-- Window chrome: no system title bar on any platform; the app's tab band is the top row and its drag handle. The window buttons stay Electron's own, drawn over the band — `hiddenInset` traffic lights on macOS, the `titleBarOverlay` caption buttons on Windows and Linux (drawn on Linux since Electron 28) — so a window can never lose its close button. The renderer is told which arrangement it got (`platform.frame`) and reserves the corner, and the end of the tab strip is kept empty as the window's handle (`--drag-reserve`, 72 px, counted by the overflow fitting) — tabs and toolbar buttons otherwise filled the band until only a 3 px gap could move the window. Where the buttons are an overlay, the shell hands the band's colours and height to it (`windowFrame` capability, `lai:window-frame`) at start and whenever the theme, the accent, the interface size or the layout changes them: the band is sized from the reader's `--ui-size`, and a fixed-height overlay covered the top of the sheet at a small size and stopped short of the band's edge at a large one.
-- Window size, position and maximised state are kept in `userData/window.json`, outside the reader's library: they belong to this installation on this machine, and they are needed before the renderer exists. A position on a display that is no longer attached is discarded.
-- `.github/workflows/ci.yml` runs the unit tests, the browser suite and the packaged desktop app on every push. `release.yml` runs when the head commit of a push to `master` starts with `release:web`, `release:desktop` or `release:all`: it calls the same checks as its gate, then publishes the web build to `laisiangtho.github.io`, the installers to a GitHub release, or both. A desktop release stays a draft until all three installers are attached, because the update check reads `releases/latest` and must never announce a download that is not there. `scripts/release-plan.mjs` reads the commit message and refuses a version the three stamped files disagree about; the procedure and its one-time setup are in `docs/releasing.md`.
+- Releases are made in `laisiangtho/lab`, the same repository the updater reads; the tag (`v26.09.24.3`) is the stamped version with a `v`.
+- Targets: AppImage, `.deb` and `.rpm` (x64, built on Ubuntu 22.04 so the AppImage runs on it and later); the NSIS installer (x64); one universal `.dmg` and the `.app` the updater installs (ad-hoc signed); a signed Android APK and AAB; a signed iOS build uploaded to App Store Connect. The Electron build's portable `.exe` and Linux `.tar.gz` have no Tauri equivalent and were dropped. `docs/releasing.md` has the reasons for each.
+- Window chrome and window state: section 9, *Window*.
+- `.github/workflows/ci.yml` runs on every push: the unit tests and the browser suite in Chromium; the suite again in WebKit; the shell's Rust tests and Clippy, then the Linux app built and driven over WebDriver (`test/e2e/tauri.mjs`); and debug builds for Android and iOS. The WebKit, Android and iOS jobs are advisory until seen passing. `release.yml` runs when the head commit of a push to `master` starts with `release:web`, `release:desktop`, `release:mobile` or `release:all`: it calls the same checks as its gate, then publishes the web build to `laisiangtho.github.io`, the installers and `latest.json` to a GitHub release, the phone builds, or all three. `scripts/release-plan.mjs` reads the commit message and refuses a version the stamped files disagree about, and a desktop release while the updater has no real public key; the procedure and its one-time setup are in `docs/releasing.md`.
 
 ---
 
@@ -1758,7 +1848,8 @@ Everything below was run by hand during development. What is worth keeping now l
 |---|---|---|
 | `npm test` | 68 unit and boundary tests — parsers, alignment, references, settings, language packs, registry, and the rules that keep `app/` target-agnostic | ~1 s |
 | `npm run test:e2e` | 35 ordered checks against the real `dist/web` build in a browser, with the catalog repository answered from generated fixtures: first run, install and read, the reading panel, parallel alignment, three-source names with the canon as the accessible name, language packs fetched once and cached, marks surviving a translation switch, tab reorder and detach leaving nothing behind, sidebar rows and the empty-sidebar rail, search, the narrow layout, reload persistence, the install report, a damaged copy repairing itself, and the search engine — its counts, its tree, whole-word and regular-expression matching, a pattern that cannot compile, and a scope narrowed to one book that survives a reload; that the chrome selects nothing and keeps the arrow while the scripture selects normally; that the books tree opens and shuts as asked with following on and off; and that the text panel stays on screen without a scrollbar at every interface size. Batch J added six: that the first run shows the greeting and hands over to the Library; that the palette takes an instruction (`mark exo 2:3` bookmarks and goes there, twice to undo it) while a bare word is still the command of that name; that a passage leaves as Markdown with a note written through the palette inside it; that a project keeps a passage, its verses and what was written about it across a reload; that Settings gathers the rows Search and the Books pane own, keeps what cannot be undone at the bottom, and reaches the reading surface; that dragging the accent colour repaints nothing and keeps only the colour it stopped on; and that Escape answers the confirmation dialog with no. Batch K added six more: that a card is drawn from the verses that were chosen rather than the first one; that the card studio draws the template it is given and keeps the templates across a reload; that a ribbon button can be dragged to a new place, dragged off the rail and put back by its undo, and still runs its command on a plain press; that a pane strip too narrow for its tabs hides them whole, counts them on its button and lists the row; that a document repainting itself keeps the reader's scroll position; and that every document has exactly one box that scrolls. It ends by asserting that nothing was logged and nothing 404'd but the language pack the fixtures deliberately omit | ~150 s |
-| `npm run test:desktop` | The packaged Electron application started under a display: the `app://` protocol, the preload bridge, the shell rendering, and a clean console | ~10 s |
+| `npm run test:app` | The Tauri app on Linux in WebKitGTK, over WebDriver: the shell's start-up script, its commands and what they refuse, what the page may not call, that the window stays on the app, the app-drawn window buttons, and the engine features the app needs | ~15 s |
+| `npm run test:rust` | The shell's rules: the app's addresses, https only, version order, save filters | ~1 s |
 | `npm run test:perf` | Measurements at full size (below) | ~30 s |
 
 The browser driver (`playwright-core` and a Chromium build) is the one thing the unit tests do not need, so it is optional: the suites report why they cannot run and skip rather than fail.

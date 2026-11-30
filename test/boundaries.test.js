@@ -1,6 +1,7 @@
 /**
  * Architecture rules, enforced:
- *   - app/ never imports from targets/ and never names a target or Electron.
+ *   - app/ never imports from targets/ and never names a target or a shell
+ *     (Electron, Tauri, or what a shell puts on window).
  *   - app/core/ is pure: no DOM, no browser storage, no Vite-only APIs.
  */
 import assert from 'node:assert/strict';
@@ -17,7 +18,7 @@ const files = (dir) => readdirSync(dir).flatMap((n) => {
 const rel = (p) => relative(root('.'), p);
 
 test('app/ is target-agnostic', () => {
-  const banned = [/from\s+['"][^'"]*targets\//, /\belectron\b/i, /window\.lai\b/, /import\.meta\.env\.MODE/, /(?<!typeof\s)platform\.id\s*[=!]==/];
+  const banned = [/from\s+['"][^'"]*targets\//, /\belectron\b/i, /\btauri\b/i, /__TAURI__/, /__LAI_NATIVE__/, /window\.lai\b/, /import\.meta\.env\.MODE/, /(?<!typeof\s)platform\.id\s*[=!]==/];
   for (const f of files(root('app'))) {
     const src = readFileSync(f, 'utf8');
     for (const re of banned) assert.doesNotMatch(src, re, `${rel(f)} matches ${re}`);

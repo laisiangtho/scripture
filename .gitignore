@@ -1,7 +1,11 @@
 node_modules/
 dist/
-out/
 release/
+# Tauri: the Rust build, and the projects and schemas it generates
+# (tauri android init / tauri ios init; capabilities' $schema)
+targets/tauri/src-tauri/target/
+targets/tauri/src-tauri/gen/
+targets/tauri/plugins/*/target/
 *.log
 .DS_Store
 

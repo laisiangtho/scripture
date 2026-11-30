@@ -12,10 +12,8 @@
     "url": "git+https://github.com/laisiangtho/lab.git"
   },
   "homepage": "https://github.com/laisiangtho/lab",
-  "desktopName": "org.laisiangtho.app.desktop",
   "private": true,
   "type": "module",
-  "main": "out/main/index.js",
   "engines": {
     "node": ">=20.19"
   },
@@ -23,25 +21,27 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "desktop": "electron-vite dev",
-    "desktop:build": "electron-vite build",
-    "desktop:package": "electron-vite build && electron-builder",
+    "tauri:web": "vite build --config vite.tauri.config.js",
+    "tauri:serve": "vite --config vite.tauri.config.js",
+    "app": "tauri dev",
+    "app:build": "tauri build",
+    "app:android": "tauri android build",
+    "app:ios": "tauri ios build",
     "test": "node --test \"test/*.test.js\" \"test/core/*.test.js\"",
     "test:e2e": "npm run build && node --test --test-concurrency=1 test/e2e/app.test.mjs test/e2e/restart.test.mjs test/e2e/layout.test.mjs test/e2e/locale.test.mjs test/e2e/export.test.mjs test/e2e/guide.test.mjs test/e2e/study.test.mjs test/e2e/import.test.mjs test/e2e/library.test.mjs test/e2e/strongs.test.mjs test/e2e/cards.test.mjs test/e2e/wordstudy.test.mjs test/e2e/panetabs.test.mjs test/e2e/toasts.test.mjs test/e2e/versification.test.mjs test/e2e/studydata.test.mjs test/e2e/ux.test.mjs test/e2e/phone.test.mjs test/e2e/overlay.test.mjs",
     "test:perf": "npm run build && node test/e2e/perf.mjs",
-    "test:desktop": "npm run desktop:build && node test/e2e/desktop.mjs",
     "test:all": "npm test && npm run test:e2e",
     "aliases": "node scripts/aliases.mjs",
     "strongs:align": "node scripts/strongs-align.mjs",
     "refs": "node scripts/refs.mjs",
     "version:stamp": "node scripts/version.mjs",
     "icons": "node scripts/icons.mjs",
-    "test:crawl": "npm run build && node test/e2e/crawl.mjs 1440 900 desktop-dark en dark && node test/e2e/crawl.mjs 1440 900 desktop-light en light && node test/e2e/crawl.mjs 1100 800 desktop-nb nb light && node test/e2e/crawl.mjs 390 844 phone-en en dark && node test/e2e/crawl.mjs 390 844 phone-my my dark && node test/e2e/crawl.mjs 390 844 phone-ctd ctd light"
+    "test:crawl": "npm run build && node test/e2e/crawl.mjs 1440 900 desktop-dark en dark && node test/e2e/crawl.mjs 1440 900 desktop-light en light && node test/e2e/crawl.mjs 1100 800 desktop-nb nb light && node test/e2e/crawl.mjs 390 844 phone-en en dark && node test/e2e/crawl.mjs 390 844 phone-my my dark && node test/e2e/crawl.mjs 390 844 phone-ctd ctd light",
+    "test:rust": "cargo test --manifest-path targets/tauri/src-tauri/Cargo.toml",
+    "test:app": "node test/e2e/tauri.mjs"
   },
   "devDependencies": {
-    "electron": "^44.4.3",
-    "electron-builder": "^26.15.3",
-    "electron-vite": "^5.0.0",
+    "@tauri-apps/cli": "2.12.6",
     "playwright-core": "^1.63.0",
     "vite": "^7.3.6"
   }

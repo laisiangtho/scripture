@@ -163,6 +163,33 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     paint();
   }
 
+  /** What lies over the page and closes on Escape: menus, popovers, dialogs. */
+  const OVERLAYS = '.scrim:not([hidden]), .popover:not([hidden]), .navpop:not([hidden])';
+
+  /**
+   * The system's own Back (Android's button and gesture), one step at a time
+   * the way a phone app goes back: whatever is open over the page first, then
+   * the page itself, then the reading. On the reading with nothing open there
+   * is nothing behind, and the answer is false: the app is left.
+   *
+   * An overlay is closed the way a keyboard closes it, with Escape sent to
+   * whatever has the focus, so each keeps its own idea of what closing means
+   * (a dialog answers no; a form is abandoned).
+   */
+  function systemBack() {
+    if (sheetOpen()) { closeSheet(); return true; }
+    if (document.querySelector(OVERLAYS)) {
+      (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      return true;
+    }
+    if (!on()) return false;
+    const now = view();
+    if (now === 'read') return false;
+    if (now === 'search' || now === 'library') { go('read'); return true; }
+    back();
+    return true;
+  }
+
   // --- painting -------------------------------------------------------------------
 
   /** What was in front at the last paint: the view, the tab, the list. */
@@ -660,6 +687,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     closeSheet,
     /** Bring a tab to the front by name, for the tour and the tests. */
     go,
+    systemBack,
     /** The tab bar brought back into view, for whatever is about to point at it. */
     showBar: () => setOff(0),
     /**

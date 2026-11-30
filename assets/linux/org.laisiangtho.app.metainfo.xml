@@ -4,8 +4,9 @@
   Ubuntu App Center, KDE Discover) list an installed package only when one of
   these is installed with it; without it the app has no page there and no
   Uninstall button. Installed by the .deb and .rpm to /usr/share/metainfo
-  (electron-builder.yml, deb.fpm and rpm.fpm). The id and the launchable name
-  the launcher entry, org.laisiangtho.app.desktop (package.json desktopName).
+  (tauri.conf.json, bundle.linux.deb.files and .rpm.files). The launchable is
+  the launcher entry the packages install, which Tauri names after the
+  product: "Lai Siangtho.desktop" (test/tauri.test.js holds the two together).
 -->
 <component type="desktop-application">
   <id>org.laisiangtho.app</id>
@@ -27,7 +28,7 @@
       <li>Verse cards, printable sheets and exports to every format it reads</li>
     </ul>
   </description>
-  <launchable type="desktop-id">org.laisiangtho.app.desktop</launchable>
+  <launchable type="desktop-id">Lai Siangtho.desktop</launchable>
   <url type="homepage">https://laisiangtho.github.io/</url>
   <url type="bugtracker">https://github.com/laisiangtho/lab/issues</url>
   <developer id="org.laisiangtho">

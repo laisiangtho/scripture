@@ -11,6 +11,11 @@
  * and the caller skips. Install it with:
  *
  *   npm i -D playwright-core   (and a Chromium build, or set CHROMIUM_PATH)
+ *
+ * E2E_BROWSER=webkit runs the same suites in Playwright's WebKit — the engine
+ * of the app on macOS, iOS and Linux (Tauri uses the system's webview), and
+ * the nearest stand-in for those webviews that a test runner can drive.
+ * Playwright installs it: `npx playwright-core install --with-deps webkit`.
  */
 
 import { createServer } from 'node:http';
@@ -35,6 +40,10 @@ const TYPES = {
   '.webmanifest': 'application/manifest+json',
 };
 
+/** Which engine the suites run in: chromium (the default) or webkit. */
+export const ENGINE = process.env.E2E_BROWSER ?? 'chromium';
+if (!['chromium', 'webkit'].includes(ENGINE)) throw new Error(`E2E_BROWSER must be chromium or webkit, not ${ENGINE}`);
+
 /** @returns {Promise<{ ok: true } | { ok: false, why: string }>} */
 export async function available() {
   if (!existsSync(join(DIST, 'index.html'))) return { ok: false, why: 'dist/web is not built — run `npm run build` first' };
@@ -43,6 +52,7 @@ export async function available() {
   } catch {
     return { ok: false, why: 'playwright-core is not installed (npm i -D playwright-core)' };
   }
+  if (ENGINE === 'webkit') return { ok: true }; // Playwright finds its own WebKit, or says why not
   if (!chromiumPath()) return { ok: false, why: 'no Chromium found — set CHROMIUM_PATH' };
   return { ok: true };
 }
@@ -90,10 +100,13 @@ export async function serve() {
  * @param {{ viewport?: {width:number,height:number}, phone?: boolean, locale?: string, fixtures?: object, permissions?: string[] }} options
  */
 export async function launch(options = {}) {
-  const { chromium } = await import('playwright-core');
+  const engines = await import('playwright-core');
   const data = options.fixtures ?? fixtures();
   const server = await serve();
-  const browser = await chromium.launch({ executablePath: chromiumPath(), headless: options.headed ? false : undefined, args: ['--no-sandbox'] });
+  const headless = options.headed ? false : undefined;
+  const browser = ENGINE === 'webkit'
+    ? await engines.webkit.launch({ headless })
+    : await engines.chromium.launch({ executablePath: chromiumPath(), headless, args: ['--no-sandbox'] });
   const context = await browser.newContext({
     viewport: options.viewport ?? { width: 1440, height: 900 },
     colorScheme: options.colorScheme ?? 'dark',

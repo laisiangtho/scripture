@@ -1,11 +1,14 @@
 /**
  * Keeping the app itself current.
  *
- * The two targets update by different means and this feature knows neither of
- * them. The web build holds a new version ready and reloads into it when the
- * reader agrees; the desktop build can only say that a newer release exists and
- * point at it. Both arrive here as platform capabilities — `updates` and
- * `checkUpdate` — and a target that has neither simply gets no command.
+ * The targets update by different means and this feature knows none of them.
+ * The web build holds a new version ready and reloads into it when the reader
+ * agrees; the desktop build asks whether a newer release exists and, where the
+ * copy can replace itself (`install` in the answer, with `installUpdate`),
+ * installs it and starts again — otherwise it points at the download. They
+ * arrive here as platform capabilities — `updates`, `checkUpdate`,
+ * `installUpdate` — and a target that has none (a phone, updated by its
+ * store) simply gets no command.
  *
  * Nothing is ever taken without being asked for: an update that is ready is
  * offered, never applied, and the automatic check is silent unless it finds
@@ -96,6 +99,19 @@ export default {
     }
 
     /**
+     * Download, check and install the release, then start it. The app closes
+     * itself; nothing comes back here unless it failed.
+     */
+    async function installNow(installer) {
+      ctx.shell.notify(L('msg.updating'));
+      try {
+        await installer();
+      } catch (err) {
+        ctx.shell.notify(L('msg.updateFailed', { why: err.message }), 'error');
+      }
+    }
+
+    /**
      * @param {{ quiet: boolean }} options quiet: say nothing unless there is
      *   something to say — the daily check runs behind the reader's back.
      */
@@ -108,11 +124,14 @@ export default {
           if (!quiet) ctx.shell.notify(L('msg.upToDate'));
           return;
         }
-        const { current, latest, url, newer } = await native();
+        const { current, latest, url, newer, install } = await native();
         remember({ checkedAt: Date.now(), latest });
         if (!newer) { if (!quiet) ctx.shell.notify(L('msg.upToDateAt', { version: current })); return; }
+        const installer = install ? capabilities.installUpdate : null;
         ctx.shell.notify(L('msg.updateAvailable', { version: latest }), 'ok', {
-          action: { label: L('cmd.openSource'), run: () => ctx.platform.capabilities.openExternal(url) },
+          action: installer
+            ? { label: L('cmd.installUpdate'), run: () => installNow(installer) }
+            : { label: L('cmd.openSource'), run: () => capabilities.openExternal(url) },
         });
       } catch (err) {
         if (!quiet) ctx.shell.notify(L('msg.updateFailed', { why: err.message }), 'error');

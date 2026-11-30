@@ -6,6 +6,7 @@
  * the palette from commands, sidebar strips from panes, tabs from docs.
  */
 
+import { createCaption } from './caption.js';
 import { applyStrings, L } from './i18n.js';
 import { fill, h } from './dom.js';
 import { createPaneDrag, wireResizer, wireRibbonDrag, wireRowDivider } from './dragdrop.js';
@@ -13,7 +14,7 @@ import { icon, mountIcons } from './icons.js';
 import { openMenu } from './menu.js';
 import { wireFades } from './fade.js';
 import { fitStrip, watchStrip } from './overflow.js';
-import { applyAccent, applyTheme, cssColorToHex, THEME_ICON, watchSystemTheme } from './theme.js';
+import { applyAccent, applyTheme, THEME_ICON, watchSystemTheme } from './theme.js';
 import { MAX_ROWS } from '../core/settings.js';
 
 /** The shortest a sidebar row may be dragged. */
@@ -691,54 +692,22 @@ export function createChrome(root, ctx) {
   });
 
   /**
-   * A window with no system title bar of its own puts the system's buttons over
+   * A window with no system title bar of its own puts the window's buttons in
    * this app's top band, and the band has to leave room for them: a strip at
-   * the top on macOS, where the traffic lights sit, and the end of the row
-   * elsewhere. A target with an ordinary title bar sets nothing and the layout
-   * is untouched.
+   * the top on macOS, where the system's traffic lights sit, and the end of
+   * the row elsewhere, where the app draws the buttons itself (caption.js).
+   * Either way the band is what moves the window. A target with an ordinary
+   * title bar, or none (the web, a phone), sets nothing and the layout is
+   * untouched.
    */
   function applyWindowFrame() {
     const frame = ctx.platform.frame ?? null;
     if (frame === 'inset') document.body.dataset.platform = 'darwin';
-    else if (frame === 'overlay') document.body.dataset.shell = 'on';
-    syncWindowFrame();
-  }
-
-  /**
-   * Where the window buttons are an overlay the target can style, the corner
-   * takes the band's own colours and height, and takes them again whenever
-   * either changes. Colours change with the theme and the accent, both written
-   * on the root element. The height is the band's --bar-h, which follows the
-   * reader's interface size and the narrow layout; a probe as tall as the band
-   * is watched for size, so every cause of a new height is caught. Without
-   * this the corner keeps what the window opened with — a dark block in the
-   * light theme, and a rectangle that covers the top of the sheet or stops
-   * short of the band's edge.
-   */
-  function syncWindowFrame() {
-    const setFrame = ctx.platform.capabilities?.windowFrame;
-    if (!setFrame) return;
-    const probe = document.createElement('span');
-    probe.setAttribute('aria-hidden', 'true');
-    probe.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:var(--bar-h);visibility:hidden;pointer-events:none;'
-      + 'background:var(--tabstrip-bg);color:var(--text-muted)';
-    document.body.append(probe);
-    let last = '';
-    const send = () => {
-      const style = getComputedStyle(probe);
-      const frame = {
-        color: cssColorToHex(style.backgroundColor),
-        symbolColor: cssColorToHex(style.color),
-        height: Math.round(probe.getBoundingClientRect().height),
-      };
-      const key = `${frame.color}${frame.symbolColor}${frame.height}`;
-      if (key === last) return;
-      last = key;
-      Promise.resolve(setFrame(frame)).catch((err) => console.error('window frame:', err));
-    };
-    send();
-    new MutationObserver(send).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'style'] });
-    new ResizeObserver(send).observe(probe);
+    else if (frame === 'buttons') document.body.dataset.shell = 'on';
+    const controls = ctx.platform.capabilities?.windowControls;
+    if (!controls) return;
+    const buttons = createCaption(controls);
+    if (buttons) document.body.append(buttons);
   }
 
   /** Chrome the reader can hide, and the widths they can drag. */

@@ -622,11 +622,26 @@ body.is-dragging-tab .sidebar[data-empty="true"] .side-body::after {
 .link-btn:hover { color: var(--text-normal); }
 
 /* ---- a window with no title bar of its own -------------------------------*/
-/* The width the system's caption buttons take at the end of the row. The
-   browser reports it through the title-bar area; the fallback is what Windows
-   uses when it does not. */
-body[data-shell="on"] {
-  --wc-w: calc(100vw - env(titlebar-area-width, calc(100vw - 138px)) - env(titlebar-area-x, 0px) + 6px);
+/* The window's buttons, drawn by the app where the window has no title bar
+   (app/shell/caption.js): three of them at the end of the band, as wide as
+   Windows draws its own, so the row reserves --wc-w for them. Always at the
+   right edge, as a window's buttons are, whatever the interface's direction. */
+body[data-shell="on"] { --wc-w: 138px; }
+.caption {
+  position: fixed; top: 0; right: 0; z-index: 70;
+  display: flex; height: var(--bar-h);
+}
+.cap-btn {
+  width: 46px; height: 100%; display: grid; place-items: center;
+  color: var(--text-muted); background: transparent;
+}
+.cap-btn svg { width: 14px; height: 14px; }
+.cap-btn:hover { background: var(--bg-hover); color: var(--text-normal); }
+.cap-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* Close turns the colour every desktop uses for it, so it is never mistaken. */
+.cap-close:hover { background: #c42b1c; color: #fff; }
+@media (forced-colors: active) {
+  .cap-btn:hover, .cap-close:hover { background: Highlight; color: HighlightText; }
 }
 
 /* ---- document toolbars on a narrow screen --------------------------------*/

@@ -1,0 +1,100 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Lai Siangtho",
+  "mainBinaryName": "lai-siangtho",
+  "version": "26.10.18",
+  "identifier": "org.laisiangtho.app",
+  "build": {
+    "frontendDist": "../../../dist/tauri",
+    "devUrl": "http://localhost:5174",
+    "beforeDevCommand": "npm run tauri:serve",
+    "beforeBuildCommand": "npm run tauri:web"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self'",
+        "img-src": "'self' data:",
+        "connect-src": "'self' https:",
+        "worker-src": "'self'",
+        "object-src": "'none'",
+        "base-uri": "'none'"
+      },
+      "capabilities": [
+        "app",
+        "desktop",
+        "android"
+      ]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "deb",
+      "rpm",
+      "appimage",
+      "nsis",
+      "app",
+      "dmg"
+    ],
+    "createUpdaterArtifacts": true,
+    "publisher": "Khen Solomon Lethil",
+    "copyright": "Copyright © 2016–2026 Khen Solomon Lethil",
+    "category": "Education",
+    "shortDescription": "Read and study the Bible, offline",
+    "longDescription": "Read and study the Bible offline: translations side by side in their own scripts, notes and projects, and word study in the Hebrew and Greek.",
+    "homepage": "https://github.com/laisiangtho/lab",
+    "license": "MIT",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/share/metainfo/org.laisiangtho.app.metainfo.xml": "../../../assets/linux/org.laisiangtho.app.metainfo.xml"
+        }
+      },
+      "rpm": {
+        "files": {
+          "/usr/share/metainfo/org.laisiangtho.app.metainfo.xml": "../../../assets/linux/org.laisiangtho.app.metainfo.xml"
+        }
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "13.3",
+      "signingIdentity": "-"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    },
+    "android": {
+      "minSdkVersion": 26,
+      "versionCode": 26101801
+    },
+    "iOS": {
+      "minimumSystemVersion": "16.4",
+      "bundleVersion": "26101801"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "REPLACE WITH THE PUBLIC KEY FROM: npx tauri signer generate -w ~/.tauri/lai-siangtho.key",
+      "endpoints": [
+        "https://github.com/laisiangtho/lab/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

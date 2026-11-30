@@ -1,0 +1,92 @@
+/**
+ * Platform services for the Tauri builds (desktop and mobile), backed by the
+ * shell's commands (targets/tauri/src-tauri/src/commands.rs).
+ *
+ * The page reaches the shell through `window.__TAURI__` (tauri.conf.json:
+ * app.withGlobalTauri), so no npm package of Tauri's is bundled into the app.
+ * Only the commands granted in src-tauri/capabilities/ can be called.
+ *
+ * `window.__LAI_NATIVE__` is set by the shell before any script runs
+ * (src-tauri/src/lib.rs): the system, and how the window's buttons are
+ * arranged, which the top band needs before it lays itself out.
+ */
+import { installSpeech } from './speech.js';
+
+export function createPlatform() {
+  const tauri = window.__TAURI__;
+  const native = window.__LAI_NATIVE__;
+  if (!tauri?.core?.invoke) throw new Error('tauri platform: window.__TAURI__ is missing — app.withGlobalTauri is off, or the page is not running in the app');
+  if (!native) throw new Error('tauri platform: window.__LAI_NATIVE__ is missing — the shell\'s start-up script did not run');
+  const { invoke } = tauri.core;
+  const mobile = native.os === 'android' || native.os === 'ios';
+
+  // Android's webview has no speechSynthesis; the system's own speech stands in.
+  if (native.os === 'android') installSpeech(invoke);
+
+  const capabilities = {
+    saveFile: ({ defaultName, content }) => invoke('save_file', { defaultName, content }),
+    openExternal: (url) => invoke('open_external', { url }),
+    appInfo: () => invoke('app_info'),
+    // Downloads from the app's own process, which no site's rules for web
+    // pages apply to: eBible.org, and any address the reader types.
+    fetchBytes: async (url) => unpackBytes(await invoke('fetch_bytes', { url })),
+  };
+
+  // A phone's webview opens no print dialog.
+  if (mobile) capabilities.print = false;
+
+  if (!mobile) {
+    // { current, latest, url, newer, install }: install is whether this copy
+    // can replace itself (not a .deb or .rpm; see src-tauri/src/update.rs).
+    capabilities.checkUpdate = () => invoke('check_update');
+    capabilities.installUpdate = () => invoke('install_update');
+  }
+
+  if (native.frame === 'buttons' || native.frame === 'inset') {
+    const win = tauri.window.getCurrentWindow();
+    capabilities.windowControls = Object.freeze({
+      // The buttons are the app's own only where the shell drew none.
+      buttons: native.frame === 'buttons',
+      minimize: () => win.minimize(),
+      toggleMaximize: () => win.toggleMaximize(),
+      close: () => win.close(),
+      startDragging: () => win.startDragging(),
+      isMaximized: () => win.isMaximized(),
+      onResized: (fn) => win.onResized(fn),
+    });
+  }
+
+  if (native.os === 'android') {
+    capabilities.backButton = Object.freeze({
+      /** fn() → true when the page went back a step; false leaves the app. */
+      handle: (fn) => tauri.app.onBackButtonPress(() => {
+        if (!fn()) invoke('exit_app');
+      }),
+    });
+  }
+
+  return Object.freeze({
+    id: mobile ? 'mobile' : 'desktop',
+    os: native.os,
+    /** 'inset' (macOS traffic lights), 'buttons' (drawn by the app), or null. */
+    frame: native.frame,
+    capabilities: Object.freeze(capabilities),
+  });
+}
+
+/**
+ * fetch_bytes answers with one buffer: a u32 (big-endian) giving the length of
+ * the content type, the type in UTF-8, then the body.
+ *
+ * @param {ArrayBuffer} buffer
+ * @returns {{ bytes: Uint8Array, type: string }}
+ */
+export function unpackBytes(buffer) {
+  if (!(buffer instanceof ArrayBuffer) || buffer.byteLength < 4) {
+    throw new Error('fetch-bytes: the shell answered with something that is not a download');
+  }
+  const length = new DataView(buffer).getUint32(0);
+  if (4 + length > buffer.byteLength) throw new Error('fetch-bytes: the answer is cut short');
+  const type = new TextDecoder().decode(new Uint8Array(buffer, 4, length));
+  return { bytes: new Uint8Array(buffer, 4 + length), type };
+}
