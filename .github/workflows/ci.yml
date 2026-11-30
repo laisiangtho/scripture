@@ -66,7 +66,9 @@ jobs:
   # real webview (WebKitGTK), started on a virtual display and driven.
   app:
     if: inputs.gate || github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release:')
-    runs-on: ubuntu-latest
+    # Pinned: package names change between releases (26.04 renamed
+    # webkit2gtk-driver), and the app is tested against 24.04's WebKitGTK.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -96,7 +98,9 @@ jobs:
   # gate: a release builds them for real. Advisory until seen green.
   android:
     if: ${{ !inputs.gate && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release:')) }}
-    runs-on: ubuntu-latest
+    # Pinned: package names change between releases (26.04 renamed
+    # webkit2gtk-driver), and the app is tested against 24.04's WebKitGTK.
+    runs-on: ubuntu-24.04
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
@@ -108,11 +112,16 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: android-actions/setup-android@v3
+      # The runner image carries the Android SDK (ANDROID_HOME); only the NDK
+      # is added. (android-actions/setup-android asks for a package the SDK no
+      # longer has, "tools", and fails.)
       - name: Install the NDK
         run: |
-          sdkmanager --install "ndk;28.2.13676358"
-          echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          sdkmanager=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)
+          if [ -z "$sdkmanager" ]; then echo "::error::no sdkmanager under $ANDROID_HOME/cmdline-tools"; exit 1; fi
+          yes | "$sdkmanager" --licenses > /dev/null
+          "$sdkmanager" --install "ndk;28.2.13676358"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
