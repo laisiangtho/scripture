@@ -117,6 +117,12 @@ export async function launch(options = {}) {
     ...(options.locale ? { locale: options.locale } : {}),
     // What the page may do without asking: reading the clipboard back, say.
     ...(options.permissions ? { permissions: options.permissions } : {}),
+    // In WebKit, a page under the web build's service worker sends its
+    // requests through the worker's process, where the routes below never see
+    // them: the catalog came from the real repository instead of the
+    // fixtures. The service worker is the web build's alone (the app has
+    // none), and its behaviour is covered by the Chromium runs.
+    ...(ENGINE === 'webkit' ? { serviceWorkers: 'block' } : {}),
   });
 
   const requests = [];
