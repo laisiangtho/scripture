@@ -160,6 +160,12 @@ export async function launch(options = {}) {
   // the console line dropped — otherwise every deliberately absent fixture
   // (a language pack no repository carries) reads as an application fault.
   page.on('response', (r) => { if (r.status() >= 400) missing.push(`${r.status()} ${r.url()}`); });
+  // A request that never got an answer at all (refused, blocked, cut off),
+  // with the browser's own reason: the record that explains a fixture the
+  // page never received.
+  const failed = [];
+  page.__laiFailed = failed; // read by installFromLibrary's report
+  page.on('requestfailed', (r) => failed.push(`${r.method()} ${r.url()} — ${r.failure()?.errorText ?? 'no reason given'}`));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push(m.text()); });
 
   return {
@@ -167,6 +173,7 @@ export async function launch(options = {}) {
     requests,
     problems,
     missing,
+    failed,
     origin: server.origin,
     /**
      * The app, started. A device whose language is one the app fetches
@@ -469,7 +476,11 @@ export async function installFromLibrary(page, identify, { timeout = 60000 } = {
         }
         return lines.join('\n');
       }, identify).catch((e) => `(could not inspect the page: ${e.message})`);
-      throw new Error(`${err.message}\n${why}`);
+      const toasts = await page.locator('.toast').allInnerTexts().catch(() => []);
+      const failures = page.__laiFailed ?? [];
+      throw new Error([err.message, why,
+        `messages on screen: ${toasts.length ? toasts.join(' / ') : 'none'}`,
+        `requests that failed: ${failures.length ? failures.slice(-6).join(' / ') : 'none'}`].join('\n'));
     });
   }
   // Messages from an install before stay while the pointer is on them, and
