@@ -30,8 +30,11 @@ export function wireTabDrag(strip, api) {
   // A double-click detaches. It is heard on the strip, not on the tab: the
   // first press activates the tab, which draws the strip again, so the
   // second press lands on a new element and a listener on the old one never
-  // hears it. The browser counts the clicks, at the system's own speed.
-  strip.addEventListener('dblclick', (e) => {
+  // hears it. It is the second click, not a dblclick event: Safari's engine
+  // sends no dblclick when the two presses land on different elements. The
+  // browser counts the clicks either way, at the system's own speed.
+  strip.addEventListener('click', (e) => {
+    if (e.detail !== 2) return;
     const node = e.target.closest('.tab');
     if (!node || e.target.closest('.t-close')) return;
     api.detach(node.dataset.tab, node.getBoundingClientRect());

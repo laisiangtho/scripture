@@ -229,7 +229,14 @@ test('the app in a browser', options, async (t) => {
     const style = (selector) => page.evaluate((s) => {
       const el = document.querySelector(s);
       const c = getComputedStyle(el);
-      return { select: c.userSelect, cursor: c.cursor };
+      // What applies: Chromium reports an inherited none on the element
+      // itself; WebKit reports auto there and none on the ancestor it is from.
+      let select = 'auto';
+      for (let n = el; n && select === 'auto'; n = n.parentElement) {
+        const at = getComputedStyle(n);
+        select = at.userSelect || at.webkitUserSelect || 'auto';
+      }
+      return { select, cursor: c.cursor };
     }, selector);
     for (const selector of ['.tab .t-name', '.tree-row .tree-label', '.statusbar .sb', '.crumb']) {
       assert.deepEqual(await style(selector), { select: 'none', cursor: 'default' }, `${selector} is chrome`);

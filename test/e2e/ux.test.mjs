@@ -100,6 +100,15 @@ test('around the reading', options, async (t) => {
     await page.locator('.menu button', { hasText: 'Add to the status bar' }).click();
     await page.locator('.modal-list .mi-t', { hasText: 'Word count' }).click();
     assert.deepEqual((await items()).slice(0, 4), ['translation', 'passage', 'words', 'verses'], 'back in its place');
+    // Saved before the reload: settings are written a moment after a change,
+    // and a reload in between read the bar from before it.
+    await page.waitForFunction(() => new Promise((done) => {
+      const q = indexedDB.open('lai-siangtho');
+      q.onsuccess = () => {
+        const get = q.result.transaction('settings').objectStore('settings').get('current');
+        get.onsuccess = () => { const kept = get.result?.statusItems; q.result.close(); done(kept == null || kept.includes('words')); };
+      };
+    }));
     await page.reload();
     await page.waitForSelector('.statusbar [data-status]');
     assert.equal((await items()).length, 9);

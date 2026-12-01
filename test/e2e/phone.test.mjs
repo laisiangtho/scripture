@@ -243,6 +243,14 @@ test('the phone shell', options, async (t) => {
     await page.waitForSelector('.library-item');
     const position = () => page.evaluate(() => getComputedStyle(document.querySelector('.lib-find')).position);
     assert.notEqual(await position(), 'fixed');
+    // Read where the list starts once the page has finished drawing: the band
+    // above it is fitted after the rows appear, and a reading taken in between
+    // is 36px off (one run in a few, more often on a slower machine).
+    await page.waitForFunction(() => new Promise((done) => {
+      const at = () => document.querySelector('.library-item').getBoundingClientRect().top;
+      const was = at();
+      setTimeout(() => done(at() === was), 300);
+    }));
     const first = await page.evaluate(() => document.querySelector('.library-item').getBoundingClientRect().top);
     const moved = await page.evaluate(() => { const el = document.querySelector('.leaf-scroll'); el.scrollTop = 200; return el.scrollTop; });
     assert.ok(moved > 150, `a short screen, so the list scrolls (${moved}px)`);

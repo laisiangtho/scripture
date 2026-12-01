@@ -82,38 +82,21 @@ export const themeValue = (name) => getComputedStyle(document.documentElement).g
  * that wants the focus back carries `data-place`, a name stable across the
  * rebuild.
  *
- * With `anchor` (a selector for rows carrying a stable `data-` key, such as
- * `[data-identify]`), the place is the first such row in view rather than a
- * number of pixels: after the rebuild the page is scrolled so that row sits
- * where it sat, though rows above it grew, shrank or went. Chromium does that
- * by itself (scroll anchoring); Safari's engine — macOS, iOS, and Linux's
- * webview — does not, and a list that lost a row above, or gained a badge,
- * slid under the reader's eye.
- *
  * @param {HTMLElement} el the element whose contents `render` replaces
  * @param {() => void} render
- * @param {{ anchor?: string, key?: string }} [options] key: the attribute naming
- *   an anchor row (default `data-identify`)
  */
-export function keepPlace(el, render, { anchor = null, key = 'data-identify' } = {}) {
+export function keepPlace(el, render) {
   const scroller = scrollParent(el);
   const top = scroller?.scrollTop ?? 0;
   const left = scroller?.scrollLeft ?? 0;
   const active = document.activeElement;
   const place = el.contains(active) ? active?.getAttribute?.('data-place') ?? null : null;
-  // At the very top the place is the top, whatever grew above the rows (as
-  // Chromium's own anchoring, which stands down at offset 0).
-  const held = scroller && anchor && top > 0 ? anchorIn(el, scroller, anchor, key) : null;
 
   render();
 
   if (scroller) {
     scroller.scrollTop = top;
     scroller.scrollLeft = left;
-    if (held) {
-      const again = el.querySelector(`${anchor}[${key}="${CSS.escape(held.id)}"]`);
-      if (again) scroller.scrollTop += offsetIn(again, scroller) - held.offset;
-    }
   }
   if (place) {
     const again = el.querySelector(`[data-place="${CSS.escape(place)}"]`);
@@ -121,19 +104,6 @@ export function keepPlace(el, render, { anchor = null, key = 'data-identify' } =
     if (again && again !== document.activeElement) again.focus({ preventScroll: true });
   }
 }
-
-/** The first `selector` row inside `el` that is in view, and where it sits in `scroller`. */
-function anchorIn(el, scroller, selector, key) {
-  for (const row of el.querySelectorAll(selector)) {
-    const offset = offsetIn(row, scroller);
-    const id = row.getAttribute(key);
-    if (id && offset + row.offsetHeight > 0) return { id, offset };
-  }
-  return null;
-}
-
-/** How far below the top of what `scroller` shows `el` begins, in pixels. */
-const offsetIn = (el, scroller) => el.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
 
 /** The nearest ancestor that actually scrolls, `el` itself included. */
 function scrollParent(el) {

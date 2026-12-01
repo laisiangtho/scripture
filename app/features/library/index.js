@@ -889,9 +889,10 @@ export default {
           studio.dataset.page = page;
           bar.dataset.page = page;
 
-          // The band is part of what scrolls: its tools and its fitting change
-          // its height, so the place is held across the whole repaint, by the
-          // row in view (see keepPlace).
+          // The band is part of what scrolls, and its tools are redrawn before
+          // the list: the place is taken before any of it changes, or a page
+          // briefly shorter (Safari's engine has no scroll anchoring to undo
+          // that) keeps the clamped position.
           keepPlace(section, () => {
             fill(tabs,
               tab('home', 'book', L('lib.tab.home'), here.length),
@@ -902,7 +903,7 @@ export default {
             else if (page === 'study') paintStudy(sets);
             else paintMore(rows, here);
             fitBar();
-          }, { anchor: '.library-item' });
+          });
         }
 
         /**
@@ -915,13 +916,13 @@ export default {
           // Measuring unwraps the band for a moment; at the foot of the list
           // that shorter page pulls the scroll up, and it stays up. So the
           // place is held around it.
-          (() => {
+          keepPlace(section, () => {
             bar.classList.remove('is-tight', 'is-wrapped');
             const over = () => bar.scrollWidth > bar.clientWidth + 1;
             if (!over()) return;
             bar.classList.add('is-tight');
             if (over()) bar.classList.add('is-wrapped');
-          })();
+          });
         }
         const sized = new ResizeObserver(() => fitBar());
         sized.observe(bar);
