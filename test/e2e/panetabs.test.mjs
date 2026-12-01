@@ -98,6 +98,11 @@ test('sidebar panes as workspace tabs', options, async (t) => {
     assert.equal(await page.locator('.tabstrip .tab[data-kind="help"]').count(), 0, 'Help left the strip');
     await page.locator('.float-win .float-bar .tb-btn').first().click();
     await page.waitForSelector('.tabstrip .tab[data-kind="help"]');
+    // In front first, as Help was: under Playwright's WebKit a double-click
+    // whose first press also brings the tab forward is not seen as one
+    // (WebKitGTK itself detaches either way).
+    await page.locator('.tabstrip .tab[data-kind="pane:search"]').click();
+    await page.waitForSelector('.tabstrip .tab[data-kind="pane:search"].is-active');
     await page.locator('.tabstrip .tab[data-kind="pane:search"]').dblclick();
     await page.waitForSelector('.toast:has-text("close its tab")');
     assert.ok(await page.locator('.tabstrip .tab[data-kind="pane:search"]').count(), 'the pane stays in the strip');
