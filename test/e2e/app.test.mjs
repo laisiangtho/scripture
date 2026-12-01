@@ -367,7 +367,8 @@ test('the app in a browser', options, async (t) => {
 
     await field.fill('(unclosed');
     await page.waitForSelector('.search-bad');
-    assert.match(await page.locator('.search-bad').innerText(), /Unterminated group/, 'a broken pattern says why');
+    // The engine's own words: V8's and JavaScriptCore's.
+    assert.match(await page.locator('.search-bad').innerText(), /Unterminated group|missing \)/, 'a broken pattern says why');
     // Leave both switches off and wait for that scan too, so the next check is
     // not handed this one's answer.
     before = await searchRuns();

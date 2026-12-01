@@ -140,9 +140,19 @@ test('the phone shell', options, async (t) => {
   await t.test('a swipe turns the chapter', async () => {
     const swipe = (from, to) => page.evaluate(([x1, x2]) => {
       const el = document.querySelector('.panes');
-      const touch = (x) => new Touch({ identifier: 1, target: el, clientX: x, clientY: 400 });
-      el.dispatchEvent(new TouchEvent('touchstart', { touches: [touch(x1)], changedTouches: [touch(x1)], bubbles: true }));
-      el.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [touch(x2)], bubbles: true }));
+      // WebKit outside iOS lets no page make a Touch; there the event carries
+      // the same points as plain objects, which is all the app reads of them.
+      let made = true;
+      try { new Touch({ identifier: 1, target: el, clientX: 0, clientY: 0 }); } catch { made = false; }
+      const touch = (x) => (made ? new Touch({ identifier: 1, target: el, clientX: x, clientY: 400 }) : { identifier: 1, target: el, clientX: x, clientY: 400 });
+      const fire = (type, touches, changedTouches) => {
+        if (made) { el.dispatchEvent(new TouchEvent(type, { touches, changedTouches, bubbles: true })); return; }
+        const event = new Event(type, { bubbles: true });
+        Object.defineProperties(event, { touches: { value: touches }, changedTouches: { value: changedTouches } });
+        el.dispatchEvent(event);
+      };
+      fire('touchstart', [touch(x1)], [touch(x1)]);
+      fire('touchend', [], [touch(x2)]);
     }, [from, to]);
     await swipe(320, 60);
     await page.waitForFunction(() => /120$/.test(document.querySelector('.ph-where span')?.textContent ?? ''));

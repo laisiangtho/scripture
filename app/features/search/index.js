@@ -135,6 +135,11 @@ export default {
         let counts = null;
         let running = false;
         let filling = null;
+        /** Books searched again on their own for this query. Searched once: a
+         *  book with more hits than the limit comes back short every time, and
+         *  asking again only redrew the tree without end (the scroll went with
+         *  it) while the next opened book waited its turn for ever. */
+        const filled = new Set();
         /** Which query the results on screen belong to; see `fillBook`. */
         let generation = 0;
         /** The translations the results on screen came from. */
@@ -455,6 +460,7 @@ export default {
           shape = new Map();
           counts = null;
           filling = null;
+          filled.clear();
           open.clear();
           tree.replaceChildren();
           if (!query) { search.cancel(); status.replaceChildren(L('empty.search')); settle(); return; }
@@ -547,7 +553,7 @@ export default {
             const held = [...chapters.values()].reduce((n, rows) => n + rows.length, 0);
             const verses = shape.get(bookId)?.verses ?? held;
             const children = [];
-            if (isOpen && held < verses && !running && filling !== bookId) fillBook(bookId);
+            if (isOpen && held < verses && !running && filling !== bookId && !filled.has(bookId)) fillBook(bookId);
             if (isOpen && !chapters.size) {
               children.push(h('p', { class: 'sr-loading' }, L('msg.searching')));
             }
@@ -608,7 +614,7 @@ export default {
           } catch {
             /* the message for a bad query has already been shown */
           } finally {
-            if (mine === generation) { filling = null; paint(); }
+            if (mine === generation) { filled.add(bookId); filling = null; paint(); }
           }
         }
 

@@ -126,7 +126,13 @@ test('the band of a window that draws its own title bar', options, async (t) => 
     const end = Math.max(...shown.map((k) => k.getBoundingClientRect().right));
     const regionOf = (el) => getComputedStyle(el).getPropertyValue('app-region') || getComputedStyle(el).getPropertyValue('-webkit-app-region');
     // The band is the handle; the strip sits in it and must not opt out.
-    const region = regionOf(strip.closest('.band-drag')) === 'drag' && regionOf(strip) !== 'no-drag' ? 'drag' : regionOf(strip);
+    // WebKit has no app-region at all; there the band's regions are the
+    // caption's, which starts the move from a press on a .band-drag that is
+    // not a control (app/shell/caption.js).
+    const styled = CSS.supports('app-region', 'drag') || CSS.supports('-webkit-app-region', 'drag');
+    const region = styled
+      ? (regionOf(strip.closest('.band-drag')) === 'drag' && regionOf(strip) !== 'no-drag' ? 'drag' : regionOf(strip))
+      : (strip.closest('.band-drag') && !strip.closest('button, .tab, .no-drag, [role="tab"]') ? 'drag' : 'none');
     return {
       free: Math.round(strip.getBoundingClientRect().right - end),
       region,
