@@ -128,12 +128,16 @@ export async function launch(options = {}) {
   });
 
   const requests = [];
+  // Addresses the harness itself answered with an error: the deliberately
+  // absent fixtures. Kept as they are answered, so a report of one can be
+  // recognised before the page has reported the response.
+  const refused = new Set();
   await context.route('https://raw.githubusercontent.com/**', async (route) => {
     const url = route.request().url();
     requests.push(url);
     const headers = { 'access-control-allow-origin': '*', 'content-type': 'application/json' };
     const body = data.forUrl(url);
-    if (body === null) return route.fulfill({ status: 404, headers, body: '{}' });
+    if (body === null) { refused.add(url); return route.fulfill({ status: 404, headers, body: '{}' }); }
     return route.fulfill({ status: 200, headers, body: JSON.stringify(body) });
   });
 
@@ -144,7 +148,7 @@ export async function launch(options = {}) {
     requests.push(url);
     const headers = { 'access-control-allow-origin': '*', 'content-type': 'application/json' };
     const body = data.forUrl(url);
-    if (body === null) return route.fulfill({ status: 404, headers, body: '{}' });
+    if (body === null) { refused.add(url); return route.fulfill({ status: 404, headers, body: '{}' }); }
     return route.fulfill({ status: 200, headers, body: JSON.stringify(body) });
   });
 
@@ -155,7 +159,7 @@ export async function launch(options = {}) {
     const url = route.request().url();
     requests.push(url);
     const found = await data.sourceFile(url);
-    if (!found) return route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' }, body: '' });
+    if (!found) { refused.add(url); return route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' }, body: '' }); }
     return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'content-type': found.type }, body: found.body });
   });
 
@@ -170,10 +174,12 @@ export async function launch(options = {}) {
     if (/^ResizeObserver loop/.test(e.message)) return;
     // WebKit reports a fixture the harness answered with an error (an
     // optional language pack no repository carries) as a page error, where
-    // Chromium logs a failed load; it is the same record as the response,
-    // kept apart for the same reason.
+    // Chromium logs a failed load, and it can do so before the response is
+    // seen. When the harness did answer that address with an error, the
+    // report is kept with the absent fixtures, as Chromium's is.
     const blocked = /^(\S+) due to access control checks\.$/.exec(e.message);
-    if (blocked && missing.some((m) => m.includes(blocked[1]))) return;
+    const answered = blocked && [...refused].find((url) => url.includes(blocked[1]));
+    if (answered) { missing.push(`404 ${answered}`); return; }
     problems.push(`pageerror: ${e.message}`);
   });
   // A failed request is reported by the browser itself as a console error with
