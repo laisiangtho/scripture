@@ -1,3 +1,8 @@
 {
-  "identifier": "zotune.willsol.zo.laisiangtho"
+  "identifier": "zotune.willsol.zo.laisiangtho",
+  "bundle": {
+    "iOS": {
+      "developmentTeam": "AY23P8UZ8P"
+    }
+  }
 }

@@ -131,7 +131,7 @@ assets/                   the app's icon sources, drawn from public/icons/icon.s
 locale/                   the interface languages the app fetches (my, ctd) and
                           their index, as the catalog repository publishes them
 scripts/                  version, release-plan, release-notes, collect-bundles,
-                          updater-manifest, android-signing, icons, aliases,
+                          updater-manifest, icons, aliases,
                           morphology, guide-check, locale — Node standard library only
 test/                     unit and boundary tests, fixtures, e2e/ (browser suites,
                           the crawl, the app driven over WebDriver)

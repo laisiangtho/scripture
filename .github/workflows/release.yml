@@ -1,7 +1,7 @@
 # Releases, asked for by the commit that should be released.
 #
 #   node scripts/version.mjs --apply
-#   git commit -am "release:all 26.09.29.9"      # or release:web, :desktop, :mobile
+#   git commit -am "release:all 26.09.29.9"      # or release:web, :desktop
 #   git push
 #
 #   release:web      tests → web build → laisiangtho.github.io
@@ -11,12 +11,10 @@
 #                    everything is attached. Its title is the tag
 #                    (v26.09.29.11); its notes are the commits since the
 #                    previous release (scripts/release-notes.mjs).
-#   release:mobile   tests → draft release → a signed Android APK and AAB on
-#                    it, and a signed iOS build uploaded to App Store Connect
-#                    (TestFlight). A mobile-only release is never marked
-#                    "latest": the desktop updater reads the latest release's
-#                    latest.json, which only a desktop release has.
-#   release:all      all three
+#   release:all      both
+#
+# The iOS and Android store builds are not releases here: they are made by the
+# App workflow (app.yml), one build at a time (docs/releasing.md).
 #
 # Only the first line of the head commit of a push to master is read (with a
 # squash merge, that is the pull request's title). The same choice is on the
@@ -43,7 +41,7 @@ on:
       target:
         description: What to release
         type: choice
-        options: [all, web, desktop, mobile]
+        options: [all, web, desktop]
         default: all
 
 # One release at a time. A second release push waits rather than cancelling a
@@ -66,7 +64,6 @@ jobs:
       web: ${{ steps.plan.outputs.web }}
       # Off when this commit has already been released (see "Check the tag").
       desktop: ${{ steps.plan.outputs.desktop == 'true' && steps.tag.outputs.released != 'true' }}
-      mobile: ${{ steps.plan.outputs.mobile == 'true' && steps.tag.outputs.released != 'true' }}
       version: ${{ steps.plan.outputs.version }}
       tag: ${{ steps.plan.outputs.tag }}
       semver: ${{ steps.plan.outputs.semver }}
@@ -98,7 +95,7 @@ jobs:
       # restamped. The first is nothing left to do; the second is an error.
       - id: tag
         name: Check the tag
-        if: steps.plan.outputs.desktop == 'true' || steps.plan.outputs.mobile == 'true'
+        if: steps.plan.outputs.desktop == 'true'
         env:
           TAG: ${{ steps.plan.outputs.tag }}
         run: |
@@ -122,7 +119,7 @@ jobs:
     needs: plan
     # Nothing left to release (a repeated run of a published release) needs
     # no test run either.
-    if: needs.plan.outputs.web == 'true' || needs.plan.outputs.desktop == 'true' || needs.plan.outputs.mobile == 'true'
+    if: needs.plan.outputs.web == 'true' || needs.plan.outputs.desktop == 'true'
     uses: ./.github/workflows/ci.yml
     with:
       gate: true
@@ -186,7 +183,7 @@ jobs:
 
   draft:
     needs: [plan, test]
-    if: needs.plan.outputs.desktop == 'true' || needs.plan.outputs.mobile == 'true'
+    if: needs.plan.outputs.desktop == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -307,173 +304,14 @@ jobs:
       - name: Attach to the draft release
         run: gh release upload "$TAG" release/* --clobber
 
-  # ------------------------------------------------------------- mobile ----
-
-  android:
-    needs: [plan, draft]
-    if: needs.plan.outputs.mobile == 'true'
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      TAG: ${{ needs.plan.outputs.tag }}
-    steps:
-      - name: Require the upload keystore
-        env:
-          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          missing=()
-          [ -n "$KEYSTORE" ] || missing+=(ANDROID_KEYSTORE_BASE64)
-          [ -n "$ALIAS" ] || missing+=(ANDROID_KEY_ALIAS)
-          [ -n "$PASSWORD" ] || missing+=(ANDROID_KEY_PASSWORD)
-          if [ ${#missing[@]} -ne 0 ]; then
-            echo "::error::secrets not set on laisiangtho/lab: ${missing[*]}; see docs/releasing.md"
-            exit 1
-          fi
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-      # Gradle's downloads (its plugins, Kotlin, the Android build tools) kept
-      # between runs. Fetched from Maven Central on every run, they were
-      # refused there now and then ("429 Too Many Requests"), failing the
-      # build for no fault in the code. The default branch writes the cache;
-      # other branches, pull requests and releases read it.
-      - uses: gradle/actions/setup-gradle@v4
-      # The runner image carries the Android SDK (ANDROID_HOME); only the NDK
-      # is added. (android-actions/setup-android asks for a package the SDK no
-      # longer has, "tools", and fails.)
-      - name: Install the NDK
-        run: |
-          sdkmanager=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)
-          if [ -z "$sdkmanager" ]; then echo "::error::no sdkmanager under $ANDROID_HOME/cmdline-tools"; exit 1; fi
-          # yes ends on SIGPIPE once sdkmanager stops reading; under pipefail
-          # that alone would fail the step.
-          (yes || true) | "$sdkmanager" --licenses > /dev/null
-          "$sdkmanager" --install "ndk;28.2.13676358"
-          echo "NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: targets/tauri/src-tauri
-      - run: npm ci
-      - run: npx tauri android init --ci
-      # The app's icons into the generated project (assets/icons/README.md).
-      - run: npx tauri icon assets/icons/app-icons.json -o targets/tauri/src-tauri/icons
-      - run: node scripts/android-signing.mjs --apply
-      - name: Build
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/upload.jks"
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
-          npx tauri android build --apk --aab
-          rm -f "$ANDROID_KEYSTORE_PATH"
-      - name: Gather under the published names
-        run: |
-          out=targets/tauri/src-tauri/gen/android/app/build/outputs
-          apk=$(find "$out/apk" -name '*-release.apk' | head -n 2)
-          aab=$(find "$out/bundle" -name '*-release.aab' | head -n 2)
-          if [ "$(printf '%s\n' "$apk" | grep -c .)" -ne 1 ] || [ "$(printf '%s\n' "$aab" | grep -c .)" -ne 1 ]; then
-            echo "::error::expected one release APK and one AAB; found:"; find "$out" -name '*.apk' -o -name '*.aab'
-            exit 1
-          fi
-          mkdir -p release
-          cp "$apk" release/LaiSiangtho.android.apk
-          cp "$aab" release/LaiSiangtho.android.aab
-      - name: Attach to the draft release
-        run: gh release upload "$TAG" release/* --clobber
-
-  ios:
-    needs: [plan, draft]
-    if: needs.plan.outputs.mobile == 'true'
-    runs-on: macos-latest
-    steps:
-      - name: Require the signing and upload secrets
-        env:
-          IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE }}
-          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
-          IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
-          APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_DEVELOPMENT_TEAM }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
-        run: |
-          missing=()
-          for name in IOS_CERTIFICATE IOS_CERTIFICATE_PASSWORD IOS_MOBILE_PROVISION APPLE_DEVELOPMENT_TEAM APPLE_API_KEY_ID APPLE_API_ISSUER APPLE_API_PRIVATE_KEY; do
-            [ -n "${!name}" ] || missing+=("$name")
-          done
-          if [ ${#missing[@]} -ne 0 ]; then
-            echo "::error::secrets not set on laisiangtho/lab: ${missing[*]}; see docs/releasing.md"
-            exit 1
-          fi
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-ios
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: targets/tauri/src-tauri
-      - run: npm ci
-      - run: npx tauri ios init --ci
-        env:
-          APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_DEVELOPMENT_TEAM }}
-      # The app's icons into the generated project (assets/icons/README.md).
-      - run: npx tauri icon assets/icons/app-icons.json -o targets/tauri/src-tauri/icons
-      # The Tauri CLI signs with the certificate and profile it is given in
-      # IOS_CERTIFICATE, IOS_CERTIFICATE_PASSWORD and IOS_MOBILE_PROVISION.
-      - name: Build
-        env:
-          IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE }}
-          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
-          IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
-          APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_DEVELOPMENT_TEAM }}
-        run: npx tauri ios build --export-method app-store-connect
-      - name: Upload to App Store Connect (TestFlight)
-        env:
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
-        run: |
-          ipa=$(find targets/tauri/src-tauri/gen/apple/build -name '*.ipa' | head -n 2)
-          if [ "$(printf '%s\n' "$ipa" | grep -c .)" -ne 1 ]; then
-            echo "::error::expected one .ipa; found:"; find targets/tauri/src-tauri/gen/apple/build -name '*.ipa'
-            exit 1
-          fi
-          keys="$HOME/.appstoreconnect/private_keys"
-          mkdir -p "$keys"
-          printf '%s' "$APPLE_API_PRIVATE_KEY" > "$keys/AuthKey_$APPLE_API_KEY_ID.p8"
-          xcrun altool --upload-app --type ios --file "$ipa" \
-            --apiKey "$APPLE_API_KEY_ID" --apiIssuer "$APPLE_API_ISSUER"
-          rm -f "$keys/AuthKey_$APPLE_API_KEY_ID.p8"
-
   # ------------------------------------------------------------ publish ----
 
   publish:
-    needs: [plan, draft, installers, android, ios]
+    needs: [plan, draft, installers]
     # Every planned part must have succeeded; a part not planned is skipped.
     if: >-
       always() && needs.draft.result == 'success'
       && contains(fromJSON('["success","skipped"]'), needs.installers.result)
-      && contains(fromJSON('["success","skipped"]'), needs.android.result)
-      && contains(fromJSON('["success","skipped"]'), needs.ios.result)
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -482,7 +320,6 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: ${{ needs.plan.outputs.tag }}
       VERSION: ${{ needs.plan.outputs.version }}
-      DESKTOP: ${{ needs.plan.outputs.desktop }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -491,19 +328,12 @@ jobs:
       # The updater's manifest, from the signatures the installers left on
       # the draft. Every system must have one (scripts/updater-manifest.mjs).
       - name: Attach the updater's latest.json
-        if: needs.plan.outputs.desktop == 'true'
         run: |
           mkdir -p release
           gh release download "$TAG" --pattern '*.sig' --dir release --clobber
           node scripts/updater-manifest.mjs --dir release --version "$VERSION" --tag "$TAG" --apply
           gh release upload "$TAG" release/latest.json --clobber
-      # Publishing creates the tag at the released commit. Only a release
-      # with desktop installers becomes "latest", which is where installed
-      # copies look for latest.json.
+      # Publishing creates the tag at the released commit and makes the release
+      # "latest", which is where installed copies look for latest.json.
       - name: Publish
-        run: |
-          if [ "$DESKTOP" = true ]; then
-            gh release edit "$TAG" --draft=false --latest
-          else
-            gh release edit "$TAG" --draft=false --latest=false
-          fi
+        run: gh release edit "$TAG" --draft=false --latest

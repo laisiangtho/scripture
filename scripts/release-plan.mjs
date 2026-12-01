@@ -3,7 +3,7 @@
  * Release plan: what a release commit asks for, and the version it releases.
  *
  * The release workflow runs this first. A commit whose message starts with
- * `release:web`, `release:desktop`, `release:mobile` or `release:all` names its targets; the
+ * `release:web`, `release:desktop` or `release:all` names its targets; the
  * version is whatever scripts/version.mjs last stamped. Nothing here changes a
  * file — it reads, checks and reports, so running it locally before pushing
  * shows exactly what the workflow will do.
@@ -18,7 +18,7 @@
  * error naming both values.
  *
  * Under GitHub Actions the plan is also written to $GITHUB_OUTPUT as
- * `web`, `desktop`, `mobile`, `version`, `tag` and `semver` (26.10.18+2: the
+ * `web`, `desktop`, `version`, `tag` and `semver` (26.10.18+2: the
  * build of the day in semver's build metadata, for the Linux packages).
  * That is the one thing written, and there is no `--apply` for it: the file
  * is the runner's, named by the runner, and nothing in the repository
@@ -35,7 +35,10 @@ import { parseArgs } from 'node:util';
 import { releaseSemver, semverOf, storeBuild } from './version.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const TARGETS = ['web', 'desktop', 'mobile', 'all'];
+const TARGETS = ['web', 'desktop', 'all'];
+
+/** The store builds are not releases: they are the App workflow's. */
+const MOBILE = 'the iOS and Android store builds are made by the App workflow (Actions → App → Run workflow), not by a release; see docs/releasing.md';
 
 /**
  * The target a commit message asks for. Only the first line counts, and the
@@ -48,6 +51,7 @@ export function targetFromMessage(message) {
     throw new Error(`not a release commit: "${first}" (expected release:${TARGETS.join(' | release:')})`);
   }
   const m = /^release:([a-z]+)(?=$|[\s:])/.exec(first);
+  if (m?.[1] === 'mobile') throw new Error(`"${first}": ${MOBILE}`);
   if (!m || !TARGETS.includes(m[1])) {
     throw new Error(`unknown release target in "${first}" (expected release:${TARGETS.join(' | release:')})`);
   }
@@ -100,13 +104,13 @@ export function updaterKey(root = ROOT) {
 }
 
 export function plan({ target, root = ROOT }) {
+  if (target === 'mobile') throw new Error(MOBILE);
   if (!TARGETS.includes(target)) throw new Error(`unknown release target "${target}" (expected ${TARGETS.join(', ')})`);
   const version = stampedVersion(root);
   if (target === 'desktop' || target === 'all') updaterKey(root);
   return {
     web: target === 'web' || target === 'all',
     desktop: target === 'desktop' || target === 'all',
-    mobile: target === 'mobile' || target === 'all',
     version,
     tag: `v${version}`,
     semver: releaseSemver(version),

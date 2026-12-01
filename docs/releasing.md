@@ -17,13 +17,16 @@ git push
 |---|---|
 | `release:web …` | Tests, then the web build replaces <https://laisiangtho.github.io/> |
 | `release:desktop …` | Tests, then installers for macOS, Windows and Linux, and the updater's `latest.json`, on a GitHub release tagged `v<version>` |
-| `release:mobile …` | Tests, then a signed Android APK and AAB on the release, and a signed iOS build uploaded to App Store Connect (TestFlight) |
-| `release:all …` | All three |
+| `release:all …` | Both |
 | anything else | No release; `check.yml` runs as on any push |
 
 Only pushes to `master` release, and only the head commit's first line is read
 — with a squash merge, the pull request title. The same choice is under
 **Actions → release → Run workflow**.
+
+The iOS and Android store builds are not releases: each is one run of the App
+workflow (see *The store builds* below). `release:mobile` is refused with that
+pointer.
 
 What the workflow refuses, and why:
 
@@ -46,9 +49,8 @@ What the workflow refuses, and why:
 A release is a **draft** until everything planned is attached, then published
 in one step. The updater reads `releases/latest/download/latest.json`, and
 `releases/latest` never returns a draft, so no installed copy is offered an
-update whose download is missing. A release with no desktop installers (a
-`release:mobile`) is published without being marked latest, so `latest` always
-has a `latest.json`. If a run fails part way, running it again reuses the draft.
+update whose download is missing. If a run fails part way, running it again
+reuses the draft.
 
 ## Artifacts
 
@@ -57,8 +59,6 @@ has a `latest.json`. If a run fails part way, running it again reuses the draft.
 | Windows | NSIS installer `LaiSiangtho.win.x64.exe` (per user, no administrator rights) | Unsigned: SmartScreen warns; *More info → Run anyway*. |
 | macOS | `LaiSiangtho.mac.universal.dmg` (Apple silicon and Intel in one), and `LaiSiangtho.mac.universal.app.tar.gz`, which the updater installs | Ad-hoc signed only, not notarized: refused on first open until *System Settings → Privacy & Security → Open Anyway*, or `xattr -cr "/Applications/Lai Siangtho.app"`. |
 | Linux | `LaiSiangtho.linux.x64.AppImage`, `.deb`, `.rpm` | Nothing to allow. Needs WebKitGTK 2.40 or later (the `.deb` and `.rpm` depend on it by package). |
-| Android | `LaiSiangtho.android.apk` (on the release; Android 8 or later) and `.aab` (for Google Play) | Allow installing from the browser or file manager it was opened in, for that one install. |
-| iOS | Uploaded to App Store Connect; testers get it through TestFlight | — |
 
 Files are named `LaiSiangtho.<os>.<arch>.<ext>`, with no spaces and no
 version (`scripts/collect-bundles.mjs`, which also refuses a build that left a
@@ -162,78 +162,72 @@ private key and its password somewhere safe outside GitHub as well.
    (the contents of `lai-siangtho.key`) and
    `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 
-## One-time setup: Android signing
+## The store builds
 
-Android installs an update only when it is signed with the same key as the
-installed copy; this key is the app's identity for as long as it exists.
+The iOS and Android apps are built for the stores by the App workflow
+(`.github/workflows/app.yml`): **Actions → App → Run workflow**, choosing one
+build per run.
 
-1. **Make the upload keystore** (once; JDK's `keytool`):
+| Build | Result |
+|---|---|
+| `test-apk` | An APK among the run's artifacts, signed with a key made for that run: it installs on a phone for testing (allow installing from the browser or file manager it was opened in) and cannot update an install from Play |
+| `play-aab` | The bundle for Google Play among the run's artifacts, signed with the upload key, to upload in Play Console → *Test and release → Testing → Internal testing → Create new release* |
+| `ios-testflight` | The iOS app, signed and uploaded to App Store Connect; after Apple's processing (minutes to an hour, with an email) it is under **TestFlight** |
 
-   ```sh
-   keytool -genkey -v -keystore ~/lai-siangtho-upload.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
-   ```
+The store builds take the existing listings, first published from the earlier
+Flutter app: `com.laisiangtho.bible` on Google Play
+(`targets/tauri/src-tauri/tauri.android.conf.json`) and
+`zotune.willsol.zo.laisiangtho` on the App Store (`tauri.ios.conf.json`).
+Each build is an update to them. The desktop builds keep
+`org.laisiangtho.app`.
 
-2. **Secrets** in `laisiangtho/lab`: `ANDROID_KEYSTORE_BASE64` (the output of
-   `base64 -w0 ~/lai-siangtho-upload.jks`), `ANDROID_KEY_ALIAS` (`upload`), and
-   `ANDROID_KEY_PASSWORD` (the one password `keytool` asked for, used for both
-   the store and the key).
+Each store accepts a build number once. The number is the stamp's `yymmddbb`
+(Android's `versionCode`, iOS's build), so the next store build comes from a
+new stamp: `node scripts/version.mjs --apply`, merged before the run. It must
+also be higher than every build the Flutter app uploaded.
 
-The release job generates the Android project (`tauri android init`), signs it
-with `scripts/android-signing.mjs`, which reads these from the environment and
-writes nothing secret into the project, and builds the APK and AAB.
+What a run refuses, before building anything: a missing secret, or a keystore
+that does not open with its password and alias. What it refuses after
+building: an Android target below API 36 (Play's floor from 31 August 2026),
+a 64-bit native library not aligned for 16 KB memory pages (Play's rule since
+1 November 2025), and an iOS SDK below 27 (App Store Connect's floor from
+April 2027; the job runs on GitHub's `xcode-27` image).
 
-Google Play: the app is the existing listing `com.laisiangtho.bible`, first
-published from the earlier Flutter app; `targets/tauri/src-tauri/tauri.android.conf.json`
-gives the Android build that identifier, so each release is an update to it.
-Play App Signing holds the signing key. The upload key is this keystore: the
-listing's upload key was reset to it (Play Console → *App integrity → App
-signing → Request upload key reset*, with the certificate from
-`keytool -export -rfc -keystore ~/lai-siangtho-upload.jks -alias upload -file upload.pem`).
-Uploads to Play are by hand: the `.aab` on the release, under *Testing →
-Internal testing*.
+### Google Play: the upload key
 
-The desktop builds keep `org.laisiangtho.app`; only the store builds take the
-existing listings' identifiers.
+Play App Signing holds the app signing key; uploads are signed with the upload
+key. The Flutter app's upload key was replaced (Play Console → the app →
+*Test and release → App integrity → App signing → Request upload key reset*):
 
-## One-time setup: iOS signing and TestFlight
+1. On a computer with a JDK, make the key, and keep the file and its password
+   somewhere safe outside the repository:
+   `keytool -genkeypair -v -keystore lai-siangtho-upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000`
+2. Export its certificate for Play:
+   `keytool -export -rfc -keystore lai-siangtho-upload.jks -alias upload -file upload_certificate.pem`
+3. Request the reset with that `.pem`. Play takes bundles signed with the new
+   key from the date its email gives.
+4. Secrets in `laisiangtho/lab` (Settings → Secrets and variables → Actions):
+   `ANDROID_UPLOAD_KEYSTORE` (`base64 -w0 lai-siangtho-upload.jks`),
+   `ANDROID_UPLOAD_PASSWORD`, `ANDROID_UPLOAD_ALIAS` (`upload`).
 
-Requires the Apple Developer Program. In the Apple Developer site and App Store
-Connect:
+### App Store: the API key
 
-1. The **App ID** `zotune.willsol.zo.laisiangtho`: the existing App Store
-   listing, first published from the earlier Flutter app.
-   `targets/tauri/src-tauri/tauri.ios.conf.json` gives the iOS build that
-   identifier, so each upload is a new build of that listing.
-2. An **Apple Distribution certificate** as `.p12` with a password. Without a
-   Mac, OpenSSL makes it: a key and a signing request
-   (`openssl req -new -newkey rsa:2048 -nodes -keyout distribution.key -out distribution.csr -subj "/CN=Lai Siangtho"`),
-   the request uploaded under *Certificates → + → Apple Distribution*, and the
-   downloaded `distribution.cer` joined with the key
-   (`openssl x509 -inform DER -in distribution.cer -out distribution.pem`, then
-   `openssl pkcs12 -export -legacy -inkey distribution.key -in distribution.pem -out distribution.p12`;
-   `-legacy` keeps the file readable by macOS's keychain, which the build
-   imports it into).
-3. An **App Store provisioning profile** for the App ID and that certificate.
-4. An **App Store Connect API key** (*Users and Access → Integrations*), role
-   *App Manager*; download the `.p8` once.
-
-Secrets in `laisiangtho/lab`:
+The iOS build signs and uploads through an App Store Connect API key (App
+Store Connect → *Users and Access → Integrations → App Store Connect API →
+Team Keys*), access **Admin**, so that Xcode may make the distribution
+certificate and provisioning profile itself; none is kept in the repository
+or its secrets. One key serves every app of the team. Its three secrets:
 
 | Secret | Value |
 |---|---|
-| `IOS_CERTIFICATE` | `base64 -i distribution.p12` |
-| `IOS_CERTIFICATE_PASSWORD` | the `.p12`'s password |
-| `IOS_MOBILE_PROVISION` | `base64 -i profile.mobileprovision` |
-| `APPLE_DEVELOPMENT_TEAM` | the team ID (ten characters) |
-| `APPLE_API_KEY_ID` | the API key's ID |
-| `APPLE_API_ISSUER` | the issuer ID shown above the keys |
-| `APPLE_API_PRIVATE_KEY` | the contents of the `.p8` |
+| `APPLE_API_ISSUER` | the Issuer ID, above the keys table |
+| `APPLE_API_KEY` | the Key ID |
+| `APPLE_API_KEY_P8` | the text of the `.p8`, which Apple lets download once |
 
-The release job generates the Xcode project (`tauri ios init`), builds and
-signs with the certificate and profile (the Tauri CLI reads the first three
-secrets), exports for App Store Connect, and uploads with `xcrun altool`.
-Each build's number is the stamp's `yymmddbb`, which App Store Connect requires
-to grow.
+The team (`AY23P8UZ8P`) is in `tauri.ios.conf.json`; it is no secret.
+`targets/tauri/src-tauri/Info.ios.plist` declares that the app uses no
+encryption beyond the system's own HTTPS, so App Store Connect asks no export
+compliance question for each upload.
 
 ## One-time setup: the web deploy key
 
@@ -286,7 +280,7 @@ in place.
   `APPLE_CERTIFICATE_PASSWORD`, set `bundle.macOS.signingIdentity` in
   `tauri.conf.json` to the certificate's name instead of `"-"`, and add
   notarization (`APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_API_KEY_PATH`,
-  the same API key as for TestFlight). The release-note paragraph about
+  the same API key as the iOS build). The release-note paragraph about
   quarantine then goes.
 - **Windows:** a code-signing certificate, through
   `bundle.windows.certificateThumbprint` or a `signCommand` (Azure Trusted
