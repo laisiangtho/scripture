@@ -134,6 +134,10 @@ export function createWorkspace(ctx, chrome) {
       // Pressing the tab that is already active, where it is the only one on
       // screen, is how the reader reaches the rest.
       if (id === activeId && chrome.isDrawerLayout?.()) { openTabSwitcher(); return; }
+      // Already in front: nothing to draw. Drawing the strip again put the
+      // second press of a double-click on a new element, and Safari's engine
+      // then sends no dblclick, so detaching worked only now and then there.
+      if (id === activeId) return;
       activate(id);
     },
     hint: floats.hint,

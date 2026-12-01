@@ -116,7 +116,9 @@ export async function launch(options = {}) {
     // The device's language, as navigator.languages reports it.
     ...(options.locale ? { locale: options.locale } : {}),
     // What the page may do without asking: reading the clipboard back, say.
-    ...(options.permissions ? { permissions: options.permissions } : {}),
+    // WebKit has no clipboard-write permission to grant: writing is allowed
+    // there on a reader's gesture, which the tests make.
+    ...(options.permissions ? { permissions: ENGINE === 'webkit' ? options.permissions.filter((p) => p !== 'clipboard-write') : options.permissions } : {}),
     // In WebKit, a page under the web build's service worker sends its
     // requests through the worker's process, where the routes below never see
     // them: the catalog came from the real repository instead of the
@@ -160,7 +162,20 @@ export async function launch(options = {}) {
   const page = await context.newPage();
   const problems = [];
   const missing = [];
-  page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
+  // WebKit reports a ResizeObserver whose callback changed what it observes
+  // as a page error; it is the specification's notice that the remaining
+  // changes wait for the next frame, which is what fitting a band to its
+  // width does by design. Chromium keeps the same notice to itself.
+  page.on('pageerror', (e) => {
+    if (/^ResizeObserver loop/.test(e.message)) return;
+    // WebKit reports a fixture the harness answered with an error (an
+    // optional language pack no repository carries) as a page error, where
+    // Chromium logs a failed load; it is the same record as the response,
+    // kept apart for the same reason.
+    const blocked = /^(\S+) due to access control checks\.$/.exec(e.message);
+    if (blocked && missing.some((m) => m.includes(blocked[1]))) return;
+    problems.push(`pageerror: ${e.message}`);
+  });
   // A failed request is reported by the browser itself as a console error with
   // no detail in it. The response is the useful record, so it is kept apart and
   // the console line dropped — otherwise every deliberately absent fixture
@@ -510,10 +525,16 @@ export async function installFromLibrary(page, identify, { timeout = 60000 } = {
  * sidebars themselves asks for both.
  */
 export async function openSidebars(page) {
+  // The Books side may come out by itself between looking and pressing, and
+  // the press then shuts it; so look again after each press. A slower engine
+  // (WebKit) makes that race common.
   for (const [side, index] of [['left', 0], ['right', 1]]) {
-    if (await page.evaluate((name) => document.body.dataset[name], side) === 'open') continue;
-    await page.locator('.win-ctl button').nth(index).click();
-    await page.waitForFunction((name) => document.body.dataset[name] === 'open', side);
+    for (let tries = 0; ; tries += 1) {
+      if (await page.evaluate((name) => document.body.dataset[name], side) === 'open') break;
+      if (tries === 3) throw new Error(`openSidebars: the ${side} sidebar did not stay open`);
+      await page.locator('.win-ctl button').nth(index).click();
+      await page.waitForFunction((name) => document.body.dataset[name] === 'open', side, { timeout: 3000 }).catch(() => {});
+    }
   }
 }
 

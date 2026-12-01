@@ -864,7 +864,8 @@ export default {
           class: `cd-tool lib-act${extra ? ` ${extra}` : ''}`, title: label, 'aria-label': label, onclick,
         }, icon(glyph));
 
-        el.replaceChildren(h('section', { class: 'doc library' }, bar, studio));
+        const section = h('section', { class: 'doc library' }, bar, studio);
+        el.replaceChildren(section);
 
         const go = (next) => {
           page = next;
@@ -888,15 +889,21 @@ export default {
           studio.dataset.page = page;
           bar.dataset.page = page;
 
-          fill(tabs,
-            tab('home', 'book', L('lib.tab.home'), here.length),
-            tab('more', 'download', L('lib.tab.more'), null),
-            ctx.study ? tab('study', 'study', L('lib.tab.study'), sets.length) : null);
+          // The band is part of what scrolls, and its tools are redrawn before
+          // the list: the place is taken before any of it changes, or a page
+          // briefly shorter (Safari's engine has no scroll anchoring to undo
+          // that) keeps the clamped position.
+          keepPlace(section, () => {
+            fill(tabs,
+              tab('home', 'book', L('lib.tab.home'), here.length),
+              tab('more', 'download', L('lib.tab.more'), null),
+              ctx.study ? tab('study', 'study', L('lib.tab.study'), sets.length) : null);
 
-          if (page === 'home') paintHome(here, storage);
-          else if (page === 'study') paintStudy(sets);
-          else await paintMore(rows, here);
-          fitBar();
+            if (page === 'home') paintHome(here, storage);
+            else if (page === 'study') paintStudy(sets);
+            else paintMore(rows, here);
+            fitBar();
+          });
         }
 
         /**
@@ -906,11 +913,16 @@ export default {
          * slide under another — the filter was covering "From a web address".
          */
         function fitBar() {
-          bar.classList.remove('is-tight', 'is-wrapped');
-          const over = () => bar.scrollWidth > bar.clientWidth + 1;
-          if (!over()) return;
-          bar.classList.add('is-tight');
-          if (over()) bar.classList.add('is-wrapped');
+          // Measuring unwraps the band for a moment; at the foot of the list
+          // that shorter page pulls the scroll up, and it stays up. So the
+          // place is held around it.
+          keepPlace(section, () => {
+            bar.classList.remove('is-tight', 'is-wrapped');
+            const over = () => bar.scrollWidth > bar.clientWidth + 1;
+            if (!over()) return;
+            bar.classList.add('is-tight');
+            if (over()) bar.classList.add('is-wrapped');
+          });
         }
         const sized = new ResizeObserver(() => fitBar());
         sized.observe(bar);
@@ -1191,7 +1203,7 @@ export default {
 
         // --- Get more ----------------------------------------------------------
 
-        async function paintMore(rows, here) {
+        function paintMore(rows, here) {
           const heldRows = here.map((row) => row.held);
           fill(rail, ...SOURCE_IDS.map((id) => h('button', {
             class: 'lib-src', role: 'tab', dataset: { source: id }, 'aria-selected': String(source === id),
