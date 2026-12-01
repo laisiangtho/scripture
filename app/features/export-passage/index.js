@@ -158,10 +158,12 @@ export default {
             id: 'file', title: L('exp.file'), sub: L('exp.fileHint'), icon: 'download',
             run: () => save(`${slug(passage)}.md`, toMarkdown(passage), 'text/markdown'),
           },
-          {
+          // A phone's webview has no print dialog to open (window.print does
+          // nothing on Android or iOS), so a target that says so is not offered it.
+          ...(platform.capabilities?.print === false ? [] : [{
             id: 'sheet', title: L('exp.sheet'), sub: L('exp.sheetHint'), icon: 'files',
             run: () => print(toPrintable(passage)),
-          },
+          }]),
         ],
         onPick: (item) => item.run(),
       });

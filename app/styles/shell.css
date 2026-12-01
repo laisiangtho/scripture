@@ -853,7 +853,7 @@ body[data-measure="full"] .note{max-width:none}
 .verse.is-hit{background:rgba(124,58,237,.18)}
 .vnum{
   font-family:var(--font-ui);font-size:11px;font-weight:600;color:var(--accent-2);
-  vertical-align:.38em;margin-inline-end:.4em;user-select:none;cursor:pointer;
+  vertical-align:.38em;margin-inline-end:.4em;-webkit-user-select:none;user-select:none;cursor:pointer;
   font-variant-numeric:tabular-nums;
 }
 .chapter.flow .vnum{margin-inline-start:.15em}
@@ -1144,7 +1144,7 @@ body[data-words="marked"] .strongs,body[data-words="numbers"] .strongs{
 .cf-mark svg{width:17px;height:17px}
 .cf-text{min-width:0}
 .cf-h{margin:0 0 5px;font-family:var(--font-ui);font-size:var(--fs-ui-l);font-weight:650;line-height:1.35;color:var(--text-normal)}
-.cf-p{margin:0;font-size:var(--fs-ui-m);line-height:1.6;color:var(--text-muted);user-select:text}
+.cf-p{margin:0;font-size:var(--fs-ui-m);line-height:1.6;color:var(--text-muted);-webkit-user-select:text;user-select:text;}
 .cf-p[hidden]{display:none}
 .cf-acts{display:flex;justify-content:flex-end;gap:8px}
 /* A label that wraps inside a fixed-height button is how "Erase everything"
@@ -1344,7 +1344,7 @@ canvas.graph,canvas.board{flex:1;display:block;width:100%;min-height:0;touch-act
    A handle at its centre says it can be taken hold of. */
 .float-bar{
   height:36px;flex:0 0 auto;display:flex;align-items:center;gap:2px;padding:0 6px 0 12px;
-  background:var(--bg-primary);cursor:grab;user-select:none;position:relative;
+  background:var(--bg-primary);cursor:grab;-webkit-user-select:none;user-select:none;position:relative;
 }
 .float-bar::before,.cw-bar::before{
   content:"";position:absolute;left:50%;top:5px;width:34px;height:4px;border-radius:99px;
@@ -1397,7 +1397,7 @@ canvas.graph,canvas.board{flex:1;display:block;width:100%;min-height:0;touch-act
 }
 .cw-bar{
   height:40px;flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:0 8px 0 12px;
-  background:var(--bg-elevated);cursor:grab;user-select:none;position:relative;
+  background:var(--bg-elevated);cursor:grab;-webkit-user-select:none;user-select:none;position:relative;
   border-bottom:1px solid var(--border);
 }
 .composer svg{width:14px;height:14px;flex:0 0 auto}

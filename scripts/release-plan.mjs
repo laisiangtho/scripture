@@ -3,7 +3,7 @@
  * Release plan: what a release commit asks for, and the version it releases.
  *
  * The release workflow runs this first. A commit whose message starts with
- * `release:web`, `release:desktop` or `release:all` names its targets; the
+ * `release:web`, `release:desktop`, `release:mobile` or `release:all` names its targets; the
  * version is whatever scripts/version.mjs last stamped. Nothing here changes a
  * file — it reads, checks and reports, so running it locally before pushing
  * shows exactly what the workflow will do.
@@ -11,14 +11,15 @@
  *   node scripts/release-plan.mjs "release:all fix the chapter picker"
  *   node scripts/release-plan.mjs --target desktop
  *
- * The three stamped files must agree (app/version.js, package.json,
- * electron-builder.yml): an installer carries package.json's version,
- * buildVersion and buildNumber, the update check compares against app/version.js, and a
- * release made from files that disagree is a release that reports itself
- * wrongly. A disagreement is an error naming both values.
+ * The stamped files must agree (app/version.js, package.json, tauri.conf.json):
+ * an installer carries tauri.conf.json's version, the stores its build number,
+ * the updater compares against app/version.js, and a release made from files
+ * that disagree is a release that reports itself wrongly. A disagreement is an
+ * error naming both values.
  *
  * Under GitHub Actions the plan is also written to $GITHUB_OUTPUT as
- * `web`, `desktop`, `version` and `tag`.
+ * `web`, `desktop`, `mobile`, `version`, `tag` and `semver` (26.10.18+2: the
+ * build of the day in semver's build metadata, for the Linux packages).
  * That is the one thing written, and there is no `--apply` for it: the file
  * is the runner's, named by the runner, and nothing in the repository
  * changes. Without that variable the script only prints.
@@ -31,8 +32,10 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
+import { releaseSemver, semverOf, storeBuild } from './version.mjs';
+
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const TARGETS = ['web', 'desktop', 'all'];
+const TARGETS = ['web', 'desktop', 'mobile', 'all'];
 
 /**
  * The target a commit message asks for. Only the first line counts, and the
@@ -51,38 +54,62 @@ export function targetFromMessage(message) {
   return m[1];
 }
 
-/** The stamped version, checked for agreement across the three files. */
+/** The stamped version, checked for agreement across the files it is stamped in. */
 export function stampedVersion(root = ROOT) {
   const source = readFileSync(resolve(root, 'app/version.js'), 'utf8');
   const version = /VERSION = '(\d{2}\.\d{2}\.\d{2}\.\d+)'/.exec(source)?.[1];
   if (!version) throw new Error('app/version.js: no VERSION in the yy.mm.dd.build form');
-
-  const [y, mo, d, build] = version.split('.');
-  const semver = [y, mo, d].map(Number).join('.');
+  const semver = semverOf(version);
+  const store = storeBuild(version);
+  const fix = 'run scripts/version.mjs --apply';
 
   const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')).version;
-  if (pkg !== semver) {
-    throw new Error(`package.json version is ${pkg} but app/version.js is ${version} (expected ${semver}); run scripts/version.mjs --apply`);
-  }
+  if (pkg !== semver) throw new Error(`package.json version is ${pkg} but app/version.js is ${version} (expected ${semver}); ${fix}`);
 
-  const builder = readFileSync(resolve(root, 'electron-builder.yml'), 'utf8');
-  for (const key of ['buildVersion', 'buildNumber']) {
-    const value = new RegExp(`^${key}:\\s*"?(\\d+)"?\\s*$`, 'm').exec(builder)?.[1];
-    if (value !== String(Number(build))) {
-      throw new Error(`electron-builder.yml ${key} is ${value ?? 'missing'} but app/version.js is ${version} (expected ${Number(build)}); run scripts/version.mjs --apply`);
+  const tauri = JSON.parse(readFileSync(resolve(root, 'targets/tauri/src-tauri/tauri.conf.json'), 'utf8'));
+  const checks = [
+    ['version', tauri.version, semver],
+    ['bundle.android.versionCode', tauri.bundle?.android?.versionCode, store],
+    ['bundle.iOS.bundleVersion', tauri.bundle?.iOS?.bundleVersion, String(store)],
+  ];
+  for (const [key, found, expected] of checks) {
+    if (found !== expected) {
+      throw new Error(`tauri.conf.json ${key} is ${JSON.stringify(found)} but app/version.js is ${version} (expected ${JSON.stringify(expected)}); ${fix}`);
     }
   }
   return version;
 }
 
+/**
+ * The updater's public key, as `tauri signer generate` writes it: base64 of a
+ * minisign public key ("untrusted comment: …" and the key). A release built
+ * without the matching private key could never be installed by the updater,
+ * and one whose key is lost can never be followed by another, so a desktop
+ * release is refused until a real key is in place.
+ */
+export function updaterKey(root = ROOT) {
+  const conf = JSON.parse(readFileSync(resolve(root, 'targets/tauri/src-tauri/tauri.conf.json'), 'utf8'));
+  const key = String(conf.plugins?.updater?.pubkey ?? '');
+  const decoded = /^[A-Za-z0-9+/=]+$/.test(key) ? Buffer.from(key, 'base64').toString('utf8') : '';
+  if (!decoded.startsWith('untrusted comment:')) {
+    throw new Error('tauri.conf.json plugins.updater.pubkey is not a public key from `tauri signer generate`. '
+      + 'Make one with: npx tauri signer generate -w ~/.tauri/lai-siangtho.key — put the public key in tauri.conf.json, '
+      + 'and the private key and its password in the TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD secrets (docs/releasing.md)');
+  }
+  return key;
+}
+
 export function plan({ target, root = ROOT }) {
   if (!TARGETS.includes(target)) throw new Error(`unknown release target "${target}" (expected ${TARGETS.join(', ')})`);
   const version = stampedVersion(root);
+  if (target === 'desktop' || target === 'all') updaterKey(root);
   return {
     web: target === 'web' || target === 'all',
     desktop: target === 'desktop' || target === 'all',
+    mobile: target === 'mobile' || target === 'all',
     version,
     tag: `v${version}`,
+    semver: releaseSemver(version),
   };
 }
 

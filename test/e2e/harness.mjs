@@ -11,6 +11,11 @@
  * and the caller skips. Install it with:
  *
  *   npm i -D playwright-core   (and a Chromium build, or set CHROMIUM_PATH)
+ *
+ * E2E_BROWSER=webkit runs the same suites in Playwright's WebKit — the engine
+ * of the app on macOS, iOS and Linux (Tauri uses the system's webview), and
+ * the nearest stand-in for those webviews that a test runner can drive.
+ * Playwright installs it: `npx playwright-core install --with-deps webkit`.
  */
 
 import { createServer } from 'node:http';
@@ -35,6 +40,10 @@ const TYPES = {
   '.webmanifest': 'application/manifest+json',
 };
 
+/** Which engine the suites run in: chromium (the default) or webkit. */
+export const ENGINE = process.env.E2E_BROWSER ?? 'chromium';
+if (!['chromium', 'webkit'].includes(ENGINE)) throw new Error(`E2E_BROWSER must be chromium or webkit, not ${ENGINE}`);
+
 /** @returns {Promise<{ ok: true } | { ok: false, why: string }>} */
 export async function available() {
   if (!existsSync(join(DIST, 'index.html'))) return { ok: false, why: 'dist/web is not built — run `npm run build` first' };
@@ -43,6 +52,7 @@ export async function available() {
   } catch {
     return { ok: false, why: 'playwright-core is not installed (npm i -D playwright-core)' };
   }
+  if (ENGINE === 'webkit') return { ok: true }; // Playwright finds its own WebKit, or says why not
   if (!chromiumPath()) return { ok: false, why: 'no Chromium found — set CHROMIUM_PATH' };
   return { ok: true };
 }
@@ -90,10 +100,13 @@ export async function serve() {
  * @param {{ viewport?: {width:number,height:number}, phone?: boolean, locale?: string, fixtures?: object, permissions?: string[] }} options
  */
 export async function launch(options = {}) {
-  const { chromium } = await import('playwright-core');
+  const engines = await import('playwright-core');
   const data = options.fixtures ?? fixtures();
   const server = await serve();
-  const browser = await chromium.launch({ executablePath: chromiumPath(), headless: options.headed ? false : undefined, args: ['--no-sandbox'] });
+  const headless = options.headed ? false : undefined;
+  const browser = ENGINE === 'webkit'
+    ? await engines.webkit.launch({ headless })
+    : await engines.chromium.launch({ executablePath: chromiumPath(), headless, args: ['--no-sandbox'] });
   const context = await browser.newContext({
     viewport: options.viewport ?? { width: 1440, height: 900 },
     colorScheme: options.colorScheme ?? 'dark',
@@ -103,7 +116,15 @@ export async function launch(options = {}) {
     // The device's language, as navigator.languages reports it.
     ...(options.locale ? { locale: options.locale } : {}),
     // What the page may do without asking: reading the clipboard back, say.
-    ...(options.permissions ? { permissions: options.permissions } : {}),
+    // WebKit has no clipboard-write permission to grant: writing is allowed
+    // there on a reader's gesture, which the tests make.
+    ...(options.permissions ? { permissions: ENGINE === 'webkit' ? options.permissions.filter((p) => p !== 'clipboard-write') : options.permissions } : {}),
+    // In WebKit, a page under the web build's service worker sends its
+    // requests through the worker's process, where the routes below never see
+    // them: the catalog came from the real repository instead of the
+    // fixtures. The service worker is the web build's alone (the app has
+    // none), and its behaviour is covered by the Chromium runs.
+    ...(ENGINE === 'webkit' ? { serviceWorkers: 'block' } : {}),
   });
 
   const requests = [];
@@ -141,12 +162,31 @@ export async function launch(options = {}) {
   const page = await context.newPage();
   const problems = [];
   const missing = [];
-  page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
+  // WebKit reports a ResizeObserver whose callback changed what it observes
+  // as a page error; it is the specification's notice that the remaining
+  // changes wait for the next frame, which is what fitting a band to its
+  // width does by design. Chromium keeps the same notice to itself.
+  page.on('pageerror', (e) => {
+    if (/^ResizeObserver loop/.test(e.message)) return;
+    // WebKit reports a fixture the harness answered with an error (an
+    // optional language pack no repository carries) as a page error, where
+    // Chromium logs a failed load; it is the same record as the response,
+    // kept apart for the same reason.
+    const blocked = /^(\S+) due to access control checks\.$/.exec(e.message);
+    if (blocked && missing.some((m) => m.includes(blocked[1]))) return;
+    problems.push(`pageerror: ${e.message}`);
+  });
   // A failed request is reported by the browser itself as a console error with
   // no detail in it. The response is the useful record, so it is kept apart and
   // the console line dropped — otherwise every deliberately absent fixture
   // (a language pack no repository carries) reads as an application fault.
   page.on('response', (r) => { if (r.status() >= 400) missing.push(`${r.status()} ${r.url()}`); });
+  // A request that never got an answer at all (refused, blocked, cut off),
+  // with the browser's own reason: the record that explains a fixture the
+  // page never received.
+  const failed = [];
+  page.__laiFailed = failed; // read by installFromLibrary's report
+  page.on('requestfailed', (r) => failed.push(`${r.method()} ${r.url()} — ${r.failure()?.errorText ?? 'no reason given'}`));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push(m.text()); });
 
   return {
@@ -154,6 +194,7 @@ export async function launch(options = {}) {
     requests,
     problems,
     missing,
+    failed,
     origin: server.origin,
     /**
      * The app, started. A device whose language is one the app fetches
@@ -435,7 +476,33 @@ export async function installFromLibrary(page, identify, { timeout = 60000 } = {
   if (!(await row.count())) {
     await page.locator('.lib-tab[data-page="more"]').click();
     await page.locator('.lib-src[data-source="catalog"]').click();
-    await row.first().waitFor();
+    await row.first().waitFor().catch(async (err) => {
+      // Say why, rather than only that it timed out: how many such rows there
+      // are, how big, and what above them is hidden or has no size.
+      const why = await page.evaluate((id) => {
+        const rows = [...document.querySelectorAll(`.library-item[data-identify="${id}"]`)];
+        const describe = (el) => {
+          const r = el.getBoundingClientRect();
+          const s = getComputedStyle(el);
+          return `${el.tagName.toLowerCase()}.${[...el.classList].join('.')} ${Math.round(r.width)}×${Math.round(r.height)} display:${s.display} visibility:${s.visibility}${el.hidden ? ' [hidden]' : ''}`;
+        };
+        const lines = [`${rows.length} row(s); ${document.querySelectorAll('.library-item').length} library items in all; active source ${document.querySelector('.lib-src[aria-pressed="true"], .lib-src.is-on')?.dataset.source ?? '?'}`];
+        for (const el of rows.slice(0, 2)) {
+          lines.push(describe(el));
+          for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) {
+            const r = up.getBoundingClientRect();
+            const s = getComputedStyle(up);
+            if (up.hidden || s.display === 'none' || s.visibility !== 'visible' || r.width === 0 || r.height === 0) lines.push(`  hidden by ${describe(up)}`);
+          }
+        }
+        return lines.join('\n');
+      }, identify).catch((e) => `(could not inspect the page: ${e.message})`);
+      const toasts = await page.locator('.toast').allInnerTexts().catch(() => []);
+      const failures = page.__laiFailed ?? [];
+      throw new Error([err.message, why,
+        `messages on screen: ${toasts.length ? toasts.join(' / ') : 'none'}`,
+        `requests that failed: ${failures.length ? failures.slice(-6).join(' / ') : 'none'}`].join('\n'));
+    });
   }
   // Messages from an install before stay while the pointer is on them, and
   // on a phone the last one sits over this row's button; they are not what
@@ -458,10 +525,16 @@ export async function installFromLibrary(page, identify, { timeout = 60000 } = {
  * sidebars themselves asks for both.
  */
 export async function openSidebars(page) {
+  // The Books side may come out by itself between looking and pressing, and
+  // the press then shuts it; so look again after each press. A slower engine
+  // (WebKit) makes that race common.
   for (const [side, index] of [['left', 0], ['right', 1]]) {
-    if (await page.evaluate((name) => document.body.dataset[name], side) === 'open') continue;
-    await page.locator('.win-ctl button').nth(index).click();
-    await page.waitForFunction((name) => document.body.dataset[name] === 'open', side);
+    for (let tries = 0; ; tries += 1) {
+      if (await page.evaluate((name) => document.body.dataset[name], side) === 'open') break;
+      if (tries === 3) throw new Error(`openSidebars: the ${side} sidebar did not stay open`);
+      await page.locator('.win-ctl button').nth(index).click();
+      await page.waitForFunction((name) => document.body.dataset[name] === 'open', side, { timeout: 3000 }).catch(() => {});
+    }
   }
 }
 

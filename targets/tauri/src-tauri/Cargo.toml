@@ -1,0 +1,49 @@
+[package]
+name = "lai-siangtho"
+# The app's version is stamped into tauri.conf.json by scripts/version.mjs and
+# read from app/version.js at build time (build.rs); this one is never shown.
+version = "0.0.0"
+description = "Lai Siangtho — read and study the Bible"
+authors = ["Khen Solomon Lethil"]
+license = "MIT"
+edition = "2024"
+rust-version = "1.90"
+publish = false
+
+[lib]
+# The mobile targets load the app as a library; desktop links it into main.rs.
+name = "lai_siangtho_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# 2.12: Tauri 2.13 moved to gtk 0.19 and its dialog plugin has not (rfd 0.17
+# needs gtk 0.18). Lift once tauri-plugin-dialog 2.x accepts gtk 0.19.
+tauri = { version = "~2.12", features = [] }
+tauri-plugin-dialog = "2.8.4"
+tauri-plugin-opener = "2.7"
+tauri-plugin-fs = "2.7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream", "http2"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+tokio = { version = "1", features = ["time", "sync"] }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-updater = "2.14"
+tauri-plugin-single-instance = "2.5"
+tauri-plugin-window-state = "2.5"
+
+[target.'cfg(target_os = "android")'.dependencies]
+tauri-plugin-lai-speech = { path = "../plugins/speech" }
+
+[profile.release]
+# A smaller download; the app is not compute-bound.
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

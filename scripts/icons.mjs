@@ -22,8 +22,13 @@
  * squircle) is the mark at 80 % on the disc's own colour: whatever shape the
  * launcher cuts, the disc fills it, and the candle stays inside the safe zone
  * (the middle 80 % circle). The mark has no background of its own, so the
- * desktop icons are set in from the edge (`inset`), as a desktop's own icons
+ * desktop icon is set in from the edge (`inset`), as a desktop's own icons
  * are.
+ *
+ * The app's own icons (every desktop size, .icns, .ico, Android and iOS) are
+ * made from these by Tauri's generator, from assets/icons/app-icons.json:
+ *
+ *   npx tauri icon assets/icons/app-icons.json -o targets/tauri/src-tauri/icons
  */
 
 import { createHash } from 'node:crypto';
@@ -39,13 +44,16 @@ const BACKGROUND = '#1a1a1a';
 
 /** @type {{ path: string, size: number, maskable?: boolean }[]} */
 export const ICONS = Object.freeze([
-  // electron-builder: macOS and Windows take one large image. The mark has no
-  // background of its own, so it is set in from the edge the way a desktop's
-  // own icons are; drawn edge to edge it would look a size larger than its
-  // neighbours in a dock or a taskbar.
+  // The source of the app's icons for every system (`tauri icon`). The mark has
+  // no background of its own, so it is set in from the edge the way a
+  // desktop's own icons are; drawn edge to edge it would look a size larger
+  // than its neighbours in a dock or a taskbar.
   { path: 'assets/icon.png', size: 1024, inset: 0.84 },
-  // Linux: one per hicolor size (electron-builder.yml `linux.icon`).
-  ...[16, 24, 32, 48, 64, 128, 256, 512].map((n) => ({ path: `assets/icons/${n}x${n}.png`, size: n, inset: n >= 48 ? 0.9 : 1 })),
+  // Android's adaptive icon, the foreground layer: the disc about 53 % of the
+  // layer, so it fills four fifths of the circle a launcher shows (two thirds
+  // of the layer), on android-background.png, the disc's colour. The layer is
+  // used as it is, so the margin has to be drawn into it.
+  { path: 'assets/icons/android-foreground.png', size: 1024, inset: 0.57 },
   // The web build and its manifest.
   { path: 'public/icons/favicon-32.png', size: 32 },
   { path: 'public/icons/icon-192.png', size: 192 },

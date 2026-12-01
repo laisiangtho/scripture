@@ -74,12 +74,13 @@ export function formatNotes({ commits, previous }) {
   if (previous) lines.push('', `Since ${previous}.`);
   lines.push(
     '',
-    '<details><summary>First run on Windows and macOS</summary>',
+    '<details><summary>First run on Windows, macOS and Android</summary>',
     '',
-    'The downloads are not signed yet.',
+    'The downloads are not signed by Microsoft or Apple yet. Once installed, the app updates itself (Windows, macOS, AppImage).',
     '',
     '- **Windows:** SmartScreen warns; choose *More info → Run anyway*.',
     '- **macOS:** after moving the app to Applications, open *System Settings → Privacy & Security* and choose *Open Anyway*, or run once in Terminal: `xattr -cr "/Applications/Lai Siangtho.app"`',
+    '- **Android:** opening `LaiSiangtho.android.apk` asks to allow installing apps from the browser or file manager it was opened in; allow it for that one install.',
     '',
     'Or use it in a browser with nothing to download: https://laisiangtho.github.io/',
     '</details>',

@@ -1,8 +1,8 @@
 # Changelog
 
 Lai Siangtho is a Bible reader and study workspace for the web (an installable
-PWA at laisiangtho.github.io) and the desktop (Windows, macOS, Linux), built
-from one codebase. Versions are dates: `26.09.30.3` is the third build of
+PWA at laisiangtho.github.io), the desktop (Windows, macOS, Linux) and phones
+(Android, iOS), built from one codebase. Versions are dates: `26.09.30.3` is the third build of
 30 September 2026. Every release on GitHub is tagged `v` plus that version.
 
 The first part lists what the application does. The second lists each release,
@@ -155,6 +155,31 @@ newest first.
 ## Releases
 
 ### Unreleased
+
+- **The app is now built with Tauri instead of Electron**, and the same build
+  makes Android and iOS apps. The app shows the same page in the system's own
+  webview, so the downloads are about a twentieth of the size (a 4 MB `.deb`
+  where Electron's was about 100 MB). Readers moving from the Electron app
+  export their material (*Settings → Your material*) and import it in the new
+  one; translations download again.
+- **The desktop app updates itself.** *Install and restart* downloads the new
+  version, checks it against the release's signature, installs it and starts
+  it again (Windows, macOS, AppImage). A `.deb` or `.rpm` is left to the
+  system's package manager, with a link to the release.
+- On Windows and Linux the window's minimise, maximise and close buttons are
+  drawn by the app, at the end of the top band, which still moves the window;
+  macOS keeps its own traffic lights.
+- **Android:** the Back button steps back through the phone layout — a sheet,
+  a menu, a page, then the reading — and leaves the app only from the
+  reading. Read aloud uses Android's own voices, since its webview has none.
+  *Print a sheet* is not offered on a phone, which has no print dialog.
+- Linux packages carry the build of the day in their version (`26.10.18+2`), so
+  a second build on one day installs as an upgrade.
+- Not carried over: the portable Windows `.exe` and the Linux `.tar.gz`; read
+  aloud on Linux, whose webview has no speech (the command says so).
+
+### 26.10.18.1 — 18 October 2026
+
 
 - A new icon: a lit candle in a disc. The candle is filled, so the mark reads
   on a dark tab bar, taskbar or theme as well as a light one, and a browser in

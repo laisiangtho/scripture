@@ -1,9 +1,13 @@
-# Every push and pull request: the checks that need nothing but Node.
+# Every push and pull request.
 #
 # The release workflow calls this same file as its gate (with `gate: true`),
 # so a release is tested by exactly these steps. A push whose message starts
 # with "release:" is therefore skipped here — it is tested once, by the
 # release run, rather than twice in parallel.
+#
+# Jobs marked "advisory" (continue-on-error) report without blocking: they
+# were written where they could not be run, and become required once a run
+# of them has been seen to pass. Remove continue-on-error then.
 name: check
 
 on:
@@ -17,6 +21,9 @@ on:
         description: Called as the release gate; run whatever the commit message says.
         type: boolean
         default: false
+
+env:
+  CARGO_TERM_COLOR: always
 
 jobs:
   test:
@@ -34,8 +41,134 @@ jobs:
       # The end-to-end suite drives the real build in a browser. The driver,
       # playwright-core, is a devDependency at the locked version (npm ci);
       # only the browser it drives is fetched here.
-      - run: npx playwright-core install --with-deps chromium || npx playwright install --with-deps chromium
+      - run: npx playwright-core install --with-deps chromium
       - run: npm run test:e2e
-      # The packaged desktop app, started on a virtual display.
-      - run: sudo apt-get update && sudo apt-get install -y xvfb
-      - run: npm run desktop:build && xvfb-run -a node test/e2e/desktop.mjs
+
+  # The same suites in WebKit: the engine of the app on macOS, iOS and Linux,
+  # where Tauri uses the system's webview. Advisory until seen green.
+  webkit:
+    if: inputs.gate || github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release:')
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    # WebKit runs the suites about three times slower than Chromium.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright-core install --with-deps webkit
+      - run: npm run test:e2e
+        env:
+          E2E_BROWSER: webkit
+
+  # The app itself on Linux: the shell's own tests, then the real app in the
+  # real webview (WebKitGTK), started on a virtual display and driven.
+  app:
+    if: inputs.gate || github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release:')
+    # Pinned: package names change between releases (26.04 renamed
+    # webkit2gtk-driver), and the app is tested against 24.04's WebKitGTK.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install the webview and the tools that drive it
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev build-essential file xvfb webkit2gtk-driver
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: targets/tauri/src-tauri
+      - run: npm ci
+      # The page first: tests and lints compile the shell, which embeds it.
+      - run: npm run tauri:web
+      - run: cargo test --manifest-path targets/tauri/src-tauri/Cargo.toml
+      - run: cargo clippy --manifest-path targets/tauri/src-tauri/Cargo.toml --all-targets -- -D warnings
+      - run: npx tauri build --debug --no-bundle
+      - run: cargo install tauri-driver --locked
+      - run: xvfb-run -a node test/e2e/tauri.mjs
+
+  # The phone builds compile, Kotlin and Swift included. Not on the release
+  # gate: a release builds them for real.
+  android:
+    if: ${{ !inputs.gate && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release:')) }}
+    # Pinned: package names change between releases (26.04 renamed
+    # webkit2gtk-driver), and the app is tested against 24.04's WebKitGTK.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      # Gradle's downloads (its plugins, Kotlin, the Android build tools) kept
+      # between runs. Fetched from Maven Central on every run, they were
+      # refused there now and then ("429 Too Many Requests"), failing the
+      # build for no fault in the code. The default branch writes the cache;
+      # other branches, pull requests and releases read it.
+      - uses: gradle/actions/setup-gradle@v4
+      # The runner image carries the Android SDK (ANDROID_HOME); only the NDK
+      # is added. (android-actions/setup-android asks for a package the SDK no
+      # longer has, "tools", and fails.)
+      - name: Install the NDK
+        run: |
+          sdkmanager=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)
+          if [ -z "$sdkmanager" ]; then echo "::error::no sdkmanager under $ANDROID_HOME/cmdline-tools"; exit 1; fi
+          # yes ends on SIGPIPE once sdkmanager stops reading; under pipefail
+          # that alone would fail the step.
+          (yes || true) | "$sdkmanager" --licenses > /dev/null
+          "$sdkmanager" --install "ndk;28.2.13676358"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: targets/tauri/src-tauri
+      - run: npm ci
+      - run: npx tauri android init --ci
+      # The app's icons into the generated project (assets/icons/README.md).
+      - run: npx tauri icon assets/icons/app-icons.json -o targets/tauri/src-tauri/icons
+      - run: npx tauri android build --debug --apk --target aarch64
+
+  ios:
+    if: ${{ !inputs.gate && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release:')) }}
+    runs-on: macos-latest
+    # Advisory although it builds: twice in three runs on 2026-11-30 no macOS
+    # runner was assigned at all, and the job was dropped from the queue after
+    # 15 minutes without a step run. Required, that would mark a check red for
+    # no fault in the code. Make it required once macOS runners are reliable
+    # for this repository.
+    continue-on-error: true
+    # A stuck macOS runner ends here rather than at GitHub's six hours.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: targets/tauri/src-tauri
+      - run: npm ci
+      - run: npx tauri ios init --ci
+      # The app's icons into the generated project (assets/icons/README.md).
+      - run: npx tauri icon assets/icons/app-icons.json -o targets/tauri/src-tauri/icons
+      # For the simulator: no signing needed to prove it compiles.
+      - run: npx tauri ios build --debug --target aarch64-sim --no-sign

@@ -59,6 +59,9 @@ test('the app across a restart', options, async (t) => {
 
   await t.test('the first translation brings the books out; a restart keeps both sidebars as they were', async () => {
     await install('kjv1611');
+    // It comes out once the install has finished being taken in, which in a
+    // slower engine is a moment after the Library shows it installed.
+    await page.waitForFunction(() => document.body.dataset.left === 'open', null, { timeout: 5000 }).catch(() => {});
     const once = await sidebars();
     assert.ok(once.left.open, 'the Books side opens with something to read');
     assert.ok(!once.right.open, 'the study side waits to be asked for');

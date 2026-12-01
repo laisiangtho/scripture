@@ -50,7 +50,7 @@ test('the notes list each change once, newest first, with its short hash', () =>
   assert.equal(third, '');
   assert.match(notes, /^Since v26\.09\.29\.11\.$/m);
   assert.doesNotMatch(notes, /release:desktop/);
-  assert.match(notes, /<details><summary>First run on Windows and macOS<\/summary>/);
+  assert.match(notes, /<details><summary>First run on Windows, macOS and Android<\/summary>/);
 });
 
 test('a release with nothing but the version change says so', () => {

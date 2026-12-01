@@ -208,6 +208,9 @@ export function createShell(root, ctx) {
     });
     colours = createColorPicker();
     phone = createPhone(ctx, { chrome, workspace, readingPanel, verseBar });
+    // A system with a Back button of its own (Android) steps back through the
+    // phone shell, and leaves the app only from the reading.
+    ctx.platform.capabilities?.backButton?.handle(() => phone.systemBack());
     document.body.append(modal.element, confirm.element, form.element, verseBar.element, readingPanel.element,
       navPop.element, trInfo.element, peek.element, colours.element, strongsPopover);
     applyReading(ctx.state.get());

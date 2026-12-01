@@ -7,7 +7,7 @@ import { root } from './helpers.js';
 // A stray brace is not an error to a browser: it drops the rule after it and
 // says nothing, which is how a narrow-screen rule went missing unnoticed.
 test('every stylesheet has balanced braces', () => {
-  for (const dir of ['app/styles', 'targets/web', 'targets/desktop']) {
+  for (const dir of ['app/styles', 'targets/web', 'targets/tauri']) {
     for (const name of readdirSync(root(dir)).filter((file) => file.endsWith('.css'))) {
       const css = readFileSync(root(`${dir}/${name}`), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '""');
       let depth = 0;

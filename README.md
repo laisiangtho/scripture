@@ -23,15 +23,17 @@ The interface is in English and Norsk bokmål, and in မြန်မာ (Burmes
 | | |
 |---|---|
 | Web | [laisiangtho.github.io](https://laisiangtho.github.io/) — install it from the browser's menu to run it as an app |
-| Windows | `LaiSiangtho.win.x64.exe` (installer) or `….portable.exe`, from the [releases](https://github.com/laisiangtho/lab/releases) |
-| macOS | `.dmg` or `.zip`, Apple silicon and Intel |
-| Linux | AppImage (any distribution), `.deb`, `.rpm` or `.tar.gz` |
+| Windows | `LaiSiangtho.win.x64.exe`, from the [releases](https://github.com/laisiangtho/lab/releases) |
+| macOS | `LaiSiangtho.mac.universal.dmg`, Apple silicon and Intel in one |
+| Linux | AppImage (any distribution), `.deb` or `.rpm`; needs WebKitGTK 2.40 or later, which up-to-date releases of the major distributions have |
+| Android | `LaiSiangtho.android.apk` from the releases (Android 8 or later) |
+| iOS | TestFlight, then the App Store (iOS 16.4 or later) |
 
-Both check for a newer version once a day and say so; nothing is downloaded or installed without being asked.
+The web and desktop apps check for a newer version once a day and say so; nothing is downloaded or installed without being asked. Read aloud uses the system's voices; Linux's webview has none, so there it says it cannot.
 
 ## Developing
 
-One codebase, two targets: a PWA and an Electron app. Version numbers are `yy.mm.dd.build` — `26.10.01.1` is the first build of 1 October 2026. `scripts/version.mjs` stamps `app/version.js` (the version the app shows), `package.json` (the date as semver, which npm and electron-builder require) and electron-builder's `buildVersion` (the build number). Releases are made by a commit message (`docs/releasing.md`); decisions, findings and trade-offs are in `docs/architecture.md`, and what is planned in `docs/roadmap.md`.
+One codebase, two targets: a PWA, and a Tauri app for Windows, macOS, Linux, Android and iOS that shows the same page in the system's own webview. Version numbers are `yy.mm.dd.build` — `26.10.01.1` is the first build of 1 October 2026. `scripts/version.mjs` stamps `app/version.js` (the version the app shows and the updater compares), `package.json` and `tauri.conf.json` (the date as semver, which npm and the installers require) and the stores' build number (`yymmddbb`, Android's `versionCode` and iOS's `CFBundleVersion`). Releases are made by a commit message (`docs/releasing.md`); decisions, findings and trade-offs are in `docs/architecture.md`, and what is planned in `docs/roadmap.md`.
 
 This is Phase 2 of the project. The Phase 1 single-file `index.html` is preserved as git tag `v0.2.0`; its design system and shell are carried over here (see **Shell**).
 
@@ -39,21 +41,23 @@ This is Phase 2 of the project. The Phase 1 single-file `index.html` is preserve
 
 | Command | Result |
 |---|---|
-| `npm install` | Install the five dev dependencies (no runtime dependencies) |
+| `npm install` | Install the three dev dependencies (no runtime dependencies) |
 | `npm run dev` | Web dev server |
 | `npm run build` | Web build → `dist/web/` (static, deployable to any HTTPS host) |
 | `npm run preview` | Serve `dist/web/` locally, service worker included |
-| `npm run desktop` | Electron in dev mode (renderer hot reload) |
-| `npm run desktop:build` | Compile main, preload and renderer → `out/` |
-| `npm run desktop:package` | Installers for the current system → `release/` (`.dmg`/`.zip`; setup and portable `.exe`; AppImage, `.deb`, `.rpm`, `.tar.gz`) |
+| `npm run app` | The app in dev mode, the page from the dev server (hot reload) |
+| `npm run app:build` | Installers for the current system → `targets/tauri/src-tauri/target/release/bundle/` (`.dmg`/`.app`; NSIS `.exe`; AppImage, `.deb`, `.rpm`). Needs Rust and, on Linux, WebKitGTK's development packages (`docs/releasing.md`) |
+| `npm run app:android`, `npm run app:ios` | The phone builds, after `npx tauri android init` / `npx tauri ios init` (Android SDK and NDK; Xcode on a Mac) |
+| `npm run tauri:web` | The app's page alone → `dist/tauri/` (what the shell embeds) |
 | `npm test` | Unit and boundary tests (`node:test`, no framework) — about a second |
 | `npm run test:e2e` | The built web app driven in a browser, one file at a time: the ordered checks, the app across restarts, phone and title-bar layout (every page on a phone, in Burmese), the interface languages (the built-in ones, and one fetched when chosen) and projects studio, the Library, Help and the Guide, Strong's numbers and the rest of a translation's markup, every card-studio panel on a desktop and on a phone, a word study from imported Hebrew, KJV and STEPBible files, sidebar panes moved into workspace tabs, the English–Hebrew verse map, study data got, shown and removed, and the phone shell's tabs, sheets and gestures |
-| `npm run test:desktop` | The packaged Electron application, started and inspected |
+| `npm run test:rust` | The shell's own tests: which addresses are the app, what may be fetched or opened, how versions compare |
+| `npm run test:app` | The real app on Linux in its real webview (WebKitGTK), driven over WebDriver: the shell's commands and what they refuse, what the page may not call, that the window stays on the app, the app's window buttons, and which engine features the webview has. Needs `npx tauri build --debug --no-bundle`, `cargo install tauri-driver`, and a display |
 | `npm run test:perf` | Timings at full size: three complete Bibles, the longest chapter, a whole-library search |
 | `npm run test:crawl` | Every palette command run on a desktop (dark, light, Norwegian) and a phone (English, Burmese, Zolai), the screen inspected after each for errors, overflow, leaked strings, clipped labels, overlapping controls and unnamed buttons (a few minutes a run) |
 | `npm run test:all` | `npm test` then the browser suite |
 | `npm run aliases -- <identify> [--file PATH] [--apply]` | Alias overlay maintenance (dry run by default) |
-| `npm run icons -- [--apply \| --out DIR]` | Every PNG icon drawn again from `public/icons/icon.svg` — a candle in a disc, the candle filled so it reads on dark surfaces too — set in from the edge for desktops and on the disc's colour for Android's adaptive icon (dry run by default; see `assets/icons/README.md`) |
+| `npm run icons -- [--apply \| --out DIR]` | The PNG icons drawn again from `public/icons/icon.svg` — a candle in a disc, the candle filled so it reads on dark surfaces too — then `npx tauri icon assets/icons/app-icons.json -o targets/tauri/src-tauri/icons` for the app's icons on every system (dry run by default; see `assets/icons/README.md`) |
 | `node scripts/lexicon.mjs <hebrew> <greek> [--source strongs\|step] [--out DIR --apply]` | Build `lexicon/strongs-{h,g}.json` for the catalog repository: by default from Strong's own dictionaries (public domain; Open Scriptures' JSON edition, CC BY-SA), checked with the app's own parser (dry run by default) |
 | `node scripts/versification.mjs <TVTMS.txt> [--apply]` | Regenerate `app/core/versification-data.js`, the English ↔ Hebrew verse map, from STEPBible's TVTMS (dry run by default) |
 | `node scripts/studydata.mjs <file> --id openbible\|easton\|nave [--out DIR --apply]` | Turn a publisher's study data file into the app's JSON for the catalog repository's `study/` folder, where the web build's *Get* finds it (dry run by default) |
@@ -65,9 +69,9 @@ This is Phase 2 of the project. The Phase 1 single-file `index.html` is preserve
 | `node scripts/release-plan.mjs "release:all"` | What a release commit would release (see `docs/releasing.md`) |
 | `node scripts/release-notes.mjs` | The notes the next release would get: commits since the last release tag |
 
-Every test command beyond `npm test`, and `npm run icons`, need a Chromium build to drive through `playwright-core` (found on the usual paths, or set `CHROMIUM_PATH`). Without it they say why and skip. A test that needs the desktop application also needs a display; on a machine without one, `xvfb-run -a node test/e2e/desktop.mjs`.
+Every browser test command, and `npm run icons`, need a Chromium build to drive through `playwright-core` (found on the usual paths, or set `CHROMIUM_PATH`). Without it they say why and skip. `E2E_BROWSER=webkit` runs the same suites in Playwright's WebKit, the engine of the app on macOS, iOS and Linux (`npx playwright-core install --with-deps webkit`). The app test needs a display; on a machine without one, `xvfb-run -a npm run test:app`.
 
-Node ≥ 20.19. Vite is pinned to 7.x because electron-vite 5 supports Vite 5–7; with Vite 8 the `electron` module gets bundled into the main process instead of being externalized.
+Node ≥ 20.19, Rust ≥ 1.90. Tauri is held at 2.12 (crates and CLI): 2.13 moved to newer GTK bindings that its dialog plugin has not followed yet (`targets/tauri/src-tauri/Cargo.toml`).
 
 ### Layout
 
@@ -110,23 +114,27 @@ app/                      shared UI — never imports from targets/
                           notes-manager, tags, backlinks, outline, plans, graph,
                           board, ink, speech, verse-card, compare, memory, report,
                           projects, export-passage, wordstudy, guide, help, updates,
-                          welcome, export-chapter (desktop only)
+                          welcome, export-chapter (app only)
   styles/                 shell.css (Phase 1 design system), views.css (additions)
 targets/
   csp.js                  Content-Security-Policy for production builds
   web/                    index.html, main.js, platform.js, theme.css,
                           manifest.webmanifest, sw.js, shell-plugin.js
-  desktop/                index.html, main.js, platform.js, theme.css,
-                          preload.js, electron/ (main process)
+  tauri/                  the app: index.html, main.js, platform.js, theme.css,
+                          speech.js (read aloud on Android)
+    src-tauri/            the native shell (Rust): commands, policy, updater,
+                          tauri.conf.json, capabilities/, icons/
+    plugins/speech/       Android's speech for read aloud (Kotlin)
 public/                   category.json, book.json, icons — served at '/'
-assets/                   packaging icons, drawn from public/icons/icon.svg;
+assets/                   the app's icon sources, drawn from public/icons/icon.svg;
                           linux/ AppStream metadata
 locale/                   the interface languages the app fetches (my, ctd) and
                           their index, as the catalog repository publishes them
-scripts/                  version, release-plan, release-notes, icons, aliases,
+scripts/                  version, release-plan, release-notes, collect-bundles,
+                          updater-manifest, android-signing, icons, aliases,
                           morphology, guide-check, locale — Node standard library only
 test/                     unit and boundary tests, fixtures, e2e/ (browser suites,
-                          the crawl, the packaged desktop app)
+                          the crawl, the app driven over WebDriver)
 docs/                     architecture.md, releasing.md, roadmap.md
 ```
 
@@ -318,11 +326,11 @@ Nothing is allowed to fail silently, and nothing that can be recovered is left w
 
 ### Staying current
 
-The web build downloads a new version and **waits**: the reader is offered *Reload*, and assets from two builds never mix. The desktop build asks the releases API from its main process, comparing the release's tag with the build's own `yy.mm.dd.build` version, and offers a link; it downloads nothing by itself. Both check once a day, silently unless there is something to say, and by hand from the command palette.
+The web build downloads a new version and **waits**: the reader is offered *Reload*, and assets from two builds never mix. The desktop app reads the latest release's `latest.json` (Tauri's updater), compares the release with its own `yy.mm.dd.build` version, and offers *Install and restart*: the download is checked against the release's signature before it is installed (Windows, macOS, AppImage). A `.deb` or `.rpm` belongs to the system's package manager, so those readers get a link instead. Both check once a day, silently unless there is something to say, and by hand from the command palette. The phone apps are updated by their stores.
 
 ### Rules
 
-1. **`app/` never knows which target runs it.** No imports from `targets/`, no `electron`, no `window.lai`, no `platform.id === '…'`. `test/boundaries.test.js` fails the suite on any of these.
+1. **`app/` never knows which target runs it.** No imports from `targets/`, no Electron or Tauri, nothing a shell puts on `window`, no `platform.id === '…'`. `test/boundaries.test.js` fails the suite on any of these.
 2. **`app/core/` is pure.** No DOM, storage, `fetch` or Vite-only APIs. Enforced by the same test.
 3. **Structure errors fail; content differences are reported.** A wrong type or unknown key in a data file raises a `DataError` naming the file and JSON path. Versification differences and unresolved references are returned as diagnostics and shown in the UI.
 4. **Remote text is never parsed as HTML.** `shell/dom.js` assigns text only.

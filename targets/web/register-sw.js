@@ -35,6 +35,10 @@ export function createUpdates() {
 
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./sw.js').then((reg) => {
+        // A browser told to block service workers (a test runner's WebKit is)
+        // answers with no registration at all; there is then no worker, and
+        // nothing to update through it.
+        if (!reg) return;
         registration = reg;
         found(reg.waiting);
         reg.addEventListener('updatefound', () => {

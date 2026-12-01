@@ -1,14 +1,27 @@
 # Icons
 
-Every PNG the builds ship is drawn from one source, `public/icons/icon.svg`: a lit candle in a dark disc, drawn on a 64-unit grid. The candle is filled white under the disc, so the mark reads on a dark surface as well as a light one; in a dark colour scheme the SVG swaps the two colours.
+Every icon the builds ship comes from one source, `public/icons/icon.svg`: a lit candle in a dark disc, drawn on a 64-unit grid. The candle is filled white under the disc, so the mark reads on a dark surface as well as a light one; in a dark colour scheme the SVG swaps the two colours.
 
 | File | Size | Used by |
 |---|---|---|
-| `assets/icon.png` | 1024 | electron-builder, macOS and Windows; the mark at 84 %, set in as desktop icons are |
-| `assets/icons/NxN.png` | 16–512 | the Linux hicolor theme (`linux.icon`), `256x256.png` as the window icon; 48 px and up at 90 % |
+| `assets/icon.png` | 1024 | the source of the app's icons for every system; the mark at 84 %, set in as desktop icons are |
+| `assets/icons/android-foreground.png` | 1024 | Android's adaptive icon, foreground layer: the disc about 53 % of the layer, so it fills four fifths of the circle a launcher shows |
+| `assets/icons/android-background.png` | 432 | its background layer: the disc's colour, `#1a1a1a` (not drawn from the SVG) |
 | `public/icons/favicon-32.png` | 32 | the web build's fallback favicon |
 | `public/icons/icon-192.png`, `icon-512.png` | 192, 512 | the web manifest |
 | `public/icons/icon-maskable-512.png` | 512 | the manifest's maskable icon: the mark at 80 % on the disc's colour, so the launcher's shape becomes the disc; the candle stays inside Android's safe zone |
+
+The app's own icons — every desktop size, `.icns`, `.ico`, Android and iOS —
+are made from these by Tauri's generator, as `assets/icons/app-icons.json`
+describes (iOS on the disc's colour, Android from the two layers above), into
+`targets/tauri/src-tauri/icons`:
+
+```sh
+npx tauri icon assets/icons/app-icons.json -o targets/tauri/src-tauri/icons
+```
+
+The mobile builds copy them into the projects Tauri generates; CI runs the
+same command after `tauri android init` and `tauri ios init`.
 
 After `icon.svg` changes:
 
