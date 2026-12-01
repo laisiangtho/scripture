@@ -57,6 +57,13 @@ test('the Linux packages\' description names the app and the launcher entry they
   assert.match(metainfo, new RegExp(`<launchable type="desktop-id">${conf.productName}\\.desktop</launchable>`));
 });
 
+test('the store builds update the existing listings; the desktop keeps its own identifier', () => {
+  const store = (platform) => JSON.parse(read(`${SRC}/tauri.${platform}.conf.json`));
+  assert.deepEqual(store('android'), { identifier: 'com.laisiangtho.bible' }, 'the Play listing');
+  assert.deepEqual(store('ios'), { identifier: 'zotune.willsol.zo.laisiangtho' }, 'the App Store listing');
+  assert.equal(conf.identifier, 'org.laisiangtho.app');
+});
+
 test('the store build number grows with the date and with the build of the day', () => {
   assert.equal(storeBuild('26.10.18.1'), 26101801);
   assert.equal(storeBuild('26.10.18.12'), 26101812);

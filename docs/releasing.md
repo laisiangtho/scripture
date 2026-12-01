@@ -182,19 +182,37 @@ The release job generates the Android project (`tauri android init`), signs it
 with `scripts/android-signing.mjs`, which reads these from the environment and
 writes nothing secret into the project, and builds the APK and AAB.
 
-Google Play: create the app in the Play Console under `org.laisiangtho.app`
-and upload the first `.aab` by hand; Play App Signing then holds the signing
-key, and this keystore becomes the upload key.
+Google Play: the app is the existing listing `com.laisiangtho.bible`, first
+published from the earlier Flutter app; `targets/tauri/src-tauri/tauri.android.conf.json`
+gives the Android build that identifier, so each release is an update to it.
+Play App Signing holds the signing key. The upload key is this keystore: the
+listing's upload key was reset to it (Play Console → *App integrity → App
+signing → Request upload key reset*, with the certificate from
+`keytool -export -rfc -keystore ~/lai-siangtho-upload.jks -alias upload -file upload.pem`).
+Uploads to Play are by hand: the `.aab` on the release, under *Testing →
+Internal testing*.
+
+The desktop builds keep `org.laisiangtho.app`; only the store builds take the
+existing listings' identifiers.
 
 ## One-time setup: iOS signing and TestFlight
 
 Requires the Apple Developer Program. In the Apple Developer site and App Store
 Connect:
 
-1. An **App ID** `org.laisiangtho.app`, and the app created in App Store
-   Connect with it.
-2. An **Apple Distribution certificate**, exported from Keychain as `.p12`
-   with a password.
+1. The **App ID** `zotune.willsol.zo.laisiangtho`: the existing App Store
+   listing, first published from the earlier Flutter app.
+   `targets/tauri/src-tauri/tauri.ios.conf.json` gives the iOS build that
+   identifier, so each upload is a new build of that listing.
+2. An **Apple Distribution certificate** as `.p12` with a password. Without a
+   Mac, OpenSSL makes it: a key and a signing request
+   (`openssl req -new -newkey rsa:2048 -nodes -keyout distribution.key -out distribution.csr -subj "/CN=Lai Siangtho"`),
+   the request uploaded under *Certificates → + → Apple Distribution*, and the
+   downloaded `distribution.cer` joined with the key
+   (`openssl x509 -inform DER -in distribution.cer -out distribution.pem`, then
+   `openssl pkcs12 -export -legacy -inkey distribution.key -in distribution.pem -out distribution.p12`;
+   `-legacy` keeps the file readable by macOS's keychain, which the build
+   imports it into).
 3. An **App Store provisioning profile** for the App ID and that certificate.
 4. An **App Store Connect API key** (*Users and Access → Integrations*), role
    *App Manager*; download the `.p8` once.
