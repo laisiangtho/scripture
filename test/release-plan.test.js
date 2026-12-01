@@ -16,7 +16,6 @@ test('release target is read from the first line of the message', () => {
   assert.equal(targetFromMessage('release:desktop fix the picker'), 'desktop');
   assert.equal(targetFromMessage('release:all: 26.09.29.9\n\nlonger body'), 'all');
   assert.equal(targetFromMessage('  release:web  \nrelease:desktop'), 'web');
-  assert.equal(targetFromMessage('release:mobile first Android build'), 'mobile');
 });
 
 test('anything else is refused with the reason', () => {
@@ -24,6 +23,7 @@ test('anything else is refused with the reason', () => {
   assert.throws(() => targetFromMessage('feat: body\nrelease:web'), /not a release commit/);
   assert.throws(() => targetFromMessage('release:webby'), /unknown release target/);
   assert.throws(() => targetFromMessage('release:android'), /unknown release target/);
+  assert.throws(() => targetFromMessage('release:mobile first Android build'), /made by the App workflow/);
   assert.throws(() => targetFromMessage('release:'), /unknown release target/);
   assert.throws(() => targetFromMessage(undefined), /not a release commit/);
 });
@@ -34,11 +34,11 @@ test('the plan names its targets and the tag the update check will read', () => 
   const plan = (options) => planIn({ ...options, root });
   const version = stampedVersion(root);
   const semver = version.replace(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/, (_, y, m, d, b) => `${+y}.${+m}.${+d}+${+b}`);
-  const only = (target) => ({ web: false, desktop: false, mobile: false, [target]: true, version, tag: `v${version}`, semver });
+  const only = (target) => ({ web: false, desktop: false, [target]: true, version, tag: `v${version}`, semver });
   assert.deepEqual(plan({ target: 'web' }), only('web'));
   assert.deepEqual(plan({ target: 'desktop' }), only('desktop'));
-  assert.deepEqual(plan({ target: 'mobile' }), only('mobile'));
-  assert.deepEqual(plan({ target: 'all' }), { web: true, desktop: true, mobile: true, version, tag: `v${version}`, semver });
+  assert.throws(() => plan({ target: 'mobile' }), /made by the App workflow/);
+  assert.deepEqual(plan({ target: 'all' }), { web: true, desktop: true, version, tag: `v${version}`, semver });
   assert.throws(() => plan({ target: 'ios' }), /unknown release target/);
 });
 
@@ -82,6 +82,5 @@ test('a desktop release is refused until the updater has a real public key', () 
   assert.throws(() => planIn({ target: 'desktop', root: placeholder }), /not a public key from `tauri signer generate`/);
   assert.throws(() => planIn({ target: 'all', root: placeholder }), /TAURI_SIGNING_PRIVATE_KEY/);
   assert.equal(planIn({ target: 'web', root: placeholder }).web, true, 'a web release needs no key');
-  assert.equal(planIn({ target: 'mobile', root: placeholder }).mobile, true, 'nor does a phone release');
   assert.equal(updaterKey(withTauri((c) => { c.plugins.updater.pubkey = KEY; })), KEY);
 });

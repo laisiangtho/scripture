@@ -1,7 +1,7 @@
 /**
- * The release's helpers for the Tauri builds: gathering bundles under their
- * published names, the updater's manifest, and signing the Android build —
- * each refusing, by name, what would make a release silently incomplete.
+ * The release's helpers for the desktop builds: gathering bundles under their
+ * published names and the updater's manifest, each refusing, by name, what
+ * would make a release silently incomplete.
  */
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -9,7 +9,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { addSigning } from '../scripts/android-signing.mjs';
 import { BUNDLES, collect } from '../scripts/collect-bundles.mjs';
 import { manifest, PLATFORMS, releaseSemver } from '../scripts/updater-manifest.mjs';
 
@@ -67,34 +66,4 @@ test('a manifest with a system left out is refused', () => {
   writeFileSync(join(dir, 'LaiSiangtho.linux.x64.AppImage.sig'), 'x');
   assert.throws(() => manifest({ dir, version: '26.10.18.2', tag: 'v26.10.18.2', repo: 'laisiangtho/lab' }), /no signature for:[\s\S]*win\.x64\.exe\.sig/);
   assert.throws(() => manifest({ dir, version: '26.10.18.2', tag: 't', repo: 'not a repo' }), /not owner\/name/);
-});
-
-/** The part of Tauri's Android template (tauri-cli 2.12.6) the signing edit touches. */
-const TEMPLATE = `android {
-    compileSdk = 37
-    buildTypes {
-        getByName("debug") {
-            isMinifyEnabled = false
-        }
-        getByName("release") {
-            optimization {
-               enable = true
-            }
-        }
-    }
-}
-`;
-
-test('the Android release build is signed from the environment, and only once', () => {
-  const signed = addSigning(TEMPLATE);
-  assert.match(signed, /signingConfigs \{\n {8}create\("release"\)/);
-  assert.match(signed, /getByName\("release"\) \{\n {12}signingConfig = signingConfigs\.getByName\("release"\)/);
-  assert.ok(signed.indexOf('signingConfigs {') < signed.indexOf('buildTypes {'), 'declared before it is used');
-  for (const name of ['ANDROID_KEYSTORE_PATH', 'ANDROID_KEY_ALIAS', 'ANDROID_KEY_PASSWORD']) assert.match(signed, new RegExp(`need\\("${name}"\\)`));
-  assert.equal(addSigning(signed), signed, 'running it twice changes nothing');
-});
-
-test('a template that has changed shape is refused, not signed halfway', () => {
-  assert.throws(() => addSigning(TEMPLATE.replace('    buildTypes {', '    buildTypes{')), /expected "    buildTypes \{" once, found it 0 times/);
-  assert.throws(() => addSigning(TEMPLATE.replace('getByName("debug")', 'getByName("release")')), /getByName\("release"\) \{" once, found it 2 times/);
 });

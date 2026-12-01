@@ -60,7 +60,9 @@ test('the Linux packages\' description names the app and the launcher entry they
 test('the store builds update the existing listings; the desktop keeps its own identifier', () => {
   const store = (platform) => JSON.parse(read(`${SRC}/tauri.${platform}.conf.json`));
   assert.deepEqual(store('android'), { identifier: 'com.laisiangtho.bible' }, 'the Play listing');
-  assert.deepEqual(store('ios'), { identifier: 'zotune.willsol.zo.laisiangtho' }, 'the App Store listing');
+  assert.equal(store('ios').identifier, 'zotune.willsol.zo.laisiangtho', 'the App Store listing');
+  // The team Xcode signs for through the App Store Connect API key; no secret.
+  assert.equal(store('ios').bundle.iOS.developmentTeam, 'AY23P8UZ8P');
   assert.equal(conf.identifier, 'org.laisiangtho.app');
 });
 

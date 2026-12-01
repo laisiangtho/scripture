@@ -1,0 +1,251 @@
+# The Lai Siangtho app for the stores (Tauri), one build per run:
+#
+#   test-apk        an APK to install on a phone for testing, signed with a key
+#                   made for this run only; it cannot update an install from
+#                   Play.
+#   play-aab        the bundle for Google Play, signed with the upload key
+#                   (secrets ANDROID_UPLOAD_KEYSTORE, ANDROID_UPLOAD_PASSWORD,
+#                   ANDROID_UPLOAD_ALIAS), kept as the run's artifact to upload
+#                   in Play Console.
+#   ios-testflight  the iOS app, signed through the App Store Connect API key
+#                   (secrets APPLE_API_ISSUER, APPLE_API_KEY, APPLE_API_KEY_P8)
+#                   and uploaded to App Store Connect, where it reaches
+#                   TestFlight.
+#
+# Actions → App → Run workflow. The store builds take the existing listings'
+# identifiers (tauri.android.conf.json, tauri.ios.conf.json). Each build
+# number (Android's versionCode, iOS's build) is the stamped one,
+# yymmddbb (scripts/version.mjs): the stores refuse a number they have had
+# before, so a build is uploaded once, and the next comes from a new stamp.
+#
+# One-time setup and the secrets: docs/releasing.md, "The store builds".
+
+name: App
+
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: What to build
+        type: choice
+        options: [test-apk, play-aab, ios-testflight]
+        default: test-apk
+  workflow_call:
+    inputs:
+      build:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  # r28 and later link for 16 KB memory pages by default (Play requires it of
+  # every 64-bit native library since 1 November 2025).
+  NDK_VERSION: 28.2.13676358
+  PLAY: ${{ inputs.build == 'play-aab' }}
+
+jobs:
+  android:
+    name: Android (${{ inputs.build }})
+    if: inputs.build == 'test-apk' || inputs.build == 'play-aab'
+    # Pinned, as in ci.yml: package names change between releases.
+    runs-on: ubuntu-24.04
+    # A build that hangs ends here, not at the runner's six hours.
+    timeout-minutes: 45
+    steps:
+      - name: The upload key, for a Play bundle
+        if: env.PLAY == 'true'
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE }}
+          PASSWORD: ${{ secrets.ANDROID_UPLOAD_PASSWORD }}
+          ALIAS: ${{ secrets.ANDROID_UPLOAD_ALIAS }}
+        run: |
+          for name in KEYSTORE PASSWORD ALIAS; do
+            test -n "${!name}" || { echo "::error::Secret ANDROID_UPLOAD_$name is missing (docs/releasing.md, The store builds)"; exit 1; }
+          done
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          keytool -list -keystore "$RUNNER_TEMP/upload.jks" -storepass "$PASSWORD" -alias "$ALIAS" > /dev/null \
+            || { echo "::error::The keystore does not open with ANDROID_UPLOAD_PASSWORD, or has no key ANDROID_UPLOAD_ALIAS"; exit 1; }
+
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Version
+        run: echo "VERSION=$(node -e "import('./app/version.js').then((m) => console.log(m.VERSION))")" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      # Gradle's downloads kept between runs (see ci.yml).
+      - uses: gradle/actions/setup-gradle@v4
+      # The runner image carries the Android SDK (ANDROID_HOME); only the NDK
+      # is added.
+      - name: Android NDK
+        run: |
+          sdkmanager=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)
+          test -n "$sdkmanager" || { echo "::error::No sdkmanager under $ANDROID_HOME/cmdline-tools"; exit 1; }
+          # yes ends on SIGPIPE once sdkmanager stops reading; under pipefail
+          # that alone would fail the step.
+          (yes || true) | "$sdkmanager" --licenses > /dev/null
+          "$sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: targets/tauri/src-tauri
+
+      # The Tauri CLI is the npm script "tauri": the Android project it makes
+      # calls back into it through that script.
+      - name: The Android project, then its icons
+        run: |
+          npm run tauri -- android init --ci
+          npm run tauri -- icon assets/icons/app-icons.json -o targets/tauri/src-tauri/icons
+
+      # Play's floor: target Android 16 (API 36) from 31 August 2026. The level
+      # comes from the Tauri CLI's template; a lower one stops here.
+      - name: Target API level
+        run: |
+          level=$(grep -Eo 'targetSdk *= *[0-9]+' targets/tauri/src-tauri/gen/android/app/build.gradle.kts | grep -Eo '[0-9]+$')
+          echo "targetSdk $level"
+          test -n "$level" && [ "$level" -ge 36 ] || { echo "::error::targetSdk is ${level:-missing}; Google Play requires 36 or higher"; exit 1; }
+
+      # A test APK: phones (arm). A Play bundle: every ABI Play serves, phones,
+      # Chromebooks and emulators; Play gives each device its own part. The
+      # 64-bit libraries are linked for 16 KB pages whatever the NDK's default;
+      # the step after checks it.
+      - name: Build
+        env:
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS: -C link-arg=-Wl,-z,max-page-size=16384
+          CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS: -C link-arg=-Wl,-z,max-page-size=16384
+        run: |
+          if [ "$PLAY" = true ]; then
+            npm run tauri -- android build --aab --target aarch64 armv7 x86_64 i686
+          else
+            npm run tauri -- android build --apk --target aarch64 armv7
+          fi
+
+      - name: 16 KB memory pages
+        run: |
+          libs=$(find targets/tauri/src-tauri/gen/android/app/src/main/jniLibs -path '*64*' -name '*.so')
+          test -n "$libs" || { echo "::error::No 64-bit native library was found to check"; exit 1; }
+          bad=0
+          for so in $libs; do
+            align=$(readelf -lW "$so" | awk '$1 == "LOAD" { print $NF }' | sort -u | tr '\n' ' ')
+            echo "$so: $align"
+            for a in $align; do [ $((a)) -ge 16384 ] || bad=1; done
+          done
+          [ $bad = 0 ] || { echo "::error::A 64-bit native library is not aligned for 16 KB pages"; exit 1; }
+
+      - name: Sign for testing
+        if: inputs.build == 'test-apk'
+        run: |
+          apk=$(find targets/tauri/src-tauri/gen/android/app/build/outputs/apk -name '*-release-unsigned.apk' | head -n 1)
+          test -n "$apk" || { echo "::error::No unsigned APK was built"; exit 1; }
+          tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          keytool -genkeypair -keystore test.jks -alias test -keyalg RSA -keysize 2048 -validity 30 \
+            -storepass testpass -keypass testpass -dname "CN=Lai Siangtho test" > /dev/null
+          "$tools/zipalign" -f -P 16 4 "$apk" aligned.apk
+          "$tools/apksigner" sign --ks test.jks --ks-pass pass:testpass --key-pass pass:testpass \
+            --out "LaiSiangtho-$VERSION-test.apk" aligned.apk
+
+      # A bundle is signed with jarsigner (apksigner is for APKs); Play then
+      # signs what it delivers with the app signing key it keeps.
+      - name: Sign for Play
+        if: env.PLAY == 'true'
+        env:
+          PASSWORD: ${{ secrets.ANDROID_UPLOAD_PASSWORD }}
+          ALIAS: ${{ secrets.ANDROID_UPLOAD_ALIAS }}
+        run: |
+          aab=$(find targets/tauri/src-tauri/gen/android/app/build/outputs/bundle -name '*release*.aab' | head -n 1)
+          test -n "$aab" || { echo "::error::No release bundle was built"; exit 1; }
+          out="LaiSiangtho-play-$VERSION.aab"
+          cp "$aab" "$out"
+          jarsigner -keystore "$RUNNER_TEMP/upload.jks" -storepass "$PASSWORD" \
+            -sigalg SHA256withRSA -digestalg SHA-256 "$out" "$ALIAS" > /dev/null
+          jarsigner -verify "$out" > /dev/null || { echo "::error::The signed bundle does not verify"; exit 1; }
+          rm -f "$RUNNER_TEMP/upload.jks"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LaiSiangtho-android-${{ inputs.build }}
+          path: |
+            LaiSiangtho-*-test.apk
+            LaiSiangtho-play-*.aab
+          if-no-files-found: error
+
+  ios:
+    name: iOS (TestFlight)
+    if: inputs.build == 'ios-testflight'
+    # Apple takes only builds made with the current SDK (iOS 27 from April
+    # 2027); this image carries Xcode 27.
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - name: The iOS SDK is 27 or later
+        run: |
+          xcodebuild -version
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "iOS SDK $sdk"
+          test "${sdk%%.*}" -ge 27 || { echo "::error::iOS SDK $sdk: App Store Connect takes only builds made with the iOS 27 SDK or later"; exit 1; }
+
+      # Xcode signs through this key: it makes the distribution certificate and
+      # profile itself, so none is kept in the repository or its secrets.
+      - name: The App Store Connect API key
+        env:
+          ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          KEY_ID: ${{ secrets.APPLE_API_KEY }}
+          P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          for name in ISSUER KEY_ID P8; do
+            test -n "${!name}" || { echo "::error::A secret is missing: APPLE_API_ISSUER, APPLE_API_KEY and APPLE_API_KEY_P8 are needed (docs/releasing.md, The store builds)"; exit 1; }
+          done
+          grep -q 'BEGIN PRIVATE KEY' <<< "$P8" || { echo "::error::APPLE_API_KEY_P8 is not the .p8 file's text"; exit 1; }
+          dir="$HOME/.appstoreconnect/private_keys"
+          mkdir -p "$dir"
+          printf '%s\n' "$P8" > "$dir/AuthKey_$KEY_ID.p8"
+          {
+            echo "APPLE_API_ISSUER=$ISSUER"
+            echo "APPLE_API_KEY=$KEY_ID"
+            echo "APPLE_API_KEY_PATH=$dir/AuthKey_$KEY_ID.p8"
+          } >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      # Keyed by the Xcode in use: build scripts keep the toolchain's paths,
+      # and a cache made with another Xcode links against one not installed.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: targets/tauri/src-tauri
+          key: xcode-27
+
+      - name: The Xcode project, then its icons
+        run: |
+          npm run tauri -- ios init --ci
+          npm run tauri -- icon assets/icons/app-icons.json -o targets/tauri/src-tauri/icons
+      - name: Build
+        run: npm run tauri -- ios build --export-method app-store-connect
+
+      - name: Upload to App Store Connect
+        run: |
+          ipa=$(find targets/tauri/src-tauri/gen/apple/build -name '*.ipa' | head -n 1)
+          test -n "$ipa" || { echo "::error::No .ipa was built"; exit 1; }
+          xcrun altool --upload-app --type ios --file "$ipa" --apiKey "$APPLE_API_KEY" --apiIssuer "$APPLE_API_ISSUER"
+      - name: Remove the key
+        if: always()
+        run: rm -rf "$HOME/.appstoreconnect"
