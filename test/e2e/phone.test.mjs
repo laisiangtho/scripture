@@ -124,13 +124,16 @@ test('the phone shell', options, async (t) => {
     assert.equal(await page.locator('h1.inline-title').isVisible(), false, 'a page\'s title is said once, by the controls over it');
     assert.deepEqual(await box('.leaf-scroll'), { top: 0, bottom: 844 });
     await page.waitForTimeout(500); // the page has arrived; what moves it now is the reader
+    // Where the bar ends up once the page has stopped: read at a fixed moment,
+    // a slower engine (WebKit) had not yet answered the scroll.
+    const settles = (want) => page.waitForFunction((w) => Number(document.body.style.getPropertyValue('--ph-off') || 0) === w, want, { timeout: 5000 }).catch(() => {});
     const moved = await page.evaluate(() => { const el = document.querySelector('.leaf-scroll'); el.scrollTop = 300; return el.scrollTop; });
     assert.equal(moved, 300, 'a long page');
-    await page.waitForTimeout(400);
+    await settles(96);
     assert.equal(await off(), 96, 'the tab bar gets out of the way here as it does over a chapter');
     assert.ok(await page.evaluate(() => document.body.classList.contains('ph-scrolled')), 'and the controls thin out');
     await page.evaluate(() => { document.querySelector('.leaf-scroll').scrollTop = 200; });
-    await page.waitForTimeout(400);
+    await settles(0);
     assert.equal(await off(), 0, 'and comes back on the way up');
     await page.locator('.ph-nav .ph-back').tap();
     await tab('read').tap();
