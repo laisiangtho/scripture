@@ -166,7 +166,16 @@ export async function launch(options = {}) {
   // as a page error; it is the specification's notice that the remaining
   // changes wait for the next frame, which is what fitting a band to its
   // width does by design. Chromium keeps the same notice to itself.
-  page.on('pageerror', (e) => { if (!/^ResizeObserver loop/.test(e.message)) problems.push(`pageerror: ${e.message}`); });
+  page.on('pageerror', (e) => {
+    if (/^ResizeObserver loop/.test(e.message)) return;
+    // WebKit reports a fixture the harness answered with an error (an
+    // optional language pack no repository carries) as a page error, where
+    // Chromium logs a failed load; it is the same record as the response,
+    // kept apart for the same reason.
+    const blocked = /^(\S+) due to access control checks\.$/.exec(e.message);
+    if (blocked && missing.some((m) => m.includes(blocked[1]))) return;
+    problems.push(`pageerror: ${e.message}`);
+  });
   // A failed request is reported by the browser itself as a console error with
   // no detail in it. The response is the useful record, so it is kept apart and
   // the console line dropped — otherwise every deliberately absent fixture
