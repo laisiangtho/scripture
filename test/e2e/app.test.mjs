@@ -114,11 +114,20 @@ test('the app in a browser', options, async (t) => {
     await page.locator('.modal-input').fill('parallel');
     await page.keyboard.press('Enter');
     await page.waitForTimeout(1200);
-    assert.equal(await page.locator('.leaf[data-pane]').count(), 2, 'two panes');
-    const tops = await page.locator('.leaf .vblock[data-verse="1"]').evaluateAll((n) => n.map((x) => Math.round(x.getBoundingClientRect().top)));
-    assert.equal(new Set(tops).size, 1, `the first verse of each pane is level (${tops.join(', ')})`);
-    await page.locator('.leaf[data-role="compare"] .leaf-close').click();
-    await page.waitForTimeout(400);
+    try {
+      assert.equal(await page.locator('.leaf[data-pane]').count(), 2, 'two panes');
+      // Level once both have settled: the second script's text is laid out a
+      // moment later in a slower engine (WebKit).
+      const level = () => page.locator('.leaf .vblock[data-verse="1"]').evaluateAll((n) => n.map((x) => Math.round(x.getBoundingClientRect().top)));
+      await page.waitForFunction(() => new Set([...document.querySelectorAll('.leaf .vblock[data-verse="1"]')]
+        .map((x) => Math.round(x.getBoundingClientRect().top))).size === 1, null, { timeout: 5000 }).catch(() => {});
+      const tops = await level();
+      assert.equal(new Set(tops).size, 1, `the first verse of each pane is level (${tops.join(', ')})`);
+    } finally {
+      // Closed either way, or every test after this one reads two panes.
+      await page.locator('.leaf[data-role="compare"] .leaf-close').click().catch(() => {});
+      await page.waitForTimeout(400);
+    }
   });
 
   await t.test('names, digits and the English behind them', async () => {
