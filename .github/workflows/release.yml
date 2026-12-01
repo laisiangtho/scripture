@@ -343,6 +343,12 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      # Gradle's downloads (its plugins, Kotlin, the Android build tools) kept
+      # between runs. Fetched from Maven Central on every run, they were
+      # refused there now and then ("429 Too Many Requests"), failing the
+      # build for no fault in the code. The default branch writes the cache;
+      # other branches, pull requests and releases read it.
+      - uses: gradle/actions/setup-gradle@v4
       # The runner image carries the Android SDK (ANDROID_HOME); only the NDK
       # is added. (android-actions/setup-android asks for a package the SDK no
       # longer has, "tools", and fails.)
