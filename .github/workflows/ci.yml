@@ -97,13 +97,12 @@ jobs:
       - run: xvfb-run -a node test/e2e/tauri.mjs
 
   # The phone builds compile, Kotlin and Swift included. Not on the release
-  # gate: a release builds them for real. Advisory until seen green.
+  # gate: a release builds them for real.
   android:
     if: ${{ !inputs.gate && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release:')) }}
     # Pinned: package names change between releases (26.04 renamed
     # webkit2gtk-driver), and the app is tested against 24.04's WebKitGTK.
     runs-on: ubuntu-24.04
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -141,7 +140,7 @@ jobs:
   ios:
     if: ${{ !inputs.gate && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release:')) }}
     runs-on: macos-latest
-    continue-on-error: true
+    # A stuck macOS runner ends here rather than at GitHub's six hours.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
