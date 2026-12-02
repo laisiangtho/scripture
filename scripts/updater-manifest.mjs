@@ -62,7 +62,7 @@ function main() {
       dir: { type: 'string', default: 'release' },
       version: { type: 'string' },
       tag: { type: 'string' },
-      repo: { type: 'string', default: process.env.GITHUB_REPOSITORY ?? 'laisiangtho/lab' },
+      repo: { type: 'string', default: process.env.GITHUB_REPOSITORY ?? 'laisiangtho/scripture' },
       notes: { type: 'string', default: '' },
       apply: { type: 'boolean', default: false },
     },

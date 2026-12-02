@@ -66,7 +66,7 @@ format or a signature out). The tag carries the version, and the unchanging
 names give each installer a link that always serves the newest release:
 
 ```
-https://github.com/laisiangtho/lab/releases/latest/download/LaiSiangtho.win.x64.exe
+https://github.com/laisiangtho/scripture/releases/latest/download/LaiSiangtho.win.x64.exe
 ```
 
 The AppImage, the Windows installer and the macOS `.app.tar.gz` each come with
@@ -157,7 +157,7 @@ private key and its password somewhere safe outside GitHub as well.
    `plugins.updater.pubkey`, replacing the placeholder, and commit it.
    `scripts/release-plan.mjs` refuses a desktop release until this is done.
 
-3. **Private key into this repository's secrets.** In `laisiangtho/lab`:
+3. **Private key into this repository's secrets.** In `laisiangtho/scripture`:
    *Settings → Secrets and variables → Actions*: `TAURI_SIGNING_PRIVATE_KEY`
    (the contents of `lai-siangtho.key`) and
    `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
@@ -206,7 +206,7 @@ key. The Flutter app's upload key was replaced (Play Console → the app →
    `keytool -export -rfc -keystore lai-siangtho-upload.jks -alias upload -file upload_certificate.pem`
 3. Request the reset with that `.pem`. Play takes bundles signed with the new
    key from the date its email gives.
-4. Secrets in `laisiangtho/lab` (Settings → Secrets and variables → Actions):
+4. Secrets in `laisiangtho/scripture` (Settings → Secrets and variables → Actions):
    `ANDROID_UPLOAD_KEYSTORE` (`base64 -w0 lai-siangtho-upload.jks`),
    `ANDROID_UPLOAD_PASSWORD`, `ANDROID_UPLOAD_ALIAS` (`upload`).
 
@@ -250,7 +250,7 @@ to exactly one repository and nothing else.
    *Settings → Deploy keys → Add deploy key*. Title `lab release`, paste the
    contents of `pages_deploy.pub`, tick **Allow write access**, add.
 
-3. **Private half on this repository.** In `laisiangtho/lab`:
+3. **Private half on this repository.** In `laisiangtho/scripture`:
    *Settings → Secrets and variables → Actions → New repository secret*. Name
    `PAGES_DEPLOY_KEY`, paste the whole of `pages_deploy`, including the
    `-----BEGIN` and `-----END` lines.
@@ -262,7 +262,7 @@ to exactly one repository and nothing else.
    *Settings → Pages → Build and deployment*: source **Deploy from a branch**,
    branch **master**, folder **/ (root)**.
 
-6. **Workflow permissions on this repository.** In `laisiangtho/lab`:
+6. **Workflow permissions on this repository.** In `laisiangtho/scripture`:
    *Settings → Actions → General → Workflow permissions*. The workflow asks for
    `contents: write` itself only in the jobs that create the release; if the
    organisation restricts workflows to read-only and forbids raising it,

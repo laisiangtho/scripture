@@ -9,9 +9,9 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/laisiangtho/lab.git"
+    "url": "git+https://github.com/laisiangtho/scripture.git"
   },
-  "homepage": "https://github.com/laisiangtho/lab",
+  "homepage": "https://github.com/laisiangtho/scripture",
   "private": true,
   "type": "module",
   "engines": {

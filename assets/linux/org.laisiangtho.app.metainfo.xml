@@ -30,7 +30,7 @@
   </description>
   <launchable type="desktop-id">Lai Siangtho.desktop</launchable>
   <url type="homepage">https://laisiangtho.github.io/</url>
-  <url type="bugtracker">https://github.com/laisiangtho/lab/issues</url>
+  <url type="bugtracker">https://github.com/laisiangtho/scripture/issues</url>
   <developer id="org.laisiangtho">
     <name>Lai Siangtho</name>
   </developer>

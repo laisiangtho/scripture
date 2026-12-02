@@ -23,7 +23,7 @@ The interface is in English and Norsk bokmål, and in မြန်မာ (Burmes
 | | |
 |---|---|
 | Web | [laisiangtho.github.io](https://laisiangtho.github.io/) — install it from the browser's menu to run it as an app |
-| Windows | `LaiSiangtho.win.x64.exe`, from the [releases](https://github.com/laisiangtho/lab/releases) |
+| Windows | `LaiSiangtho.win.x64.exe`, from the [releases](https://github.com/laisiangtho/scripture/releases) |
 | macOS | `LaiSiangtho.mac.universal.dmg`, Apple silicon and Intel in one |
 | Linux | AppImage (any distribution), `.deb` or `.rpm`; needs WebKitGTK 2.40 or later, which up-to-date releases of the major distributions have |
 | Android | `LaiSiangtho.android.apk` from the releases (Android 8 or later) |

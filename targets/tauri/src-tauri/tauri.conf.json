@@ -47,7 +47,7 @@
     "category": "Education",
     "shortDescription": "Read and study the Bible, offline",
     "longDescription": "Read and study the Bible offline: translations side by side in their own scripts, notes and projects, and word study in the Hebrew and Greek.",
-    "homepage": "https://github.com/laisiangtho/lab",
+    "homepage": "https://github.com/laisiangtho/scripture",
     "license": "MIT",
     "icon": [
       "icons/32x32.png",
@@ -90,7 +90,7 @@
     "updater": {
       "pubkey": "REPLACE WITH THE PUBLIC KEY FROM: npx tauri signer generate -w ~/.tauri/lai-siangtho.key",
       "endpoints": [
-        "https://github.com/laisiangtho/lab/releases/latest/download/latest.json"
+        "https://github.com/laisiangtho/scripture/releases/latest/download/latest.json"
       ],
       "windows": {
         "installMode": "passive"

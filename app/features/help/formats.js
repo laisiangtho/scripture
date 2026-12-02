@@ -164,7 +164,7 @@ export function formatSections({ config }) {
       heading: 'Adding your own',
       body: [
         'Because the catalog and the translations are ordinary files at ordinary addresses, a translation is added by putting a file beside the others and naming it in the catalog. A correction is a pull request against that file. A language pack is forty lines of names.',
-        'The repository is github.com/laisiangtho/lab, and the text lives in the repository the catalog points at. Nothing about the format is private to this app, and anything that reads JSON can read it.',
+        'The repository is github.com/laisiangtho/scripture, and the text lives in the repository the catalog points at. Nothing about the format is private to this app, and anything that reads JSON can read it.',
       ],
     },
   ];
