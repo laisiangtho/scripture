@@ -172,14 +172,18 @@ export async function launch(options = {}) {
   // width does by design. Chromium keeps the same notice to itself.
   page.on('pageerror', (e) => {
     if (/^ResizeObserver loop/.test(e.message)) return;
-    // WebKit reports a fixture the harness answered with an error (an
+    // WebKit reports a fixture the harness answers with an error (an
     // optional language pack no repository carries) as a page error, where
-    // Chromium logs a failed load, and it can do so before the response is
-    // seen. When the harness did answer that address with an error, the
-    // report is kept with the absent fixtures, as Chromium's is.
+    // Chromium logs a failed load. It can do so before the response is seen,
+    // and after a restart it answers from its own cache, where the routes
+    // never see the request; so the fixtures themselves are asked whether
+    // they hold that address. One they do not hold is an absent fixture, kept
+    // with the others, as Chromium's is.
     const blocked = /^(\S+) due to access control checks\.$/.exec(e.message);
-    const answered = blocked && [...refused].find((url) => url.includes(blocked[1]));
-    if (answered) { missing.push(`404 ${answered}`); return; }
+    const address = blocked && (blocked[1].startsWith('/') ? `https:/${blocked[1]}` : blocked[1]);
+    const absent = address && ([...refused].some((url) => url === address)
+      || (/^https:\/\/(raw\.githubusercontent\.com|api\.github\.com)\//.test(address) && data.forUrl(address) === null));
+    if (absent) { missing.push(`404 ${address}`); return; }
     problems.push(`pageerror: ${e.message}`);
   });
   // A failed request is reported by the browser itself as a console error with
