@@ -293,7 +293,7 @@ export default {
               credit(L('about.c.morphology'), 'STEPBible TEHMC, TEGMC', 'CC BY 4.0', 'https://github.com/STEPBible/STEPBible-Data'),
               credit(L('about.c.study'), L('about.c.studyFrom'), L('about.c.studyLicence')))),
           h('p', { class: 'about-foot' },
-            h('a', { href: 'https://github.com/laisiangtho/lab', target: '_blank', rel: 'noopener' }, L('about.source')),
+            h('a', { href: 'https://github.com/laisiangtho/scripture', target: '_blank', rel: 'noopener' }, L('about.source')),
             ' · ', L('about.licence')));
         // The document body is already the scrolling area of its leaf; wrapping
         // another one inside it leaves the card measured against its own

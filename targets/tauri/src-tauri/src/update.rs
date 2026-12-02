@@ -23,7 +23,7 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 use crate::{commands::VERSION, policy};
 
 /// The release page readers are sent to when the app cannot install itself.
-const RELEASES_PAGE: &str = "https://github.com/laisiangtho/lab/releases/latest";
+const RELEASES_PAGE: &str = "https://github.com/laisiangtho/scripture/releases/latest";
 
 /// The update found by the last check, held until the reader asks to install it.
 #[derive(Default)]

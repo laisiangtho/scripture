@@ -52,11 +52,11 @@ test('the manifest carries the build of the day in semver\'s build metadata', ()
 test('the manifest names every system, with its signature and download', () => {
   const dir = temp();
   for (const file of new Set(Object.values(PLATFORMS))) writeFileSync(join(dir, `${file}.sig`), `sig of ${file}\n`);
-  const out = manifest({ dir, version: '26.10.18.2', tag: 'v26.10.18.2', repo: 'laisiangtho/lab', date: new Date('2026-10-18T06:00:00Z') });
+  const out = manifest({ dir, version: '26.10.18.2', tag: 'v26.10.18.2', repo: 'laisiangtho/scripture', date: new Date('2026-10-18T06:00:00Z') });
   assert.equal(out.version, '26.10.18+2');
   assert.equal(out.pub_date, '2026-10-18T06:00:00.000Z');
   assert.deepEqual(Object.keys(out.platforms).sort(), ['darwin-aarch64', 'darwin-x86_64', 'linux-x86_64', 'windows-x86_64']);
-  assert.equal(out.platforms['linux-x86_64'].url, 'https://github.com/laisiangtho/lab/releases/download/v26.10.18.2/LaiSiangtho.linux.x64.AppImage');
+  assert.equal(out.platforms['linux-x86_64'].url, 'https://github.com/laisiangtho/scripture/releases/download/v26.10.18.2/LaiSiangtho.linux.x64.AppImage');
   assert.equal(out.platforms['linux-x86_64'].signature, 'sig of LaiSiangtho.linux.x64.AppImage');
   assert.equal(out.platforms['darwin-x86_64'].url, out.platforms['darwin-aarch64'].url, 'one universal app for both kinds of Mac');
 });
@@ -64,6 +64,6 @@ test('the manifest names every system, with its signature and download', () => {
 test('a manifest with a system left out is refused', () => {
   const dir = temp();
   writeFileSync(join(dir, 'LaiSiangtho.linux.x64.AppImage.sig'), 'x');
-  assert.throws(() => manifest({ dir, version: '26.10.18.2', tag: 'v26.10.18.2', repo: 'laisiangtho/lab' }), /no signature for:[\s\S]*win\.x64\.exe\.sig/);
+  assert.throws(() => manifest({ dir, version: '26.10.18.2', tag: 'v26.10.18.2', repo: 'laisiangtho/scripture' }), /no signature for:[\s\S]*win\.x64\.exe\.sig/);
   assert.throws(() => manifest({ dir, version: '26.10.18.2', tag: 't', repo: 'not a repo' }), /not owner\/name/);
 });

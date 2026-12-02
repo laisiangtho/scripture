@@ -139,7 +139,7 @@ jobs:
           KEY: ${{ secrets.PAGES_DEPLOY_KEY }}
         run: |
           if [ -z "$KEY" ]; then
-            echo "::error::secret PAGES_DEPLOY_KEY is not set on laisiangtho/lab; see docs/releasing.md"
+            echo "::error::secret PAGES_DEPLOY_KEY is not set on laisiangtho/scripture; see docs/releasing.md"
             exit 1
           fi
       - uses: actions/checkout@v4
@@ -256,7 +256,7 @@ jobs:
           KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: |
           if [ -z "$KEY" ]; then
-            echo "::error::secret TAURI_SIGNING_PRIVATE_KEY is not set on laisiangtho/lab; see docs/releasing.md"
+            echo "::error::secret TAURI_SIGNING_PRIVATE_KEY is not set on laisiangtho/scripture; see docs/releasing.md"
             exit 1
           fi
       - uses: actions/checkout@v4
