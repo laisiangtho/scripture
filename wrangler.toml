@@ -33,11 +33,19 @@ run_worker_first = ["/health", "/link", "/api/*"]
 [vars]
 ENV_NAME = "local"
 
-# Accounts (docs/accounts.md): the database laisiangtho-app, binding APP,
-# shared by beta and live, is added here and under each environment once it
-# exists. Until then the API answers account routes with `unavailable`.
 # Sign-in: each provider's public id goes in vars; its secret is set on the
-# Worker in Cloudflare. A provider without both is not offered.
+# Worker in Cloudflare. A provider without both is not offered
+# (docs/accounts.md).
+
+# Accounts: one database, laisiangtho-app, shared by beta and live, so every
+# migration keeps the code on both working. database_id is an identifier, not
+# a credential. Local development uses a local copy (`npx wrangler d1
+# migrations apply laisiangtho-app --local`).
+[[d1_databases]]
+binding = "APP"
+database_name = "laisiangtho-app"
+database_id = "39194ac6-4d2f-40f5-858f-3ea8bb34bead"
+migrations_dir = "assets/db/migrations"
 
 # ---------------------------------------------------------------- beta
 
@@ -48,6 +56,12 @@ preview_urls = false
 routes = [{ pattern = "beta.laisiangtho.com", custom_domain = true }]
 vars = { ENV_NAME = "beta" }
 
+[[env.beta.d1_databases]]
+binding = "APP"
+database_name = "laisiangtho-app"
+database_id = "39194ac6-4d2f-40f5-858f-3ea8bb34bead"
+migrations_dir = "assets/db/migrations"
+
 # ---------------------------------------------------------------- live
 
 [env.live]
@@ -56,3 +70,9 @@ workers_dev = false
 preview_urls = false
 routes = [{ pattern = "laisiangtho.com", custom_domain = true }]
 vars = { ENV_NAME = "live" }
+
+[[env.live.d1_databases]]
+binding = "APP"
+database_name = "laisiangtho-app"
+database_id = "39194ac6-4d2f-40f5-858f-3ea8bb34bead"
+migrations_dir = "assets/db/migrations"

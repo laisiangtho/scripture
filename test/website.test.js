@@ -50,6 +50,9 @@ test('each environment is its own Worker on its own domain, and live needs LIVE_
   assert.match(toml, /\[env\.beta\]\nname = "laisiangtho-beta"[\s\S]*?pattern = "beta\.laisiangtho\.com", custom_domain = true/);
   assert.match(toml, /\[env\.live\]\nname = "laisiangtho-live"[\s\S]*?pattern = "laisiangtho\.com", custom_domain = true/);
   assert.match(toml, /run_worker_first = \["\/health", "\/link", "\/api\/\*"\]/);
+  for (const env of ['', 'env.beta.', 'env.live.']) {
+    assert.match(toml, new RegExp(`\\[\\[${env.replaceAll('.', '\\.')}d1_databases\\]\\]\\nbinding = "APP"\\ndatabase_name = "laisiangtho-app"\\ndatabase_id = "39194ac6-4d2f-40f5-858f-3ea8bb34bead"`), `${env || 'top level'}: the one accounts database`);
+  }
 
   const deploy = readFileSync(root('.github/workflows/deploy.yml'), 'utf8');
   assert.match(deploy, /if: github\.ref == 'refs\/heads\/master' && vars\.LIVE_ENABLED == 'true'/);
