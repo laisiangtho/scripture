@@ -2,34 +2,107 @@
  * The website's Worker. The build's files are served before this runs
  * (wrangler.toml, run_worker_first); this answers what is not a file:
  *
- *   GET /health   the build's version and the environment, as JSON
- *   /api/*        nothing yet: 404, as JSON
+ *   GET  /health             the build's version and the environment
+ *   GET  /link               the page, where a member approves an app (?code=)
+ *   GET  /api/site           what this site offers: the sign-in providers
+ *   GET  /api/me             the member signed in, or null
+ *        /api/auth/…         sign-in and sign-out (routes/auth.js)
+ *        /api/link/…         linking the app (routes/link.js)
+ *        /api/devices…       the member's linked apps (routes/link.js)
+ *        /api/members…       admins and owners (routes/members.js)
+ *        /api/settings       owners: the site's settings
  *
- * A path that reaches here and is neither is handed to the files, which
- * answer it or say 404.
+ * Accounts need the database (binding APP); a site without it answers the
+ * account routes with `unavailable`, naming what is missing. Writes come only
+ * from this site's own pages or from the app (lib/app.js), apart from Apple's
+ * sign-in form, which is checked by its state instead.
  */
 import { VERSION } from '../app/version.js';
+import { trustedWrite } from './lib/app.js';
+import { AppError } from './lib/errors.js';
+import { body, errorResponse, json } from './lib/http.js';
+import { getSettings, setSetting } from './lib/settings.js';
+import { currentMember } from './lib/session.js';
+import { auth, me, providersOffered } from './routes/auth.js';
+import { devices, link } from './routes/link.js';
+import { members } from './routes/members.js';
 
-/** @param {unknown} body @param {number} [status] */
-function json(body, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
-  });
-}
+/**
+ * @typedef {import('./routes/auth.js').AuthEnv & {
+ *   ASSETS: { fetch: (request: Request) => Promise<Response> },
+ *   ENV_NAME?: string,
+ * }} Env
+ */
 
 export default {
-  /**
-   * @param {Request} request
-   * @param {{ ASSETS: { fetch: (request: Request) => Promise<Response> }, ENV_NAME?: string }} env
-   */
+  /** @param {Request} request @param {Env} env */
   async fetch(request, env) {
-    const { pathname } = new URL(request.url);
+    const url = new URL(request.url);
+    const { pathname } = url;
     if (pathname === '/health') {
-      if (request.method !== 'GET' && request.method !== 'HEAD') return json({ error: 'method not allowed' }, 405);
-      return json({ ok: true, version: VERSION, env: env.ENV_NAME ?? 'unknown' });
+      if (request.method !== 'GET' && request.method !== 'HEAD') return json({ error: { code: 'bad_request', message: 'GET /health' } }, { status: 405 });
+      return json({ ok: true, version: VERSION, env: env.ENV_NAME ?? 'unknown', accounts: Boolean(env.APP) });
     }
-    if (pathname === '/api' || pathname.startsWith('/api/')) return json({ error: `no such endpoint: ${pathname}` }, 404);
+    // The app's page answers /link; the app reads the code from the address.
+    if (pathname === '/link' && (request.method === 'GET' || request.method === 'HEAD')) {
+      return env.ASSETS.fetch(new Request(new URL('/', url), request));
+    }
+    if (pathname === '/api' || pathname.startsWith('/api/')) {
+      try {
+        return await api(request, env, pathname.slice(5).split('/').filter(Boolean));
+      } catch (err) {
+        return errorResponse(err);
+      }
+    }
     return env.ASSETS.fetch(request);
   },
 };
+
+/**
+ * @param {Request} request
+ * @param {Env} env
+ * @param {string[]} parts  Path parts after /api/.
+ */
+async function api(request, env, parts) {
+  const [head] = parts;
+  const appleForm = head === 'auth' && parts[1] === 'apple' && parts[2] === 'callback' && request.method === 'POST';
+  if (request.method !== 'GET' && request.method !== 'HEAD' && !appleForm && !trustedWrite(request)) {
+    throw new AppError('forbidden', 'Writes come from this site or the Lai Siangtho app.');
+  }
+  if (!env.APP) throw new AppError('unavailable', 'Accounts are not set up on this site yet: the database (binding APP) is missing (docs/accounts.md).');
+
+  if (head === 'site' && parts.length === 1 && request.method === 'GET') {
+    return json({ version: VERSION, env: env.ENV_NAME ?? 'unknown', signin: await providersOffered(env) });
+  }
+  if (head === 'me' && parts.length === 1 && request.method === 'GET') return me(request, env);
+  if (head === 'auth') return auth(request, env, parts);
+  if (head === 'link') return link(request, env, parts);
+  if (head === 'devices') return devices(request, env, parts);
+  if (head === 'members' || head === 'settings') {
+    const actor = await currentMember(request, env);
+    if (!actor) throw new AppError('unauthorized', 'Sign in to do this.');
+    if (head === 'members') return members(request, env, actor, parts);
+    return settings(request, env, actor, parts);
+  }
+  throw new AppError('not_found', `No API route for ${request.method} /api/${parts.join('/')}`);
+}
+
+/**
+ * GET /api/settings, POST /api/settings { key, value }: owners only.
+ * @param {Request} request
+ * @param {Env} env
+ * @param {import('./lib/session.js').Member} actor
+ * @param {string[]} parts
+ */
+async function settings(request, env, actor, parts) {
+  if (actor.role !== 'owner') throw new AppError('forbidden', 'Only owners change the site’s settings.');
+  if (parts.length !== 1) throw new AppError('not_found', `No API route for /api/${parts.join('/')}`);
+  if (request.method === 'GET') return json({ settings: await getSettings(env) });
+  if (request.method === 'POST') {
+    const { key, value } = await body(request);
+    if (typeof key !== 'string') throw new AppError('bad_request', 'key is required');
+    await setSetting(env, key, value, actor.id);
+    return json({ settings: await getSettings(env) });
+  }
+  throw new AppError('not_found', `No API route for ${request.method} /api/settings`);
+}

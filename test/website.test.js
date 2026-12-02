@@ -19,14 +19,15 @@ test('the Worker reports its build and environment at /health', async () => {
   const response = await ask('/health');
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('cache-control'), 'no-store');
-  assert.deepEqual(await response.json(), { ok: true, version: VERSION, env: 'beta' });
+  assert.deepEqual(await response.json(), { ok: true, version: VERSION, env: 'beta', accounts: false });
   assert.equal((await ask('/health', { method: 'POST' })).status, 405);
+  assert.equal(await (await ask('/link?code=ABCD-EFGH')).text(), 'file /', 'the app\'s page answers /link');
 });
 
-test('the API has no endpoints yet, and says so; everything else is a file', async () => {
+test('without its database the API says what is missing; everything else is a file', async () => {
   const api = await ask('/api/me');
-  assert.equal(api.status, 404);
-  assert.match((await api.json()).error, /no such endpoint: \/api\/me/);
+  assert.equal(api.status, 503);
+  assert.equal((await api.json()).error.code, 'unavailable');
   assert.equal(await (await ask('/index.html')).text(), 'file /index.html');
   assert.equal(await (await ask('/apiary.png')).text(), 'file /apiary.png', 'only /api and /api/… are the API');
 });
@@ -48,7 +49,7 @@ test('each environment is its own Worker on its own domain, and live needs LIVE_
   assert.match(toml, /^name = "laisiangtho-local"$/m, 'a deploy without --env never replaces a site');
   assert.match(toml, /\[env\.beta\]\nname = "laisiangtho-beta"[\s\S]*?pattern = "beta\.laisiangtho\.com", custom_domain = true/);
   assert.match(toml, /\[env\.live\]\nname = "laisiangtho-live"[\s\S]*?pattern = "laisiangtho\.com", custom_domain = true/);
-  assert.match(toml, /run_worker_first = \["\/health", "\/api\/\*"\]/);
+  assert.match(toml, /run_worker_first = \["\/health", "\/link", "\/api\/\*"\]/);
 
   const deploy = readFileSync(root('.github/workflows/deploy.yml'), 'utf8');
   assert.match(deploy, /if: github\.ref == 'refs\/heads\/master' && vars\.LIVE_ENABLED == 'true'/);

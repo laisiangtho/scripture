@@ -28,10 +28,16 @@ binding = "ASSETS"
 not_found_handling = "none"
 # The Worker answers these; every other path is a file of the build, served
 # with the headers in dist/web/_headers (scripts/web-headers.mjs).
-run_worker_first = ["/health", "/api/*"]
+run_worker_first = ["/health", "/link", "/api/*"]
 
 [vars]
 ENV_NAME = "local"
+
+# Accounts (docs/accounts.md): the database laisiangtho-app, binding APP,
+# shared by beta and live, is added here and under each environment once it
+# exists. Until then the API answers account routes with `unavailable`.
+# Sign-in: each provider's public id goes in vars; its secret is set on the
+# Worker in Cloudflare. A provider without both is not offered.
 
 # ---------------------------------------------------------------- beta
 
