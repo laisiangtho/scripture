@@ -1,0 +1,98 @@
+# The website on Cloudflare (wrangler.toml, worker/), from the two long-lived
+# branches:
+#
+#   dev     → beta.laisiangtho.com   every push
+#   master  → laisiangtho.com        only when the repository variable
+#                                    LIVE_ENABLED is "true"; until then
+#                                    laisiangtho.com stays on GitHub Pages
+#
+# The credentials are secrets of the GitHub environments "beta" and "live"
+# (docs/website.md). The full checks are ci.yml's; this runs the unit tests
+# before building what it deploys.
+
+name: Deploy
+
+on:
+  push:
+    branches: [dev, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to dev replaces the deploy it supersedes; a live deploy is
+# never cancelled part way.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/dev' }}
+
+jobs:
+  beta:
+    name: Deploy beta
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: beta
+      url: https://beta.laisiangtho.com
+    steps:
+      - name: Cloudflare credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Secret CLOUDFLARE_API_TOKEN is not set in the beta environment (docs/website.md)"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Secret CLOUDFLARE_ACCOUNT_ID is not set in the beta environment (docs/website.md)"; exit 1; }
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: node scripts/web-headers.mjs --env beta --apply
+      - name: Deploy
+        run: npx wrangler deploy --env beta
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: The site answers
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            body=$(curl -fsS https://beta.laisiangtho.com/health) && break
+            echo "not yet ($attempt)"; sleep 10
+          done
+          echo "$body"
+          echo "$body" | grep -q '"env":"beta"' || { echo "::error::beta.laisiangtho.com/health did not answer as beta"; exit 1; }
+
+  live:
+    name: Deploy live
+    if: github.ref == 'refs/heads/master' && vars.LIVE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: live
+      url: https://laisiangtho.com
+    steps:
+      - name: Cloudflare credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Secret CLOUDFLARE_API_TOKEN is not set in the live environment (docs/website.md)"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Secret CLOUDFLARE_ACCOUNT_ID is not set in the live environment (docs/website.md)"; exit 1; }
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: node scripts/web-headers.mjs --env live --apply
+      - name: Deploy
+        run: npx wrangler deploy --env live
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

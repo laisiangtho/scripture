@@ -12,3 +12,7 @@ targets/tauri/plugins/*/target/
 # Versioned snapshots and scratch material kept beside the tree
 *.v[0-9]*
 tmp
+
+# Wrangler: local state of `wrangler dev`
+.wrangler/
+.dev.vars

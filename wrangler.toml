@@ -1,0 +1,52 @@
+# Cloudflare Worker: serves the built web app (dist/web), and later /api.
+#
+# Each environment deploys as its own Worker with its own domain:
+#   (top level)  laisiangtho-local  local development only (`npx wrangler dev`);
+#                                   never deployed, and named apart from live
+#                                   so a deploy without --env cannot replace it
+#   beta         laisiangtho-beta   beta.laisiangtho.com, deployed from dev
+#   live         laisiangtho-live   laisiangtho.com, deployed from master only
+#                                   when the repository variable LIVE_ENABLED
+#                                   is "true" (docs/website.md)
+#
+# laisiangtho.com is served by GitHub Pages until live is switched on; its
+# DNS record goes first (docs/website.md, Switching live).
+#
+# Settings are not inherited by environments, so each declares its own.
+
+name = "laisiangtho-local"
+main = "worker/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = false
+preview_urls = false
+
+[assets]
+directory = "./dist/web"
+binding = "ASSETS"
+# A missing file is a 404: the app's own addresses are fragments (#/…), so
+# no path needs the page in its place.
+not_found_handling = "none"
+# The Worker answers these; every other path is a file of the build, served
+# with the headers in dist/web/_headers (scripts/web-headers.mjs).
+run_worker_first = ["/health", "/api/*"]
+
+[vars]
+ENV_NAME = "local"
+
+# ---------------------------------------------------------------- beta
+
+[env.beta]
+name = "laisiangtho-beta"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "beta.laisiangtho.com", custom_domain = true }]
+vars = { ENV_NAME = "beta" }
+
+# ---------------------------------------------------------------- live
+
+[env.live]
+name = "laisiangtho-live"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "laisiangtho.com", custom_domain = true }]
+vars = { ENV_NAME = "live" }
