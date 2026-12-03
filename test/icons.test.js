@@ -42,6 +42,7 @@ test('the iOS icon\'s source has no see-through pixel, and the check tells one t
   const read = readFileSync;
   // Apple refuses an icon with any (ITMS-90717), after the whole build.
   assert.equal(lowestAlpha(read(root('assets/icons/ios.png')), 'ios.png'), 255);
-  assert.ok(lowestAlpha(read(root('assets/icon.png')), 'icon.png') < 255, 'the desktop source is transparent round the disc');
+  assert.ok(lowestAlpha(read(root('assets/icon.png')), 'icon.png') < 255, 'the desktop source is transparent round the book');
+  assert.equal(lowestAlpha(read(root('assets/icons/android-background.png')), 'android-background.png'), 255);
   assert.throws(() => lowestAlpha(Buffer.from('not a png at all'), 'x'), /x: not a PNG/);
 });

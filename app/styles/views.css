@@ -1118,7 +1118,7 @@ label.set-row:hover { background: var(--bg-hover); }
 /* The app's own mark, not a tile with the mark inside it: a rounded square
    around it reads as an icon in a store listing rather than a page heading. */
 .wl-badge { margin: 0 0 16px; display: grid; place-items: center; }
-.wl-badge img { width: 48px; height: 48px; opacity: .9; }
+.wl-badge img { width: 48px; height: 48px; }
 .wl h1 { margin: 0 0 8px; font-size: 30px; font-weight: 300; letter-spacing: -.02em; }
 .wl-lede {
   margin: 0 auto 26px; max-width: 26rem;
@@ -1272,7 +1272,7 @@ label.set-row:hover { background: var(--bg-hover); }
 }
 .cd-margin[hidden] { display: none; }
 
-.cd-guide { position: absolute; background: var(--accent); pointer-events: none; opacity: .9; }
+.cd-guide { position: absolute; background: var(--accent); pointer-events: none; }
 .cd-guide[hidden] { display: none; }
 .cd-guide-x { top: -8px; bottom: -8px; width: 1px; }
 .cd-guide-y { left: -8px; right: -8px; height: 1px; }

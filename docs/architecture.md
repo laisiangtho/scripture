@@ -1040,21 +1040,22 @@ strip, with the browser counting clicks at the system's own speed.
 
 ## 3d-xii. Icons
 
-The icon is a lit candle in a dark disc. As drawn, the candle is a hole in
-the disc, which vanishes on a dark surface — a dark browser tab bar, a dark
-taskbar, the app's dark theme — and takes the candle with it. So the SVG fills
-the candle white under the disc (the disc's own path is untouched, and the
-candle runs a little under it so no seam of the background shows), and where
-the viewer asks for a dark scheme the two colours change places; a browser
-applies that to an SVG favicon. The PNGs are drawn in the light scheme: a dark
-disc with a white candle, which still reads on a dark taskbar by the candle
-alone. With no background of its own, the desktop icons are set in from the
-edge as a desktop's own are (84 % for macOS and Windows, 90 % for the larger
-Linux sizes). Android's adaptive icon puts the mark at 80 % on the disc's own
-colour, so whatever shape the launcher cuts becomes the disc, and the candle
-stays inside the safe zone. Before it came an open book with a red ribbon, and
-before that a book cover that printed "the HOLY BIBLE", legible at 128 px and
-grey noise below 32.
+The icon is the mark the earlier apps carried in the stores: a closed Bible
+seen cover up, grey, lettered "the HOLY BIBLE … LAI SIANGTHO", with a red
+ribbon. It is kept because readers already know it. Its lettering is stored as
+outlines, so the SVG draws the same where its fonts (URW Bookman, Nimbus
+Roman) are not installed. The cost is known: the lettering is legible from
+about 64 px and a grey tile with a red corner below that, which is what a
+browser tab shows.
+The book has rounded corners and fills its square, so each system gets it in
+the shape that system expects. A desktop shows the icon as it is: the book on
+nothing, at 84 %. iOS cuts a rounded square rounder than the book's, so the
+book is drawn just past the edge and the cut falls inside the cover. Android
+and a maskable web icon may be cut to a circle, so the whole book is set
+inside that circle (half of Android's layer, 62 % of the maskable icon) on a
+tile of the grey the mark was always exported on, `#757474`. A lit candle in a
+dark disc stood here for a while, and an open book with a red ribbon before
+it.
 The app does not show its own mark in its chrome: the ribbon's corner is the
 window's drag handle, and the window, the taskbar and the browser tab already
 say which app this is.
