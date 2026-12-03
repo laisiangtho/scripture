@@ -59,6 +59,7 @@ routes = [{ pattern = "beta.laisiangtho.com", custom_domain = true }]
 ENV_NAME = "beta"
 # Sign-in: public ids (docs/accounts.md); secrets are set on the Worker.
 GOOGLE_CLIENT_ID = "963172659306-5j3nk1uq5v45v4c5qu1n3oj809ru229h.apps.googleusercontent.com"
+GITHUB_CLIENT_ID = "438a4ae4be660b82832e"
 
 [[env.beta.d1_databases]]
 binding = "APP"
@@ -78,6 +79,7 @@ routes = [{ pattern = "laisiangtho.com", custom_domain = true }]
 ENV_NAME = "live"
 # Sign-in: public ids (docs/accounts.md); secrets are set on the Worker.
 GOOGLE_CLIENT_ID = "963172659306-5j3nk1uq5v45v4c5qu1n3oj809ru229h.apps.googleusercontent.com"
+GITHUB_CLIENT_ID = "438a4ae4be660b82832e"
 
 [[env.live.d1_databases]]
 binding = "APP"
