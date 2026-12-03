@@ -54,7 +54,11 @@ name = "laisiangtho-beta"
 workers_dev = false
 preview_urls = false
 routes = [{ pattern = "beta.laisiangtho.com", custom_domain = true }]
-vars = { ENV_NAME = "beta" }
+
+[env.beta.vars]
+ENV_NAME = "beta"
+# Sign-in: public ids (docs/accounts.md); secrets are set on the Worker.
+GOOGLE_CLIENT_ID = "963172659306-5j3nk1uq5v45v4c5qu1n3oj809ru229h.apps.googleusercontent.com"
 
 [[env.beta.d1_databases]]
 binding = "APP"
@@ -69,7 +73,11 @@ name = "laisiangtho-live"
 workers_dev = false
 preview_urls = false
 routes = [{ pattern = "laisiangtho.com", custom_domain = true }]
-vars = { ENV_NAME = "live" }
+
+[env.live.vars]
+ENV_NAME = "live"
+# Sign-in: public ids (docs/accounts.md); secrets are set on the Worker.
+GOOGLE_CLIENT_ID = "963172659306-5j3nk1uq5v45v4c5qu1n3oj809ru229h.apps.googleusercontent.com"
 
 [[env.live.d1_databases]]
 binding = "APP"
