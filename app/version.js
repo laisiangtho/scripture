@@ -4,5 +4,5 @@
  * VERSION is yy.mm.dd.build — the date of the build and its number that day.
  */
 
-export const VERSION = '26.10.18.1';
-export const BUILT_AT = '2026-10-18T06:10:52.093Z';
+export const VERSION = '26.12.03.1';
+export const BUILT_AT = '2026-12-03T20:42:50.617Z';
