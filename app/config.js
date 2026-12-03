@@ -34,7 +34,14 @@ export const defaults = Object.freeze({
    * Where the web build is published. A link copied to a verse points here,
    * so a link made in the desktop app opens for somebody without it.
    */
-  publicUrl: 'https://laisiangtho.github.io/',
+  publicUrl: 'https://laisiangtho.com/',
+  /**
+   * The site that holds accounts (docs/accounts.md). The web build is served
+   * from it and asks its own origin (''); a native app names the site, and
+   * says which app it is in `appHeader`. '' with no site at the origin
+   * leaves the app without accounts, and says nothing of it.
+   */
+  siteUrl: '',
   /** Minimum hours between automatic catalog checks; 0 disables automatic checks. */
   updateCheckHours: 24,
 });

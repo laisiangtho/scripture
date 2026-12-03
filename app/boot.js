@@ -17,6 +17,7 @@ import { parseCategory } from './core/category.js';
 import { defaultSettings } from './core/settings.js';
 import { checkFeatures, createRegistry, createState } from './registry.js';
 import { loadAliases } from './services/aliases.js';
+import { createAccount } from './services/account.js';
 import { createAnnotations } from './services/annotations.js';
 import { createLibrary, fetchJson } from './services/library.js';
 import { createLangPacks } from './services/langpacks.js';
@@ -88,6 +89,8 @@ async function boot({ root, platform, features, config: overrides }) {
   const ctx = {
     platform,
     config,
+    /** The reader's account on the site (services/account.js). */
+    account: createAccount({ apiBase: config.siteUrl, appHeader: platform.appHeader ?? null }),
     category,
     store,
     library,

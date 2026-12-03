@@ -1849,3 +1849,16 @@ body.has-drawer .scrim-mobile{opacity:1;pointer-events:auto}
    and it stays while the pointer is on it (chrome.js, keepWhileHeld). */
 .toast > span{user-select:text;-webkit-user-select:text;cursor:text;overflow-wrap:anywhere}
 .toast.is-held{border-color:var(--accent-line)}
+
+/* ---- The account: the one button on the rail about the reader ------------ */
+.rib-account{position:relative}
+.rib-account[hidden]{display:none}
+.rib-account.is-active{color:var(--accent-2);background:var(--bg-hover)}
+/* A member's mark: their picture, or their initial on the accent. */
+.avatar,.rib-avatar,.ph-avatar,.ph-tab-avatar,.acct-avatar{
+  display:inline-grid;place-items:center;border-radius:50%;object-fit:cover;
+  background:var(--accent-fade);color:var(--accent-2);font-weight:600;line-height:1;overflow:hidden;
+}
+.rib-avatar{width:22px;height:22px;font-size:11px}
+.rib-account.is-signed-in{padding:0}
+.btn.small{min-height:28px;padding:0 10px;font-size:var(--fs-ui-s)}

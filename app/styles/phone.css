@@ -390,3 +390,9 @@ body[data-phone] .rp-item-n { font-size: 15px; }
 body[data-phone] .rp-item-h { font-size: 12.5px; }
 body[data-phone] .rp-word { padding: 12px 4px 9px; }
 body[data-phone] .rp-layouts button { min-height: 40px; }
+
+/* The reader's account: the More tab becomes them once signed in. */
+.ph-tab-avatar { width: 27px; height: 27px; font-size: 13px; }
+.ph-tab.is-member[aria-current="page"] .ph-tab-avatar { box-shadow: 0 0 0 2px var(--accent-2); }
+.ph-avatar { width: 30px; height: 30px; font-size: 14px; }
+.ph-row-ic:has(.ph-avatar) { background: none; }

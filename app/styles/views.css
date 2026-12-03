@@ -1991,3 +1991,30 @@ label.set-row:hover { background: var(--bg-hover); }
 .gd-links-l { font-size: 11px; color: var(--text-faint); margin-inline-end: 2px; }
 .gd-link { padding: 1px 8px; border-radius: 99px; border: 1px solid var(--border); color: var(--accent-2); font-size: 12px; background: var(--bg-primary); }
 .gd-link:hover { border-color: var(--accent-line); }
+
+/* ---- Account ------------------------------------------------------------ */
+.account .acct-lead { font-size: var(--fs-ui-l, 1.05rem); max-width: 36rem; }
+.acct-note { color: var(--text-muted); font-size: var(--fs-ui-s); }
+.acct-providers { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
+.acct-provider { min-height: 40px; padding: 0 16px; text-decoration: none; }
+.acct-mark { width: 18px; height: 18px; margin-inline-end: 8px; flex: 0 0 auto; }
+.acct-who { display: flex; align-items: center; gap: 14px; margin: 8px 0 14px; }
+.acct-avatar { width: 56px; height: 56px; font-size: 24px; }
+.acct-avatar.small { width: 32px; height: 32px; font-size: 14px; }
+.acct-name { font-weight: 600; font-size: 1.1rem; }
+.acct-email, .acct-role { color: var(--text-muted); font-size: var(--fs-ui-s); }
+.acct-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 6px 0 18px; }
+.acct-actions { display: flex; align-items: center; gap: 16px; margin: 18px 0 8px; }
+.acct-actions .btn svg { width: 16px; height: 16px; margin-inline-end: 6px; }
+.acct-list { list-style: none; padding: 0; margin: 6px 0; display: flex; flex-direction: column; gap: 6px; }
+.acct-list li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius, 8px); background: var(--bg-secondary); }
+.acct-list li > svg { width: 20px; height: 20px; flex: 0 0 auto; color: var(--text-muted); }
+.acct-list li.is-suspended { opacity: .6; }
+.acct-item { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.acct-sub { color: var(--text-muted); font-size: var(--fs-ui-s); }
+.acct-search { width: 100%; max-width: 28rem; margin: 6px 0 10px; }
+.acct-role-pick, .acct-settings select { min-height: 30px; }
+@media (max-width: 560px) {
+  .acct-list li { flex-wrap: wrap; }
+  .acct-actions { flex-wrap: wrap; }
+}

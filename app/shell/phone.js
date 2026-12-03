@@ -27,6 +27,7 @@
  */
 
 import { COLOURS } from '../core/annotations.js';
+import { avatar } from './avatar.js';
 import { fill, h } from './dom.js';
 import { icon } from './icons.js';
 import { L } from './i18n.js';
@@ -47,7 +48,7 @@ const STUDY_PANES = ['marks', 'tags', 'plan', 'links', 'outline', 'project', 'st
 const STUDY_DOCS = ['notes-manager', 'memory', 'projects'];
 const STUDY_FIRST = ['marks', 'notes-manager'];
 /** What More leaves out: its own tabs, and pages that are about a keyboard. */
-const NOT_IN_MORE = new Set(['library', 'shortcuts', ...STUDY_DOCS]);
+const NOT_IN_MORE = new Set(['library', 'shortcuts', 'account', ...STUDY_DOCS]);
 /** Panes that come up over the reading as a sheet, when asked for by name. */
 const SHEET_PANES = new Set(['study', 'reference', 'guide', 'notes', 'links', 'outline']);
 
@@ -220,6 +221,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
       if (button.dataset.tab === now) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     }
+    paintMoreTab();
 
     const doc = paged && tab
       ? (tab.kind.startsWith('pane:') ? registry.panes().find((pane) => pane.id === tab.kind.slice(5)) : registry.getDoc(tab.kind))
@@ -291,8 +293,38 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     const tools = docs.filter((doc) => !first.includes(doc.id));
     fill(screen,
       h('h1', { class: 'ph-big' }, L('mob.more')),
+      ...group('', [accountRow()].filter(Boolean)),
       ...group('', [guide ? paneRow(guide) : null, ...tools.map(docRow)].filter(Boolean)),
       ...group(L('app.name'), first.map((id) => registry.getDoc(id)).filter(Boolean).map(docRow)));
+  }
+
+  // --- the account ------------------------------------------------------------------
+
+  const accountOn = () => Boolean(ctx.account?.available) && Boolean(registry.getDoc('account'));
+  // Who is signed in changes the tab bar and the first row of More.
+  ctx.account?.onChange(() => paint());
+
+  /** The first row of More: sign in, or who is signed in. */
+  function accountRow() {
+    if (!accountOn()) return null;
+    const member = ctx.account.member;
+    const open = () => openFrom('more', () => workspace.openDoc('account'));
+    if (!member) return row({ glyph: 'user', title: L('acct.signIn'), sub: L('acct.whyShort'), onclick: open });
+    const r = row({ title: member.name, sub: L(`acct.role.${member.role}`), onclick: open });
+    r.prepend(h('span', { class: 'ph-row-ic' }, avatar(member, 'ph-avatar')));
+    return r;
+  }
+
+  /** The More tab shows the member once they are signed in. */
+  function paintMoreTab() {
+    const button = tabs.querySelector('.ph-tab[data-tab="more"]');
+    if (!button) return;
+    const member = accountOn() ? ctx.account.member : null;
+    const drawn = member ? `member|${member.id}|${member.avatar_url ?? ''}|${member.name}` : 'more';
+    if (button.dataset.drawn === drawn) return;
+    button.dataset.drawn = drawn;
+    fill(button, member ? avatar(member, 'ph-tab-avatar') : icon('more'));
+    button.classList.toggle('is-member', Boolean(member));
   }
 
   // --- history ----------------------------------------------------------------------
