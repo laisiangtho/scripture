@@ -234,10 +234,14 @@ jobs:
           workspaces: targets/tauri/src-tauri
           key: xcode-27
 
+      # iOS takes its icons from the opaque source (assets/icons/README.md):
+      # Apple refuses an upload whose icon has any see-through pixel, and says
+      # so only after the whole build; the check says it here.
       - name: The Xcode project, then its icons
         run: |
           npm run tauri -- ios init --ci
-          npm run tauri -- icon assets/icons/app-icons.json -o targets/tauri/src-tauri/icons
+          npm run tauri -- icon assets/icons/ios.png -o targets/tauri/src-tauri/icons
+          node scripts/png-alpha.mjs targets/tauri/src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset --opaque
       - name: Build
         run: npm run tauri -- ios build --export-method app-store-connect
 

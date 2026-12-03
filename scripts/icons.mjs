@@ -29,6 +29,8 @@
  * made from these by Tauri's generator, from assets/icons/app-icons.json:
  *
  *   npx tauri icon assets/icons/app-icons.json -o targets/tauri/src-tauri/icons
+ *
+ * iOS alone takes its icons from assets/icons/ios.png (see ICONS below).
  */
 
 import { createHash } from 'node:crypto';
@@ -42,13 +44,19 @@ const STAMP = join(ROOT, 'assets/icons/source.sha256');
 /** What a maskable icon sits on: the disc's colour in icon.svg (`.disc`). */
 const BACKGROUND = '#1a1a1a';
 
-/** @type {{ path: string, size: number, maskable?: boolean }[]} */
+/** @type {{ path: string, size: number, maskable?: boolean, solid?: boolean, inset?: number }[]} */
 export const ICONS = Object.freeze([
   // The source of the app's icons for every system (`tauri icon`). The mark has
   // no background of its own, so it is set in from the edge the way a
   // desktop's own icons are; drawn edge to edge it would look a size larger
   // than its neighbours in a dock or a taskbar.
   { path: 'assets/icon.png', size: 1024, inset: 0.84 },
+  // The source of the iOS icon: the same mark at the same size, on the
+  // disc's colour edge to edge, with no transparent pixel. Apple refuses an
+  // icon with any; drawn by Tauri from the transparent source above, the
+  // edge of the disc came out a shade short of opaque (alpha 254), and the
+  // upload was refused (ITMS-90717). iOS rounds the corners itself.
+  { path: 'assets/icons/ios.png', size: 1024, inset: 0.84, solid: true },
   // Android's adaptive icon, the foreground layer: the disc about 53 % of the
   // layer, so it fills four fifths of the circle a launcher shows (two thirds
   // of the layer), on android-background.png, the disc's colour. The layer is
@@ -77,19 +85,20 @@ function chromium() {
   return null;
 }
 
-async function draw(svg, { size, maskable, inset = 1 }) {
+async function draw(svg, { size, maskable, solid, inset = 1 }) {
   const src = `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
   // A maskable icon is cut to a circle, a squircle or a rounded square by
   // the launcher; only the middle 80 % circle is sure to survive. At 80 % the
   // disc's rim lies just inside that circle and blends into the background.
   const inner = Math.round(size * (maskable ? 0.8 : inset));
-  const html = `<!doctype html><html><body style="margin:0;background:${maskable ? BACKGROUND : 'transparent'}">
+  const filled = Boolean(maskable || solid);
+  const html = `<!doctype html><html><body style="margin:0;background:${filled ? BACKGROUND : 'transparent'}">
     <div style="width:${size}px;height:${size}px;display:grid;place-items:center">
       <img src="${src}" width="${inner}" height="${inner}" style="display:block"></div></body></html>`;
   await page.setViewportSize({ width: size, height: size });
   await page.setContent(html);
   await page.waitForFunction(() => document.images[0]?.complete && document.images[0].naturalWidth > 0);
-  return page.screenshot({ type: 'png', omitBackground: !maskable, clip: { x: 0, y: 0, width: size, height: size } });
+  return page.screenshot({ type: 'png', omitBackground: !filled, clip: { x: 0, y: 0, width: size, height: size } });
 }
 
 let page = null;

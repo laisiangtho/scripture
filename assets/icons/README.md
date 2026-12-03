@@ -5,6 +5,7 @@ Every icon the builds ship comes from one source, `public/icons/icon.svg`: a lit
 | File | Size | Used by |
 |---|---|---|
 | `assets/icon.png` | 1024 | the source of the app's icons for every system; the mark at 84 %, set in as desktop icons are |
+| `assets/icons/ios.png` | 1024 | the source of the iOS icon: the same mark at 84 % on the disc's colour, edge to edge, with no transparent pixel (iOS rounds the corners) |
 | `assets/icons/android-foreground.png` | 1024 | Android's adaptive icon, foreground layer: the disc about 53 % of the layer, so it fills four fifths of the circle a launcher shows |
 | `assets/icons/android-background.png` | 432 | its background layer: the disc's colour, `#1a1a1a` (not drawn from the SVG) |
 | `public/icons/favicon-32.png` | 32 | the web build's fallback favicon |
@@ -21,7 +22,18 @@ npx tauri icon assets/icons/app-icons.json -o targets/tauri/src-tauri/icons
 ```
 
 The mobile builds copy them into the projects Tauri generates; CI runs the
-same command after `tauri android init` and `tauri ios init`.
+same command after `tauri android init`.
+
+iOS is the exception. Apple refuses an app whose icon has any pixel that is
+not fully opaque (ITMS-90717), and Tauri's generator, laying the transparent
+`assets/icon.png` on the background colour, leaves the disc's edge a shade
+short (alpha 254). So the iOS builds make their icons from the opaque
+`assets/icons/ios.png`, and stop before building if any is not opaque:
+
+```sh
+npx tauri icon assets/icons/ios.png -o targets/tauri/src-tauri/icons
+node scripts/png-alpha.mjs targets/tauri/src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset --opaque
+```
 
 After `icon.svg` changes:
 
