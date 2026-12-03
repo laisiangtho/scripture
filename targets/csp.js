@@ -17,7 +17,10 @@ export const basePolicy = Object.freeze({
   'default-src': ["'self'"],
   'script-src': ["'self'"],
   'style-src': ["'self'"],
-  'img-src': ["'self'", 'data:'],
+  // The member's picture comes from the provider they signed in with
+  // (docs/accounts.md): Google's and GitHub's image hosts, and no others.
+  // Apple gives no picture.
+  'img-src': ["'self'", 'data:', 'https://*.googleusercontent.com', 'https://avatars.githubusercontent.com'],
   // Any https address. The Library imports from an address the reader types,
   // and lists getBible and eBible.org besides the catalog, so no fixed list of
   // hosts is right. What keeps the page safe is unchanged: scripts come only
