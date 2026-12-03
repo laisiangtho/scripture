@@ -60,6 +60,9 @@ ENV_NAME = "beta"
 # Sign-in: public ids (docs/accounts.md); secrets are set on the Worker.
 GOOGLE_CLIENT_ID = "963172659306-5j3nk1uq5v45v4c5qu1n3oj809ru229h.apps.googleusercontent.com"
 GITHUB_CLIENT_ID = "438a4ae4be660b82832e"
+APPLE_SIGNIN_SERVICE_ID = "com.laisiangtho.web"
+APPLE_SIGNIN_KEY_ID = "3S58T7W6CF"
+APPLE_TEAM_ID = "AY23P8UZ8P"
 
 [[env.beta.d1_databases]]
 binding = "APP"
@@ -80,6 +83,9 @@ ENV_NAME = "live"
 # Sign-in: public ids (docs/accounts.md); secrets are set on the Worker.
 GOOGLE_CLIENT_ID = "963172659306-5j3nk1uq5v45v4c5qu1n3oj809ru229h.apps.googleusercontent.com"
 GITHUB_CLIENT_ID = "438a4ae4be660b82832e"
+APPLE_SIGNIN_SERVICE_ID = "com.laisiangtho.web"
+APPLE_SIGNIN_KEY_ID = "3S58T7W6CF"
+APPLE_TEAM_ID = "AY23P8UZ8P"
 
 [[env.live.d1_databases]]
 binding = "APP"
