@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Privacy — Lai Siangtho</title>
-<meta name="description" content="What Lai Siangtho keeps about its readers, and why.">
+<title>Privacy Policy — Lai Siangtho</title>
+<meta name="description" content="The Lai Siangtho privacy policy: what Lai Siangtho keeps about its readers, including data from Google, GitHub and Apple sign-in, and why.">
 <link rel="icon" href="icons/icon-192.png">
 <style>
   :root { --bg: #ffffff; --fg: #1d1d1f; --muted: #5f6368; --rule: #e5e5ea; --accent: #6d28d9; }
@@ -24,8 +24,8 @@
 </style>
 </head>
 <body>
-<h1>Privacy</h1>
-<p class="muted">Lai Siangtho · laisiangtho.com and the Lai Siangtho apps · last updated 2 December 2026</p>
+<h1>Lai Siangtho Privacy Policy</h1>
+<p class="muted">Lai Siangtho · laisiangtho.com and the Lai Siangtho apps · effective 3 December 2026</p>
 
 <p>Lai Siangtho is a Bible reader. Reading needs no account, and what a reader does while reading stays on their own device. An account is optional: it is there to keep a reader's bookmarks, notes and highlights the same across their devices.</p>
 
@@ -49,6 +49,22 @@
 </table>
 <p>A member's bookmarks, notes and highlights are private. The people who run the site see only how many there are and when they were written, never what they say or which verses they mark.</p>
 <p>Apple's "Hide My Email" addresses are not kept.</p>
+
+<h2>Google user data</h2>
+<p>When a reader chooses <strong>Sign in with Google</strong>, Lai Siangtho asks Google only for the basic profile scopes <code>openid</code>, <code>email</code> and <code>profile</code>. From Google it receives:</p>
+<ul>
+  <li>the Google account's unique identifier;</li>
+  <li>the name and profile picture link on the Google account;</li>
+  <li>the email address, and whether Google has verified it.</li>
+</ul>
+<p><strong>How it is used.</strong> Only to sign the reader in, to show who is signed in, and to recognise the same person if they also sign in with GitHub or Apple. It is not used for advertising, not used to build profiles, and not used to train any artificial-intelligence or machine-learning model.</p>
+<p><strong>How it is stored.</strong> The identifier, name, picture link and verified email are kept in the account database on Cloudflare, described below. No Google password, Google access token or refresh token is kept: the token Google issues at sign-in is used once, to read the profile, and then discarded.</p>
+<p><strong>How it is shared.</strong> Google user data is not sold, rented or transferred to anyone. It is not shown to other members. It is disclosed only where the law requires.</p>
+<p><strong>How to remove it.</strong> A reader can delete their Lai Siangtho account and the Google data kept with it by writing to <a href="mailto:khensolomon@gmail.com">khensolomon@gmail.com</a>, and can also remove Lai Siangtho's access at any time at <a href="https://myaccount.google.com/connections">myaccount.google.com/connections</a>.</p>
+<p>Lai Siangtho's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+
+<h2>GitHub and Apple data</h2>
+<p><strong>Sign in with GitHub</strong> asks for <code>read:user</code> and <code>user:email</code>: the GitHub account's identifier, name, picture link and its verified email address. <strong>Sign in with Apple</strong> gives the Apple account's identifier, and, on the first sign-in only, the name and email the reader chooses to share; an email hidden through Apple's "Hide My Email" is not kept. These are used, stored and shared exactly as Google user data is, above, and the tokens are discarded after sign-in in the same way.</p>
 
 <h2>What is not done</h2>
 <ul>
