@@ -14,8 +14,8 @@
 #
 # Actions → App → Run workflow. The store builds take the existing listings'
 # identifiers (tauri.android.conf.json, tauri.ios.conf.json). Each build
-# number (Android's versionCode, iOS's build) is the stamped one,
-# yymmddbb (scripts/version.mjs): the stores refuse a number they have had
+# number (Android's versionCode, iOS's build) is the stamped version's
+# last part (scripts/version.mjs): the stores refuse a number they have had
 # before, so a build is uploaded once, and the next comes from a new stamp.
 #
 # One-time setup and the secrets: docs/releasing.md, "The store builds".

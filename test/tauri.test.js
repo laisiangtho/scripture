@@ -66,15 +66,12 @@ test('the store builds update the existing listings; the desktop keeps its own i
   assert.equal(conf.identifier, 'org.laisiangtho.app');
 });
 
-test('the store build number grows with the date and with the build of the day', () => {
-  assert.equal(storeBuild('26.10.18.1'), 26101801);
-  assert.equal(storeBuild('26.10.18.12'), 26101812);
-  assert.ok(storeBuild('26.10.18.2') > storeBuild('26.10.18.1'));
-  assert.ok(storeBuild('26.10.19.1') > storeBuild('26.10.18.99'));
-  assert.ok(storeBuild('27.01.01.1') > storeBuild('26.12.31.99'));
-  assert.throws(() => storeBuild('26.10.18.100'), /outside 1–99/);
+test('the store build number is the version\'s build counter', () => {
+  assert.equal(storeBuild('26.12.04.200'), 200);
+  assert.equal(storeBuild('27.01.01.201'), 201);
+  assert.throws(() => storeBuild('26.12.04.0'), /outside 1–2100000000/);
+  assert.throws(() => storeBuild('26.12.04.2100000001'), /outside 1–2100000000/);
   assert.throws(() => storeBuild('26.10.18'), /not yy\.mm\.dd\.build/);
-  assert.equal(semverOf('26.09.23.5'), '26.9.23');
 });
 
 test('the shell\'s download answer is taken apart into the body and its type', () => {

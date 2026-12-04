@@ -86,7 +86,7 @@ Linux formats:
   itself.
 - **.deb / .rpm** — installed by the system's own installer, with a menu entry,
   an uninstaller and the WebKitGTK they need as a dependency. Their version
-  carries the build of the day (`26.10.18+2`), which dpkg and rpm order after
+  carries the build number (`26.12.4+200`), which dpkg and rpm order after
   the day's earlier builds, so a second build on one day installs as an
   upgrade. The updater leaves them to the package manager and offers the
   release page instead.
@@ -181,10 +181,12 @@ Flutter app: `com.laisiangtho.bible` on Google Play
 Each build is an update to them. The desktop builds keep
 `org.laisiangtho.app`.
 
-Each store accepts a build number once. The number is the stamp's `yymmddbb`
-(Android's `versionCode`, iOS's build), so the next store build comes from a
+Each store accepts a build number once. The number is the last part of the stamp
+(`26.12.04.200` is build 200: Android's `versionCode`, iOS's build), one
+counter for every target that goes up with each stamp and never starts again, so the next store build comes from a
 new stamp: `node scripts/version.mjs --apply`, merged before the run. It must
-also be higher than every build the Flutter app uploaded.
+also be higher than every build the Flutter app uploaded (the last was 105),
+which is why the counter starts at 200.
 
 What a run refuses, before building anything: a missing secret, or a keystore
 that does not open with its password and alias. What it refuses after
