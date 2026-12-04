@@ -1,0 +1,99 @@
+# Runs one tool command (shared/commands.js): Actions → Run → Run workflow,
+# with a command line in Command, one of `node scripts/run.mjs list`:
+#
+#   google status
+#   google build bundle --track internal --apply
+#   apple build testflight
+#   database status
+#
+# GitHub signs the person in and checks that they may run this repository's
+# workflows; nothing else is asked of them.
+#
+#   plan    checks the line word by word (scripts/run.mjs plan): anything not
+#           in the command's description stops the run here, before any
+#           secret is handed out or any store is touched
+#   linux   a script, given only the secrets its command names, from the
+#           environment the command names (the Cloudflare credentials: beta)
+#   build   the App workflow (app.yml), for the build commands
+#
+# A command that changes something only shows what it would do without
+# --apply. Each run is titled by its command; the step summary holds what it
+# did, and an annotation titled Lai Siangtho what it found. The repository is
+# public, and so are its runs: no command prints a secret.
+name: Run
+run-name: "Run · ${{ inputs.command }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: Command (one of node scripts/run.mjs list)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Check the command
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      runs: ${{ steps.plan.outputs.runs }}
+      secrets: ${{ steps.plan.outputs.secrets }}
+      summary: ${{ steps.plan.outputs.summary }}
+      setup: ${{ steps.plan.outputs.setup }}
+      environment: ${{ steps.plan.outputs.environment }}
+      build: ${{ steps.plan.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: plan
+        env:
+          COMMAND: ${{ inputs.command }}
+        run: node scripts/run.mjs plan "$COMMAND"
+
+  linux:
+    name: ${{ needs.plan.outputs.summary }}
+    needs: plan
+    if: needs.plan.outputs.runs == 'linux'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Empty for a command whose secrets are the repository's.
+    environment: ${{ needs.plan.outputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: The project's packages (wrangler)
+        if: needs.plan.outputs.setup == 'npm'
+        run: npm ci --ignore-scripts
+      # Each secret only for a command that names it (shared/commands.js);
+      # scripts/run.mjs passes on none but those.
+      - env:
+          COMMAND: ${{ inputs.command }}
+          GOOGLE_PLAY_ACCOUNT: ${{ contains(format(',{0},', needs.plan.outputs.secrets), ',GOOGLE_PLAY_ACCOUNT,') && secrets.GOOGLE_PLAY_ACCOUNT || '' }}
+          APPLE_API_ISSUER: ${{ contains(format(',{0},', needs.plan.outputs.secrets), ',APPLE_API_ISSUER,') && secrets.APPLE_API_ISSUER || '' }}
+          APPLE_API_KEY: ${{ contains(format(',{0},', needs.plan.outputs.secrets), ',APPLE_API_KEY,') && secrets.APPLE_API_KEY || '' }}
+          APPLE_API_KEY_P8: ${{ contains(format(',{0},', needs.plan.outputs.secrets), ',APPLE_API_KEY_P8,') && secrets.APPLE_API_KEY_P8 || '' }}
+          CLOUDFLARE_API_TOKEN: ${{ contains(format(',{0},', needs.plan.outputs.secrets), ',CLOUDFLARE_API_TOKEN,') && secrets.CLOUDFLARE_API_TOKEN || '' }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ contains(format(',{0},', needs.plan.outputs.secrets), ',CLOUDFLARE_ACCOUNT_ID,') && secrets.CLOUDFLARE_ACCOUNT_ID || '' }}
+        run: node scripts/run.mjs "$COMMAND"
+
+  build:
+    name: Build
+    needs: plan
+    if: needs.plan.outputs.runs == 'build'
+    uses: ./.github/workflows/app.yml
+    with:
+      build: ${{ fromJSON(needs.plan.outputs.build).build }}
+      server: ${{ fromJSON(needs.plan.outputs.build).server || 'beta' }}
+      track: ${{ fromJSON(needs.plan.outputs.build).track || 'internal' }}
+      rollout: ${{ fromJSON(needs.plan.outputs.build).rollout || '100' }}
+      notes: ${{ fromJSON(needs.plan.outputs.build).notes || '' }}
+      upload: ${{ fromJSON(needs.plan.outputs.build).upload == true }}
+    secrets: inherit
