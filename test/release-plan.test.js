@@ -67,7 +67,11 @@ test('a stamp the files disagree about is refused', () => {
   const pkgPath = join(pkgDir, 'package.json');
   const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
   writeFileSync(pkgPath, JSON.stringify({ ...pkg, version: '1.2.3' }));
-  assert.throws(() => stampedVersion(pkgDir), /package\.json version is 1\.2\.3/);
+  assert.throws(() => stampedVersion(pkgDir), /package\.json version "1\.2\.3" is not yy\.mm\.dd\+build/);
+  // package.json is the source: a version moved on there and not written
+  // to the files made from it is refused, naming the command.
+  writeFileSync(pkgPath, JSON.stringify({ ...pkg, version: '27.01.01+9999' }));
+  assert.throws(() => stampedVersion(pkgDir), /app\/version\.js is .* but package\.json is 27\.01\.01\+9999 .*version\.mjs --sync/);
 
   assert.throws(() => stampedVersion(withTauri((c) => { c.version = '9.9.9'; })), /tauri\.conf\.json version is "9\.9\.9"/);
   assert.throws(() => stampedVersion(withTauri((c) => { c.bundle.android.versionCode = 1; })), /versionCode is 1/);

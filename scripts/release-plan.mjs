@@ -11,7 +11,7 @@
  *   node scripts/release-plan.mjs "release:all fix the chapter picker"
  *   node scripts/release-plan.mjs --target desktop
  *
- * The stamped files must agree (app/version.js, package.json, tauri.conf.json):
+ * The stamped files must agree with package.json, the source (app/version.js, tauri.conf.json):
  * an installer carries tauri.conf.json's version, the stores its build number,
  * the updater compares against app/version.js, and a release made from files
  * that disagree is a release that reports itself wrongly. A disagreement is an
@@ -32,7 +32,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-import { releaseSemver, semverOf, storeBuild } from './version.mjs';
+import { currentVersion, packageVersion, releaseSemver, semverOf, storeBuild } from './version.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const TARGETS = ['web', 'desktop', 'all'];
@@ -60,15 +60,14 @@ export function targetFromMessage(message) {
 
 /** The stamped version, checked for agreement across the files it is stamped in. */
 export function stampedVersion(root = ROOT) {
-  const source = readFileSync(resolve(root, 'app/version.js'), 'utf8');
-  const version = /VERSION = '(\d{2}\.\d{2}\.\d{2}\.\d+)'/.exec(source)?.[1];
-  if (!version) throw new Error('app/version.js: no VERSION in the yy.mm.dd.build form');
+  // package.json is the source; the other two are written from it.
+  const version = currentVersion(root);
   const semver = semverOf(version);
   const store = storeBuild(version);
-  const fix = 'run scripts/version.mjs --apply';
+  const fix = 'run scripts/version.mjs --sync';
 
-  const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')).version;
-  if (pkg !== semver) throw new Error(`package.json version is ${pkg} but app/version.js is ${version} (expected ${semver}); ${fix}`);
+  const shown = /VERSION = '([^']*)'/.exec(readFileSync(resolve(root, 'app/version.js'), 'utf8'))?.[1];
+  if (shown !== version) throw new Error(`app/version.js is ${shown ?? 'without a VERSION'} but package.json is ${packageVersion(version)} (expected ${version}); ${fix}`);
 
   const tauri = JSON.parse(readFileSync(resolve(root, 'targets/tauri/src-tauri/tauri.conf.json'), 'utf8'));
   const checks = [
@@ -78,7 +77,7 @@ export function stampedVersion(root = ROOT) {
   ];
   for (const [key, found, expected] of checks) {
     if (found !== expected) {
-      throw new Error(`tauri.conf.json ${key} is ${JSON.stringify(found)} but app/version.js is ${version} (expected ${JSON.stringify(expected)}); ${fix}`);
+      throw new Error(`tauri.conf.json ${key} is ${JSON.stringify(found)} but package.json is ${packageVersion(version)} (expected ${JSON.stringify(expected)}); ${fix}`);
     }
   }
   return version;

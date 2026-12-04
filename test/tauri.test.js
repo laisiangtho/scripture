@@ -11,7 +11,7 @@ import { test } from 'node:test';
 
 import { basePolicy } from '../targets/csp.js';
 import { unpackBytes } from '../targets/tauri/platform.js';
-import { semverOf, storeBuild } from '../scripts/version.mjs';
+import { fromPackageVersion, packageVersion, semverOf, storeBuild } from '../scripts/version.mjs';
 import { root } from './helpers.js';
 
 const SRC = 'targets/tauri/src-tauri';
@@ -91,4 +91,12 @@ test('the shell\'s download answer is taken apart into the body and its type', (
   const short = new ArrayBuffer(6);
   new DataView(short).setUint32(0, 50);
   assert.throws(() => unpackBytes(short), /cut short/);
+});
+
+test('package.json holds the version and the build, and both forms turn into each other', () => {
+  assert.equal(fromPackageVersion('26.12.04+200'), '26.12.04.200');
+  assert.equal(packageVersion('26.12.04.200'), '26.12.04+200');
+  for (const bad of ['26.12.4', '26.12.04', '26.12.04+0', '26.12.04.200', '1.2.3+4']) {
+    assert.throws(() => fromPackageVersion(bad), /is not yy\.mm\.dd\+build/, bad);
+  }
 });

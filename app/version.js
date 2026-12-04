@@ -1,5 +1,6 @@
 /**
- * Version, stamped by scripts/version.mjs. Do not edit by hand.
+ * Version, written by scripts/version.mjs from package.json, the source.
+ * Do not edit by hand.
  *
  * VERSION is yy.mm.dd.build — the date of the build, and the build number,
  * one counter for every target that never starts again.

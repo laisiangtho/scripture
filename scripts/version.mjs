@@ -5,21 +5,28 @@
  * counter for every target (web, desktop, Android, iOS): it goes up by one
  * with every stamp and never starts again, whatever the date.
  *
- * Where it goes:
+ * package.json is the source. Its "version" holds both, as MyOrdbok's does:
  *
- *   app/version.js            VERSION = '26.12.04.200', what the app shows and
- *                             what the desktop updater compares (the shell
- *                             reads it at build time, src-tauri/build.rs)
- *   package.json              version 26.12.4 (npm wants semver)
+ *   package.json              "version": "26.12.04+200"  (date + build)
+ *
+ * and the stamp writes what the builds read from it, never the other way:
+ *
+ *   app/version.js            VERSION = '26.12.04.200', what the app shows
+ *                             and what the desktop updater compares (the
+ *                             shell reads it at build time, src-tauri/build.rs)
  *   tauri.conf.json           version 26.12.4 (installers want semver);
  *                             bundle.android.versionCode and
  *                             bundle.iOS.bundleVersion 200, the build
  *                             number, which the stores require to grow with
  *                             every upload
  *
+ * `--sync` writes those two again from package.json as it stands, for a
+ * version put there by hand.
+ *
  *   node scripts/version.mjs            # report the current and next version
  *   node scripts/version.mjs --apply    # stamp today's date, the next build number
  *   node scripts/version.mjs --apply --build 200   # or a higher number of choice
+ *   node scripts/version.mjs --sync                # the derived files, from package.json
  *
  * Node standard library only.
  */
@@ -71,10 +78,31 @@ export function semverOf(version) {
   return String(version).split('.').slice(0, 3).map(Number).join('.');
 }
 
-function main() {
-  const { values } = parseArgs({ options: { apply: { type: 'boolean', default: false }, build: { type: 'string' } } });
+/** package.json's form of yy.mm.dd.build: 26.12.04.200 → 26.12.04+200. */
+export function packageVersion(version) {
+  const m = /^(\d{2}\.\d{2}\.\d{2})\.(\d+)$/.exec(String(version));
+  if (!m) throw new Error(`version ${version} is not yy.mm.dd.build`);
+  return `${m[1]}+${Number(m[2])}`;
+}
 
-  const current = /VERSION = '([\d.]+)'/.exec(readFileSync(files.version, 'utf8'))?.[1] ?? '';
+/** yy.mm.dd.build from package.json's form: 26.12.04+200 → 26.12.04.200. */
+export function fromPackageVersion(text) {
+  const m = /^(\d{2}\.\d{2}\.\d{2})\+([1-9]\d*)$/.exec(String(text));
+  if (!m) throw new Error(`package.json version "${text}" is not yy.mm.dd+build (as 26.12.04+200)`);
+  return `${m[1]}.${m[2]}`;
+}
+
+/** The version the repository is at: package.json's, as yy.mm.dd.build. */
+export function currentVersion(root = ROOT) {
+  return fromPackageVersion(JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')).version);
+}
+
+function main() {
+  const { values } = parseArgs({ options: { apply: { type: 'boolean', default: false }, sync: { type: 'boolean', default: false }, build: { type: 'string' } } });
+  if (values.sync && (values.apply || values.build !== undefined)) throw new Error('--sync writes the derived files from package.json as it stands; it takes no --apply or --build');
+
+  const pkg = JSON.parse(readFileSync(files.pkg, 'utf8'));
+  const current = fromPackageVersion(pkg.version);
   const now = new Date();
   const pad = (n) => String(n).padStart(2, '0');
   const today = `${pad(now.getFullYear() % 100)}.${pad(now.getMonth() + 1)}.${pad(now.getDate())}`;
@@ -82,18 +110,17 @@ function main() {
   // One counter, never reset: a store accepts a build number once, and only
   // a higher one after it.
   const last = Number(current.split('.')[3]);
-  if (!Number.isInteger(last) || last < 1) throw new Error(`app/version.js holds ${current || 'no version'}, not yy.mm.dd.build`);
   let build = last + 1;
   if (values.build !== undefined) {
     build = Number(values.build);
     if (!Number.isInteger(build) || build <= last) throw new Error(`--build ${values.build} is not a whole number above the current build, ${last}`);
   }
-  const next = `${today}.${build}`;
+  const next = values.sync ? current : `${today}.${build}`;
   const semver = semverOf(next);
   const store = storeBuild(next); // refuses a build number the stores cannot take
 
-  if (!values.apply) {
-    console.log(`current ${current}\nnext    ${next}  (semver ${semver}, store build ${store})\n\nDry run. Re-run with --apply to stamp.`);
+  if (!values.apply && !values.sync) {
+    console.log(`current ${packageVersion(current)}\nnext    ${packageVersion(next)}  (the app shows ${next}; installers ${semver}; store build ${store})\n\nDry run. Re-run with --apply to stamp.`);
     return;
   }
 
@@ -103,27 +130,31 @@ function main() {
   if (!tauri.bundle?.android || !tauri.bundle?.iOS) {
     throw new Error('tauri.conf.json has no bundle.android or bundle.iOS; nothing was stamped');
   }
-  const pkg = JSON.parse(readFileSync(files.pkg, 'utf8'));
 
   tauri.version = semver;
   tauri.bundle.android.versionCode = store;
   tauri.bundle.iOS.bundleVersion = String(store);
-  pkg.version = semver;
+  pkg.version = packageVersion(next);
 
+  if (!values.sync) writeFileSync(files.pkg, `${JSON.stringify(pkg, null, 2)}\n`);
+  // --sync keeps the time of the stamp: the files then change only when the
+  // version did.
+  const was = readFileSync(files.version, 'utf8');
+  const builtAt = values.sync && was.includes(`VERSION = '${next}'`) ? /BUILT_AT = '([^']+)'/.exec(was)?.[1] ?? now.toISOString() : now.toISOString();
   writeFileSync(files.version, `/**
- * Version, stamped by scripts/version.mjs. Do not edit by hand.
+ * Version, written by scripts/version.mjs from package.json, the source.
+ * Do not edit by hand.
  *
  * VERSION is yy.mm.dd.build — the date of the build, and the build number,
  * one counter for every target that never starts again.
  */
 
 export const VERSION = '${next}';
-export const BUILT_AT = '${now.toISOString()}';
+export const BUILT_AT = '${builtAt}';
 `);
-  writeFileSync(files.pkg, `${JSON.stringify(pkg, null, 2)}\n`);
   writeFileSync(files.tauri, `${JSON.stringify(tauri, null, 2)}\n`);
 
-  console.log(`stamped ${next} (semver ${semver}, store build ${store})`);
+  console.log(`${values.sync ? 'synced ' : 'stamped'} ${pkg.version} (the app shows ${next}; installers ${semver}; store build ${store})`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

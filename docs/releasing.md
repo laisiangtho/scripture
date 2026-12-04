@@ -181,8 +181,8 @@ Flutter app: `com.laisiangtho.bible` on Google Play
 Each build is an update to them. The desktop builds keep
 `org.laisiangtho.app`.
 
-Each store accepts a build number once. The number is the last part of the stamp
-(`26.12.04.200` is build 200: Android's `versionCode`, iOS's build), one
+Each store accepts a build number once. The number is the build in `package.json`'s
+version (`26.12.04+200` is build 200: Android's `versionCode`, iOS's build), one
 counter for every target that goes up with each stamp and never starts again, so the next store build comes from a
 new stamp: `node scripts/version.mjs --apply`, merged before the run. It must
 also be higher than every build the Flutter app uploaded (the last was 105),
