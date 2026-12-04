@@ -27,7 +27,8 @@
       "capabilities": [
         "app",
         "desktop",
-        "android"
+        "android",
+        "ios"
       ]
     }
   },
@@ -79,11 +80,11 @@
     },
     "android": {
       "minSdkVersion": 26,
-      "versionCode": 202
+      "versionCode": 203
     },
     "iOS": {
       "minimumSystemVersion": "16.4",
-      "bundleVersion": "202"
+      "bundleVersion": "203"
     }
   },
   "plugins": {

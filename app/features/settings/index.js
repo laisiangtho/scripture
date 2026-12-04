@@ -17,7 +17,7 @@ import { coverage } from '../../core/locale.js';
 import { L, currentLocale, englishStrings, hasLocale, locales, when } from '../../shell/i18n.js';
 
 /** A short palette; the colour input covers everything else. */
-const ACCENTS = Object.freeze(['#7c3aed', '#2563eb', '#0ea5e9', '#14b8a6', '#e9973f', '#e11d48']);
+const ACCENTS = Object.freeze(['#d92d2d', '#7c3aed', '#2563eb', '#0ea5e9', '#14b8a6', '#e9973f']);
 import { BUILT_AT, VERSION } from '../../version.js';
 import { formatBytes, h, keepPlace } from '../../shell/dom.js';
 import { downloadJson, pickJson } from '../../services/transfer.js';

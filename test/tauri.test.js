@@ -100,3 +100,11 @@ test('package.json holds the version and the build, and both forms turn into eac
     assert.throws(() => fromPackageVersion(bad), /is not yy\.mm\.dd\+build/, bad);
   }
 });
+
+test('every capability file is one the app loads', () => {
+  // tauri.conf.json names the capabilities it takes; a file left out grants
+  // nothing, and the page learns of it on a phone ("not allowed by ACL").
+  const listed = JSON.parse(read(`${SRC}/tauri.conf.json`)).app.security.capabilities;
+  const files = readdirSync(root(`${SRC}/capabilities`)).map((file) => JSON.parse(read(`${SRC}/capabilities/${file}`)).identifier);
+  assert.deepEqual([...listed].sort(), files.sort());
+});

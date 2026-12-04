@@ -22,7 +22,8 @@
  * the phone shows one at a time and has no tab strip, so History stands in
  * for the tabs a desktop reader would leave open.
  *
- * Active at phone width only (PHONE_WIDTH); `body[data-phone]` is what the
+ * Active at phone width (PHONE_WIDTH) and on a phone held sideways
+ * (PHONE_HEIGHT); `body[data-phone]` is what the
  * stylesheet goes by. A window made wider gets the desktop shell back.
  */
 
@@ -33,6 +34,8 @@ import { icon } from './icons.js';
 import { L } from './i18n.js';
 
 export const PHONE_WIDTH = 600;
+/** A touch screen no taller than this is a phone on its side. */
+export const PHONE_HEIGHT = 500;
 const HISTORY_KEY = 'history';
 const HISTORY_CAP = 30;
 /** How far the tab bar travels to be out of sight. */
@@ -55,7 +58,9 @@ const SHEET_PANES = new Set(['study', 'reference', 'guide', 'notes', 'links', 'o
 export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) {
   const { registry, state, records } = ctx;
   const body = document.body;
-  const query = window.matchMedia(`(max-width: ${PHONE_WIDTH}px)`);
+  // A phone held sideways is wider than PHONE_WIDTH and still a phone: short,
+  // and worked by touch.
+  const query = window.matchMedia(`(max-width: ${PHONE_WIDTH}px), (max-height: ${PHONE_HEIGHT}px) and (pointer: coarse)`);
   const on = () => query.matches;
 
   /** 'study' | 'more' while one of the two lists is in front. */

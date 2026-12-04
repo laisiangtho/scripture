@@ -151,32 +151,53 @@ export default {
     let linking = null;
 
     function appSignedOut() {
+      const offered = account.providers;
       return h('div', { class: 'acct-out' },
         h('p', { class: 'acct-lead' }, L('acct.why')),
+        offered.length
+          ? h('div', { class: 'acct-providers' }, offered.map((provider) => h('button', {
+            class: 'btn acct-provider', onclick: () => startLink(provider),
+          }, providerMark(provider), L('acct.signInWith', { name: PROVIDER_NAMES[provider] ?? provider }))))
+          : h('p', { class: 'acct-note' }, L('acct.noneOffered')),
         h('p', { class: 'acct-note' }, L('acct.linkHow', { site: siteName() })),
-        h('div', { class: 'acct-providers' },
-          h('button', { class: 'btn primary acct-provider', onclick: () => startLink() }, icon('user'), L('acct.signIn'))),
         h('p', { class: 'acct-note' }, privacyLink()));
     }
 
     function linkPanel() {
       const { state } = linking;
       const waiting = state === 'pending';
+      const lead = !waiting ? (state === 'denied' ? 'acct.linkDenied' : 'acct.linkExpired')
+        : linking.opened ? 'acct.linkWaiting' : 'acct.linkHow';
       return h('div', { class: 'acct-out acct-link' },
-        h('p', { class: 'acct-lead' }, L(waiting ? 'acct.linkWaiting' : state === 'denied' ? 'acct.linkDenied' : 'acct.linkExpired', { site: siteName() })),
+        h('p', { class: 'acct-lead' }, L(lead, { site: siteName() })),
         waiting ? h('div', { class: 'acct-code', 'aria-label': L('acct.linkCode') }, linking.userCode) : null,
+        waiting && linking.closed ? h('p', { class: 'acct-note', role: 'status' }, L('acct.linkClosed')) : null,
         h('div', { class: 'acct-providers' },
-          waiting ? h('button', { class: 'btn primary acct-provider', onclick: () => openSite() }, L('acct.linkOpen', { site: siteName() })) : null,
-          waiting ? null : h('button', { class: 'btn primary acct-provider', onclick: () => startLink() }, L('acct.linkAgain')),
+          waiting ? h('button', { class: 'btn primary acct-provider', onclick: () => openSite() }, L(sheet() ? 'acct.linkContinue' : 'acct.linkBrowser')) : null,
+          waiting ? null : h('button', { class: 'btn primary acct-provider', onclick: () => startLink(linking.provider) }, L('acct.linkAgain')),
           h('button', { class: 'btn acct-provider', onclick: () => endLink() }, L('acct.linkCancel'))),
         waiting ? h('p', { class: 'acct-note' }, L('acct.linkCheck')) : null);
     }
 
-    async function startLink() {
+    /** iOS: the website opens in Apple's sign-in sheet over the app. */
+    const sheet = () => ctx.platform.capabilities.signInSheet ?? null;
+
+    /**
+     * Links the app to an account: a code, the sign-in with the provider
+     * tapped (the website offers the others too), the approval of the code on
+     * the website, and asking after the code until it is answered or runs out.
+     */
+    async function startLink(provider) {
       endLink(false);
       let started;
       try { started = await account.startLink(); } catch (err) { shell.notify(L('acct.linkFailed', { why: err.message }), 'error'); return; }
-      const mine = { state: 'pending', userCode: started.user_code, deviceCode: started.device_code, url: started.url, timer: null, ends: Date.now() + started.expires_in * 1000 };
+      // Straight to the provider's sign-in, which comes back to the page that
+      // approves the code.
+      const back = `/link?code=${started.user_code}${sheet() ? '&sheet=1' : ''}`;
+      const mine = {
+        state: 'pending', provider, userCode: started.user_code, deviceCode: started.device_code,
+        url: account.signInUrl(provider, back), timer: null, opened: false, closed: false, ends: Date.now() + started.expires_in * 1000,
+      };
       linking = mine;
       paint();
       const ask = async () => {
@@ -204,21 +225,31 @@ export default {
         paint();
       };
       mine.timer = setTimeout(ask, started.interval * 1000);
-      openSite();
+      // In the sheet at once; in the browser on the reader's tap, since that
+      // leaves the app.
+      if (sheet()) openSite();
     }
 
-    /** The website's /link page with the code: Apple's sheet on iOS, the browser elsewhere. */
+    /** The website with the code: Apple's sheet on iOS, the browser elsewhere. */
     function openSite() {
-      if (!linking) return;
-      const { signInSheet, openExternal } = ctx.platform.capabilities;
-      if (signInSheet) {
-        // The sheet closing (the website's laisiangtho://linked, or the
-        // reader) decides nothing: the site's answer to the code does.
-        signInSheet.open(`${linking.url}&sheet=1`).catch((err) => shell.notify(L('acct.linkFailed', { why: String(err?.message ?? err) }), 'error'));
+      const mine = linking;
+      if (!mine) return;
+      const said = (err) => shell.notify(L('acct.linkFailed', { why: String(err?.message ?? err) }), 'error');
+      mine.opened = true; mine.closed = false;
+      paint();
+      if (sheet()) {
+        // The sheet closing decides nothing (the site's answer to the code
+        // does); closed by the reader, it is said, and Continue opens it again.
+        sheet().open(mine.url).then((answer) => {
+          if (linking !== mine || mine.state !== 'pending' || answer?.closed === 'callback') return;
+          mine.closed = true;
+          paint();
+        }, said);
         return;
       }
+      const { openExternal } = ctx.platform.capabilities;
       if (!openExternal) throw new Error('account: this app cannot open the website (no openExternal)');
-      Promise.resolve(openExternal(linking.url)).catch((err) => shell.notify(L('acct.linkFailed', { why: String(err?.message ?? err) }), 'error'));
+      Promise.resolve(openExternal(mine.url)).catch(said);
     }
 
     function closeSheet() {

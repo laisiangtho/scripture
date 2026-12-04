@@ -26,6 +26,10 @@ body[data-phone] .scrim-mobile,
 body[data-phone] .resizer,
 body[data-phone] .leaf-head { display: none !important; }
 body[data-phone] #app { padding-top: 0; }
+/* No scrollbars: a phone shows where a page is by moving it, and a bar drawn
+   down the edge of the glass is only a line across it. */
+body[data-phone] * { scrollbar-width: none; }
+body[data-phone] *::-webkit-scrollbar { display: none; }
 body[data-phone] .body-row { padding-bottom: 0; }
 body[data-phone] .panes { margin: 0; border-radius: 0; }
 /* Every page has the whole screen. What scrolls runs under the floating
@@ -396,3 +400,19 @@ body[data-phone] .rp-layouts button { min-height: 40px; }
 .ph-tab.is-member[aria-current="page"] .ph-tab-avatar { box-shadow: 0 0 0 2px var(--accent-2); }
 .ph-avatar { width: 30px; height: 30px; font-size: 14px; }
 .ph-row-ic:has(.ph-avatar) { background: none; }
+
+/* ---- a phone on its side ----------------------------------------------------
+   Short and wide. The cut-out is now at one side: everything keeps clear of
+   it, by the same room at both sides so the page stays centred. The tab bar
+   is as wide as it is upright, in the middle, and sits lower: across the whole
+   width it would be a band over a third of what little height there is. */
+@media (orientation: landscape) {
+  body[data-phone] {
+    --ph-side: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+    --ph-edge: calc(12px + var(--ph-side));
+    --ph-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+  }
+  body[data-phone] .ph-tabs { left: 50%; right: auto; width: min(400px, calc(100% - 2 * var(--ph-edge))); translate: -50% 0; }
+  body[data-phone] .ph-screen { padding-inline: calc(16px + var(--ph-side)); }
+  body[data-phone] .panes { padding-inline: var(--ph-side); }
+}

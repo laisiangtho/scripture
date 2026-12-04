@@ -1,17 +1,24 @@
 /*
  * The app's theme (Tauri builds): token overrides only. Defaults live in app/styles/shell.css.
  *
+ * The accent is the red of the ribbon in the Lai Siangtho mark
+ * (public/icons/icon.svg), a shade deeper so white text on it reads; the same
+ * in the web build (targets/web/theme.css). A reader's own accent, set in
+ * Settings, is written inline and wins (app/shell/theme.js).
+ *
  * The ramp redefines accents per theme (html[data-theme="light"] …), so a
  * target override has to match that specificity or the ramp wins.
  */
 html[data-theme="dark"], html[data-theme="light"] {
-  --accent: #0ea5e9;
-  --accent-1: #38bdf8;
-  --accent-2: #7dd3fc;
-  --accent-fade: rgba(14, 165, 233, .14);
-  --accent-line: rgba(14, 165, 233, .42);
+  --accent: #d92d2d;
+  --accent-1: #e05353;
+  --accent-2: var(--accent-2-on-dark, #e67474);
+  --accent-fade: rgba(217, 45, 45, .14);
+  --accent-line: rgba(217, 45, 45, .42);
 }
 html[data-theme="light"] {
-  --accent-2: #0369a1;
+  --accent-2: var(--accent-2-on-light, #8d1d1d);
+  --accent-fade: rgba(217, 45, 45, .09);
+  --accent-line: rgba(217, 45, 45, .32);
 }
 :root { --sidebar-l: 272px; }

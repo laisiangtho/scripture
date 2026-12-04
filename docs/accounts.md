@@ -80,13 +80,15 @@ The desktop and phone apps are not pages of the site, so the site's cookie
 never reaches them. An app signs in by being linked to an account
 (`worker/routes/link.js`, `app/features/account`):
 
-1. Account → Sign in. The app asks the site for a code (`POST
-   /api/link/start`) and shows it, `ABCD-EFGH`.
-2. The app opens `/link?code=ABCD-EFGH` on the site: in Apple's sign-in sheet
-   over the app on iOS (`targets/tauri/plugins/web-sheet`,
-   ASWebAuthenticationSession, which shares Safari's sign-ins), in the browser
-   on Android and the desktops.
-3. There the member signs in if need be (Google, GitHub, Apple), sees which
+1. Account shows the providers the site offers, as the website does. Tapping
+   one asks the site for a code (`POST /api/link/start`) and shows it,
+   `ABCD-EFGH`.
+2. The app opens the provider's sign-in on the site, set to come back to
+   `/link?code=ABCD-EFGH`: in Apple's sign-in sheet over the app on iOS, at
+   once (`targets/tauri/plugins/web-sheet`, ASWebAuthenticationSession, which
+   shares Safari's sign-ins); in the browser on Android and the desktops, on
+   the reader's tap (Continue in browser).
+3. Signed in, the member sees which
    kind of device asks and the same code, and approves or turns it down.
 4. The app, asking every few seconds (`POST /api/link/poll`), is handed a
    session token once, and is signed in. In the sheet, the page ends on

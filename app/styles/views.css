@@ -1995,6 +1995,7 @@ label.set-row:hover { background: var(--bg-hover); }
 /* ---- Account ------------------------------------------------------------ */
 .account .acct-lead { font-size: var(--fs-ui-l, 1.05rem); max-width: 36rem; }
 .acct-note { color: var(--text-muted); font-size: var(--fs-ui-s); }
+.account a:not(.btn) { color: var(--accent-2); }
 .acct-providers { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
 .acct-provider { min-height: 40px; padding: 0 16px; text-decoration: none; }
 .acct-mark { width: 18px; height: 18px; margin-inline-end: 8px; flex: 0 0 auto; }
