@@ -195,6 +195,39 @@ a 64-bit native library not aligned for 16 KB memory pages (Play's rule since
 1 November 2025), and an iOS SDK below 27 (App Store Connect's floor from
 April 2027; the job runs on GitHub's `xcode-27` image).
 
+### Run: one command line
+
+**Actions → Run → Run workflow** takes one command line and does that one
+thing (`.github/workflows/run.yml`). The commands are described once, in
+`shared/commands.js`; `node scripts/run.mjs list` prints them with their
+fields:
+
+| Command | What it does |
+|---|---|
+| `google status` | What every Play track holds |
+| `google build apk` | A test APK among the run's artifacts |
+| `google build bundle --track internal --apply` | The Play bundle, built and put on a track; without `--apply`, built and kept as an artifact only |
+| `google release promote --from internal --to production --rollout 20 --apply` | A tested release onto another track, to a share of users first |
+| `google release rollout --track production --rollout 50 --apply` | A staged rollout widened; 100 completes it |
+| `google release halt` / `resume` `--track production --apply` | A staged rollout stopped, or started again |
+| `apple status` | The App Store versions and the newest builds |
+| `apple build testflight` | The iOS app, to TestFlight |
+| `apple review build --apply` | The newest processed build chosen for the version being prepared (made when there is none) |
+| `apple review submit --apply` | That version sent for review, released by hand once approved |
+| `apple release --apply` | The approved version released |
+| `database status` | The accounts database's migrations: applied and waiting |
+| `database migrate --apply` | The waiting migrations applied |
+| `database grant --email … --role owner --apply` | A member given a level |
+
+The builds take `--server beta|live`, the site the app signs in to (beta
+until the live site has accounts). A command that changes something only
+shows what it would do without `--apply`. The line is checked word by word
+before anything starts (`scripts/run.mjs plan`), and a command's script is
+given only the secrets that command names: the store ones from the
+repository, the Cloudflare ones from the `beta` environment. The same
+commands run by hand: `node scripts/run.mjs "google status"`, with the
+secrets in the environment.
+
 ### Google Play: the upload key
 
 Play App Signing holds the app signing key; uploads are signed with the upload

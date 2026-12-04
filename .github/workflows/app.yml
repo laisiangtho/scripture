@@ -5,15 +5,17 @@
 #                   Play.
 #   play-aab        the bundle for Google Play, signed with the upload key
 #                   (secrets ANDROID_UPLOAD_KEYSTORE, ANDROID_UPLOAD_PASSWORD,
-#                   ANDROID_UPLOAD_ALIAS) and put on Play's internal testing
-#                   track (secret GOOGLE_PLAY_ACCOUNT;
+#                   ANDROID_UPLOAD_ALIAS) and, with "upload", put on the Play
+#                   track asked for (secret GOOGLE_PLAY_ACCOUNT;
 #                   scripts/play-upload.mjs).
 #   ios-testflight  the iOS app, signed through the App Store Connect API key
 #                   (secrets APPLE_API_ISSUER, APPLE_API_KEY, APPLE_API_KEY_P8)
 #                   and uploaded to App Store Connect, where it reaches
 #                   TestFlight.
 #
-# Actions → App → Run workflow. The store builds take the existing listings'
+# Actions → App → Run workflow, or a build command of the Run workflow
+# (run.yml: google build …, apple build …). "server" is the site the app signs
+# in to: beta or live. The store builds take the existing listings'
 # identifiers (tauri.android.conf.json, tauri.ios.conf.json). Each build
 # number (Android's versionCode, iOS's build) is the stamped version's
 # last part (scripts/version.mjs): the stores refuse a number they have had
@@ -31,19 +33,56 @@ on:
         type: choice
         options: [test-apk, play-aab, ios-testflight]
         default: test-apk
+      server:
+        description: The site the app signs in to
+        type: choice
+        options: [beta, live]
+        default: beta
+      track:
+        description: play-aab — the Play track
+        type: choice
+        options: [internal, alpha, beta, production]
+        default: internal
+      rollout:
+        description: play-aab — share of users, per cent
+        type: string
+        default: '100'
+      notes:
+        description: play-aab — release notes (empty, "Lai Siangtho <version>")
+        type: string
+        default: ''
+      upload:
+        description: play-aab — put the bundle on the track (otherwise only built)
+        type: boolean
+        default: true
+  # The Run workflow (run.yml), for the build commands of shared/commands.js.
   workflow_call:
     inputs:
       build:
         type: string
         required: true
+      server:
+        type: string
+        default: beta
+      track:
+        type: string
+        default: internal
+      rollout:
+        type: string
+        default: '100'
+      notes:
+        type: string
+        default: ''
+      upload:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 env:
-  # The site the app signs in to (targets/tauri/main.js): the live one from
-  # master, the beta from any other branch, where test builds are made.
-  VITE_SITE_URL: ${{ github.ref_name == 'master' && 'https://laisiangtho.com' || 'https://beta.laisiangtho.com' }}
+  # The site the app signs in to (targets/tauri/main.js).
+  VITE_SITE_URL: ${{ inputs.server == 'live' && 'https://laisiangtho.com' || 'https://beta.laisiangtho.com' }}
   # r28 and later link for 16 KB memory pages by default (Play requires it of
   # every 64-bit native library since 1 November 2025).
   NDK_VERSION: 28.2.13676358
@@ -177,14 +216,17 @@ jobs:
           jarsigner -verify "$out" > /dev/null || { echo "::error::The signed bundle does not verify"; exit 1; }
           rm -f "$RUNNER_TEMP/upload.jks"
 
-      # Onto Play's internal testing track, as the iOS job puts its build on
-      # TestFlight (scripts/play-upload.mjs). Testers only: no other track is
-      # touched. The bundle is kept as the run's artifact as well.
-      - name: Upload to Play, internal testing
-        if: env.PLAY == 'true'
+      # Onto a Play track, as the iOS job puts its build on TestFlight
+      # (scripts/play-upload.mjs). The bundle is kept as the run's artifact
+      # as well.
+      - name: Upload to Play
+        if: env.PLAY == 'true' && inputs.upload
         env:
           GOOGLE_PLAY_ACCOUNT: ${{ secrets.GOOGLE_PLAY_ACCOUNT }}
-        run: node scripts/play-upload.mjs "LaiSiangtho-play-$VERSION.aab" --track internal --notes "Lai Siangtho $VERSION" --apply
+          TRACK: ${{ inputs.track }}
+          ROLLOUT: ${{ inputs.rollout }}
+          NOTES: ${{ inputs.notes }}
+        run: node scripts/play-upload.mjs "LaiSiangtho-play-$VERSION.aab" --track "$TRACK" --rollout "$ROLLOUT" --notes "${NOTES:-Lai Siangtho $VERSION}" --apply
 
       - uses: actions/upload-artifact@v4
         with:
