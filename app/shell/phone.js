@@ -29,6 +29,7 @@
 
 import { COLOURS } from '../core/annotations.js';
 import { avatar } from './avatar.js';
+import { providerLinks } from './signin.js';
 import { fill, h } from './dom.js';
 import { icon } from './icons.js';
 import { L } from './i18n.js';
@@ -298,7 +299,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     const tools = docs.filter((doc) => !first.includes(doc.id));
     fill(screen,
       h('h1', { class: 'ph-big' }, L('mob.more')),
-      ...group('', [accountRow()].filter(Boolean)),
+      ...(accountOn() && !ctx.account.member ? [accountRow()] : group('', [accountRow()].filter(Boolean))),
       ...group('', [guide ? paneRow(guide) : null, ...tools.map(docRow)].filter(Boolean)),
       ...group(L('app.name'), first.map((id) => registry.getDoc(id)).filter(Boolean).map(docRow)));
   }
@@ -309,12 +310,18 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   // Who is signed in changes the tab bar and the first row of More.
   ctx.account?.onChange(() => paint());
 
-  /** The first row of More: sign in, or who is signed in. */
+  /** The head of More: the sign-in card, or who is signed in. */
   function accountRow() {
     if (!accountOn()) return null;
     const member = ctx.account.member;
     const open = () => openFrom('more', () => workspace.openDoc('account'));
-    if (!member) return row({ glyph: 'user', title: L('acct.signIn'), sub: L('acct.whyShort'), onclick: open });
+    if (!member) {
+      // Signed in from here; the website comes back to the Account page.
+      return h('div', { class: 'ph-signin signin-card' },
+        h('strong', {}, L('acct.signIn')),
+        h('p', {}, L('acct.why')),
+        providerLinks(ctx.account, { back: '/?doc=account', L }));
+    }
     const r = row({ title: member.name, sub: L(`acct.role.${member.role}`), onclick: open });
     r.prepend(h('span', { class: 'ph-row-ic' }, avatar(member, 'ph-avatar')));
     return r;
@@ -509,6 +516,11 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
       },
       h('span', { class: 'ph-row-t', lang: named(id)?.info.language?.name ?? null }, named(id)?.info.name ?? id),
       h('span', { class: 'ph-row-x' }, icon('x'))))),
+      // Two ways to read them together upright; on its side a phone has columns.
+      ...(beside.length ? group(L('mob.alongsideAs'), [
+        row({ glyph: 'lay-list', title: L('mob.alongsideUnder'), chevron: false, check: !state.get().besideUpright, onclick: () => { closeSheet(); state.set({ besideUpright: false }); workspace.render(); } }),
+        row({ glyph: 'add-pane', title: L('mob.alongsideBeside'), chevron: false, check: Boolean(state.get().besideUpright), onclick: () => { closeSheet(); state.set({ besideUpright: true }); workspace.render(); } }),
+      ]) : []),
       h('div', { class: 'ph-list' },
         alongside && installed.length > 1 ? row({ glyph: 'add-pane', title: L('mob.addAlongside'), onclick: () => { closeSheet(); alongside.run(); } }) : null,
         row({ glyph: 'library', title: L('lib.getMore'), onclick: () => go('library') })),
@@ -713,6 +725,9 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   new MutationObserver(later).observe(chrome.panes, { childList: true });
   state.subscribe(later);
   query.addEventListener('change', () => { list = null; paint(); workspace.render(); });
+  // Turned: translations read alongside go from under each verse to side
+  // by side, or back (workspace.js).
+  window.matchMedia('(orientation: landscape)').addEventListener('change', () => { if (on()) { setOff(0); workspace.render(); } });
   paint();
 
   return {

@@ -1,21 +1,6 @@
 /*
- * Web target theme: token overrides only, at the ramp's specificity. Defaults
- * live in app/styles/shell.css.
+ * Web target theme. The shell's own violet ramp is kept; this file is where a
+ * web-only override would go, at the ramp's specificity:
  *
- * The accent is the red of the ribbon in the Lai Siangtho mark
- * (public/icons/icon.svg), a shade deeper so white text on it reads; the same
- * in the apps (targets/tauri/theme.css). A reader's own accent, set in
- * Settings, is written inline and wins (app/shell/theme.js).
+ *   html[data-theme="dark"], html[data-theme="light"] { --accent: #7c3aed; }
  */
-html[data-theme="dark"], html[data-theme="light"] {
-  --accent: #d92d2d;
-  --accent-1: #e05353;
-  --accent-2: var(--accent-2-on-dark, #e67474);
-  --accent-fade: rgba(217, 45, 45, .14);
-  --accent-line: rgba(217, 45, 45, .42);
-}
-html[data-theme="light"] {
-  --accent-2: var(--accent-2-on-light, #8d1d1d);
-  --accent-fade: rgba(217, 45, 45, .09);
-  --accent-line: rgba(217, 45, 45, .32);
-}

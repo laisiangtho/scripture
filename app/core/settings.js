@@ -136,6 +136,12 @@ export const defaultSettings = Object.freeze({
    * study. Off by default; a pane can be opened as a tab on any screen.
    */
   paneTabs: false,
+  /**
+   * On a phone held upright, translations read alongside stand side by side,
+   * in columns, and not under each verse of the first. On its side a phone
+   * has columns either way.
+   */
+  besideUpright: false,
   /** Show section headings (the translation's `story` and verse titles). */
   headings: true,
   /** Show the cross-reference lines under the verses that carry them. */
@@ -293,7 +299,7 @@ export function parseSettings(raw, { source, category }) {
     readingMeasure: clamp(raw.readingMeasure, READING.measure, defaultSettings.readingMeasure),
     uiSize: clamp(raw.uiSize, READING.ui, defaultSettings.uiSize),
     mode, strongsMode: STRONGS_MODES.includes(raw.strongsMode) ? raw.strongsMode : defaultSettings.strongsMode,
-    interlinear: flag('interlinear'), tour: flag('tour'), paneTabs: flag('paneTabs'), headings: flag('headings'), xrefs: flag('xrefs'),
+    interlinear: flag('interlinear'), tour: flag('tour'), paneTabs: flag('paneTabs'), besideUpright: flag('besideUpright'), headings: flag('headings'), xrefs: flag('xrefs'),
     sourceFormat: SOURCE_FORMATS.includes(raw.sourceFormat) ? raw.sourceFormat : defaultSettings.sourceFormat,
     readingFont: READING_FONTS.includes(raw.readingFont) ? raw.readingFont : defaultSettings.readingFont,
     restoreTabs: flag('restoreTabs'), motion: flag('motion'),

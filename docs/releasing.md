@@ -228,6 +228,12 @@ repository, the Cloudflare ones from the `beta` environment. The same
 commands run by hand: `node scripts/run.mjs "google status"`, with the
 secrets in the environment.
 
+**Tools**, a page of the app for admins and owners (`app/features/tools`),
+builds these lines from forms: the tool, the task, its fields, and Check only
+or Do it. It copies the line and opens the Run workflow; it holds no key and
+runs nothing itself. Under the forms it lists the workflow's recent runs and
+what each found, read from GitHub's public API.
+
 ### Google Play: the upload key
 
 Play App Signing holds the app signing key; uploads are signed with the upload

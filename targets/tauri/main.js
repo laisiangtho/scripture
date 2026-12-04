@@ -35,13 +35,14 @@ import reference from '../../app/features/reference/index.js';
 import memory from '../../app/features/memory/index.js';
 import welcome from '../../app/features/welcome/index.js';
 import account from '../../app/features/account/index.js';
+import tools from '../../app/features/tools/index.js';
 import { createPlatform } from './platform.js';
 import './theme.css'; // after boot.js so target tokens override the defaults
 
 start({
   root: document.getElementById('app'),
   createPlatform,
-  features: [library, settings, search, notes, bookmarks, composer, notesManager, tags, backlinks, outline, plans, graph, board, ink, speech, verseCard, help, exportChapter, updates, exportPassage, projects, report, compare, memory, wordstudy, reference, guide, welcome, account],
+  features: [library, settings, search, notes, bookmarks, composer, notesManager, tags, backlinks, outline, plans, graph, board, ink, speech, verseCard, help, exportChapter, updates, exportPassage, projects, report, compare, memory, wordstudy, reference, guide, welcome, account, tools],
   // The site that holds accounts: the live one, unless the build names
   // another (VITE_SITE_URL: the beta, for store test builds; app.yml).
   config: { siteUrl: import.meta.env.VITE_SITE_URL || 'https://laisiangtho.com' },

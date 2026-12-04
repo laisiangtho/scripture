@@ -762,11 +762,14 @@ export function createWorkspace(ctx, chrome) {
       loadPack();
     }
 
-    // A phone has one column: translations read alongside go under each
-    // verse of the first, in the one pane, not in panes of their own.
+    // A phone held upright has one column: translations read alongside go
+    // under each verse of the first, in the one pane, not in panes of their
+    // own, unless the reader asks for columns (besideUpright). On its side it
+    // has the width for them side by side, as a desk has.
     // Where the first has no such book there is nothing to go under, and the
     // others keep panes of their own.
-    const stacked = document.body.dataset.phone === 'on' && loaded.length > 1 && state.get().mode !== 'source' && Boolean(loaded[0].verses);
+    const sideways = typeof matchMedia === 'function' && matchMedia('(orientation: landscape)').matches;
+    const stacked = document.body.dataset.phone === 'on' && !sideways && !state.get().besideUpright && loaded.length > 1 && state.get().mode !== 'source' && Boolean(loaded[0].verses);
     if (stacked) loaded[0].under = loaded.slice(1);
     const drawn = stacked ? [loaded[0]] : loaded;
     const leaves = drawn.map((pane) => buildLeaf(pane, loaded, { book, chapter }));

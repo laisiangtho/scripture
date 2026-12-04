@@ -401,18 +401,48 @@ body[data-phone] .rp-layouts button { min-height: 40px; }
 .ph-avatar { width: 30px; height: 30px; font-size: 14px; }
 .ph-row-ic:has(.ph-avatar) { background: none; }
 
+/* ---- the bars, and the page under them ---------------------------------------
+   The bars take the theme's own ground, as glass, and what stands on them is
+   the colour of the text: they are the frame, and never louder than what is
+   read. Nothing on them takes the accent.
+
+   Both leave with the scroll: reading on, the tab bar goes down and the
+   controls over the page go up, and the page has the whole screen; scrolling
+   back a little brings both back (shell/phone.js, --ph-off). */
+body[data-phone] .ph-nav .ph-btn { color: var(--text-normal); }
+body[data-phone] .ph-tabs .ph-tab[aria-current="page"] { color: var(--text-normal); }
+body[data-phone] .ph-nav {
+  transform: translateY(calc(var(--ph-off, 0) * -1px)); opacity: calc(1 - var(--ph-off, 0) / 96);
+  transition: transform .3s cubic-bezier(.2, .8, .2, 1), opacity .2s ease;
+}
+body[data-phone].ph-tracking .ph-nav { transition: none; }
+@media (prefers-reduced-motion: reduce) { body[data-phone] .ph-nav { transition: none; } }
+
 /* ---- a phone on its side ----------------------------------------------------
-   Short and wide. The cut-out is now at one side: everything keeps clear of
-   it, by the same room at both sides so the page stays centred. The tab bar
-   is as wide as it is upright, in the middle, and sits lower: across the whole
-   width it would be a band over a third of what little height there is. */
+   Short and wide: height is what there is least of. The bars are lower and
+   the tab bar no wider than it is upright, in the middle; with the scroll
+   both are gone, and the page has the whole screen but the cut-out's side. */
 @media (orientation: landscape) {
   body[data-phone] {
-    --ph-side: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
-    --ph-edge: calc(12px + var(--ph-side));
+    --ph-left: max(12px, env(safe-area-inset-left, 0px));
+    --ph-right: max(12px, env(safe-area-inset-right, 0px));
+    --ph-top: calc(6px + env(safe-area-inset-top, 0px));
     --ph-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
   }
-  body[data-phone] .ph-tabs { left: 50%; right: auto; width: min(400px, calc(100% - 2 * var(--ph-edge))); translate: -50% 0; }
-  body[data-phone] .ph-screen { padding-inline: calc(16px + var(--ph-side)); }
-  body[data-phone] .panes { padding-inline: var(--ph-side); }
+  body[data-phone] .ph-nav { left: var(--ph-left); right: var(--ph-right); }
+  body[data-phone] .ph-nav .ph-glass { height: 36px; }
+  body[data-phone] .ph-nav .ph-btn { height: 36px; min-width: 40px; }
+  body[data-phone] .ph-tabs { left: 50%; right: auto; width: min(360px, calc(100% - var(--ph-left) - var(--ph-right))); margin-left: max(-180px, calc((100% - var(--ph-left) - var(--ph-right)) / -2)); padding: 4px; }
+  body[data-phone] .ph-tabs .ph-tab { height: 38px; }
+  body[data-phone] .ph-tabs .ph-tab svg { width: 23px; height: 23px; }
+  body[data-phone] .panes { padding-left: calc(var(--ph-left) - 12px); padding-right: calc(var(--ph-right) - 12px); }
+  body[data-phone] .ph-screen { padding-left: calc(var(--ph-left) + 4px); padding-right: calc(var(--ph-right) + 4px); }
+  body[data-phone] .leaf-scroll, body[data-phone] .leaf-pane > .pane-view > .pane-body { padding-bottom: calc(60px + env(safe-area-inset-bottom, 0px)); }
+  body[data-phone][data-phone-view="read"] .leaf-scroll,
+  body[data-phone][data-phone-view="page"] .leaf-scroll,
+  body[data-phone][data-phone-view="page"] .leaf-pane > .pane-view > .pane-body { padding-top: calc(48px + env(safe-area-inset-top, 0px)); }
+  body[data-phone] .toasts { bottom: calc(62px + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* The sign-in card at the head of More. */
+body[data-phone] .ph-signin { max-width: none; margin: 0 0 22px; background: var(--bg-elevated, var(--bg-primary)); border-color: transparent; }
