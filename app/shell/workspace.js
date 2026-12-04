@@ -913,7 +913,7 @@ export function createWorkspace(ctx, chrome) {
   }
 
   /** How much of the height the rows under the first may take, and where a drag lets go of them. */
-  const ROWS = Object.freeze({ min: 0.2, max: 0.74, close: 0.13, dimFrom: 0.5 });
+  const ROWS = Object.freeze({ min: 0.2, max: 0.74, close: 0.13, dimFrom: 0.5, flick: 0.55 });
 
   /**
    * What stands over a translation read in a row of its own on a phone held
@@ -970,17 +970,30 @@ export function createWorkspace(ctx, chrome) {
       const bars = [...panes.querySelectorAll('.leaf-rowbar')];
       const below = (bars.length - bars.indexOf(bar)) / bars.length;
       let at = share;
-      const move = (e) => { at = ((box.bottom - e.clientY) / box.height) / below; show(Math.min(ROWS.max + 0.03, at)); };
-      const end = () => {
+      // How fast the finger is going (px a millisecond, down counted up),
+      // to tell a flick from a slow drag when it lifts.
+      let lastY = event.clientY; let lastT = event.timeStamp; let speed = 0;
+      const move = (e) => {
+        const dt = e.timeStamp - lastT;
+        if (dt > 0) speed = 0.6 * ((e.clientY - lastY) / dt) + 0.4 * speed;
+        lastY = e.clientY; lastT = e.timeStamp;
+        at = ((box.bottom - e.clientY) / box.height) / below;
+        show(Math.min(ROWS.max + 0.03, at));
+      };
+      const end = (e) => {
         panes.classList.remove('is-row-drag');
+        // A finger that stopped before lifting is not a flick.
+        const flick = e.timeStamp - lastT > 80 ? 0 : speed;
         grip.removeEventListener('pointermove', move);
         grip.removeEventListener('pointerup', end);
         grip.removeEventListener('pointercancel', end);
         // The rows have changed under the reader's finger: the bars come
         // back, so what was done can be undone from them.
         ctx.shell.phone?.showBar();
-        if (at <= ROWS.close) { closePane(pane.index); return; }
-        keep(at);
+        // A flick down closes the row and a flick up takes it to its most,
+        // whatever the distance; otherwise where it was let go decides.
+        if (at <= ROWS.close || (flick > ROWS.flick && at < share)) { closePane(pane.index); return; }
+        keep(flick < -ROWS.flick ? ROWS.max : at);
       };
       grip.addEventListener('pointermove', move);
       grip.addEventListener('pointerup', end);

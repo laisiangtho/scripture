@@ -380,7 +380,22 @@ test('the phone shell', options, async (t) => {
     assert.equal(await page.locator('.ph-scrim').evaluate((el) => el.style.getPropertyValue('--ph-dim')), '1', 'the page behind at its dimmest');
     await pull(200);
     assert.ok(Math.abs((await sheet.boundingBox()).height - rest) <= 2, 'back to where it rests');
-    await closeSheet();
+
+    // A flick is told by its speed, not its length: a short quick one down
+    // puts the sheet away, where a slow pull as short leaves it.
+    const short = async (steps) => {
+      const grab = await page.locator('.ph-grab').boundingBox();
+      await page.mouse.move(grab.x + grab.width / 2, grab.y + 6);
+      await page.mouse.down();
+      for (let i = 1; i <= steps; i++) { await page.mouse.move(grab.x + grab.width / 2, grab.y + 6 + (50 * i) / steps); if (steps > 2) await page.waitForTimeout(60); }
+      if (steps > 2) await page.waitForTimeout(120);
+      await page.mouse.up();
+      await page.waitForTimeout(450);
+    };
+    await short(6);
+    assert.equal(await sheet.count(), 1, 'a slow short pull leaves it');
+    await short(2);
+    await page.waitForFunction(() => !document.querySelector('.ph-sheet.is-on'));
   });
 
   await t.test('a word studied comes up as a sheet over the reading', async () => {

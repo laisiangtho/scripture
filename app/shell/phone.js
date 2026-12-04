@@ -385,6 +385,8 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   /** A sheet no taller than this, let go of, is put away; so is one pulled this far under where it rests. */
   const LEAST = 150;
   const PULL = 90;
+  /** Faster than this when the finger lifts, in px a millisecond, is a flick. */
+  const FLICK = 0.55;
   /** How far the page behind is dimmed: 0 at a sheet's resting height, 1 at its tallest. */
   const dim = (value) => scrim.style.setProperty('--ph-dim', String(Math.max(0, Math.min(1, value))));
 
@@ -455,13 +457,18 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
       const height = sheet.offsetHeight;
       // Where it rests: its own height, unless it is at its tallest now.
       const base = detent === 'full' ? Math.min(height, Math.round(window.innerHeight * 0.56)) : height;
-      drag = { y: event.clientY, height, base, top: Math.max(tallest(), height), now: height };
+      drag = { y: event.clientY, height, base, top: Math.max(tallest(), height), now: height, lastY: event.clientY, lastT: event.timeStamp, speed: 0 };
       sheet.classList.add('is-drag');
       scrim.classList.add('is-drag');
       handle.setPointerCapture(event.pointerId);
     });
     handle.addEventListener('pointermove', (event) => {
       if (!drag) return;
+      // How fast the finger is going, in px a millisecond, down counted up:
+      // a flick is told from a slow pull by it, when the finger lifts.
+      const dt = event.timeStamp - drag.lastT;
+      if (dt > 0) drag.speed = 0.6 * ((event.clientY - drag.lastY) / dt) + 0.4 * drag.speed;
+      drag.lastY = event.clientY; drag.lastT = event.timeStamp;
       drag.now = Math.max(60, Math.min(drag.top, drag.height - (event.clientY - drag.y)));
       sheet.style.height = `${drag.now}px`;
       // Dimmer above where it rests, and the page showing through below it.
@@ -471,6 +478,8 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     const end = (event) => {
       if (!drag) return;
       const { now, base, top, height } = drag;
+      // A finger that stopped before lifting is not a flick.
+      const speed = event.timeStamp - drag.lastT > 80 ? 0 : drag.speed;
       const moved = event.clientY - drag.y;
       drag = null;
       dragged = Math.abs(moved) > 6;
@@ -478,6 +487,12 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
       sheet.classList.remove('is-drag');
       scrim.classList.remove('is-drag');
       scrim.style.opacity = '';
+      // A flick decides whatever the distance: down from where it rests puts
+      // it away, down from its tallest brings it to rest, up takes it to its
+      // tallest. Without one, where it was let go decides.
+      if (speed > FLICK && now < base + 24) { sheet.style.height = `${height}px`; closeSheet(); return; }
+      if (speed > FLICK) { setDetent(rest); return; }
+      if (speed < -FLICK && top > base) { setDetent('full'); return; }
       if (now <= LEAST || now < base - PULL) { sheet.style.height = `${height}px`; closeSheet(); return; }
       if (top > base && now > base + (top - base) / 2) setDetent('full');
       else setDetent(rest);
