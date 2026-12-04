@@ -171,7 +171,7 @@ build per run.
 | Build | Result |
 |---|---|
 | `test-apk` | An APK among the run's artifacts, signed with a key made for that run: it installs on a phone for testing (allow installing from the browser or file manager it was opened in) and cannot update an install from Play |
-| `play-aab` | The bundle for Google Play among the run's artifacts, signed with the upload key, to upload in Play Console → *Test and release → Testing → Internal testing → Create new release* |
+| `play-aab` | The bundle for Google Play, signed with the upload key and put on Play's **Internal testing** track (`scripts/play-upload.mjs`, as the service account in secret `GOOGLE_PLAY_ACCOUNT`); testers only, no other track is touched. Also kept among the run's artifacts |
 | `ios-testflight` | The iOS app, signed and uploaded to App Store Connect; after Apple's processing (minutes to an hour, with an email) it is under **TestFlight** |
 
 The store builds take the existing listings, first published from the earlier

@@ -26,6 +26,7 @@
  *   node scripts/version.mjs            # report the current and next version
  *   node scripts/version.mjs --apply    # stamp today's date, the next build number
  *   node scripts/version.mjs --apply --build 200   # or a higher number of choice
+ *   node scripts/version.mjs --apply --date 26.12.05   # that date, not today's
  *   node scripts/version.mjs --sync                # the derived files, from package.json
  *
  * Node standard library only.
@@ -98,14 +99,22 @@ export function currentVersion(root = ROOT) {
 }
 
 function main() {
-  const { values } = parseArgs({ options: { apply: { type: 'boolean', default: false }, sync: { type: 'boolean', default: false }, build: { type: 'string' } } });
-  if (values.sync && (values.apply || values.build !== undefined)) throw new Error('--sync writes the derived files from package.json as it stands; it takes no --apply or --build');
+  const { values } = parseArgs({ options: { apply: { type: 'boolean', default: false }, sync: { type: 'boolean', default: false }, build: { type: 'string' }, date: { type: 'string' } } });
+  if (values.sync && (values.apply || values.build !== undefined || values.date !== undefined)) throw new Error('--sync writes the derived files from package.json as it stands; it takes no --apply, --build or --date');
 
   const pkg = JSON.parse(readFileSync(files.pkg, 'utf8'));
   const current = fromPackageVersion(pkg.version);
   const now = new Date();
   const pad = (n) => String(n).padStart(2, '0');
-  const today = `${pad(now.getFullYear() % 100)}.${pad(now.getMonth() + 1)}.${pad(now.getDate())}`;
+  let today = `${pad(now.getFullYear() % 100)}.${pad(now.getMonth() + 1)}.${pad(now.getDate())}`;
+  // A date of choice: a store takes a build number once per version, so a
+  // version already used there with a higher number needs another date.
+  if (values.date !== undefined) {
+    const [, mm, dd] = /^\d{2}\.(\d{2})\.(\d{2})$/.exec(values.date) ?? [];
+    if (!mm || +mm < 1 || +mm > 12 || +dd < 1 || +dd > 31) throw new Error(`--date ${values.date} is not yy.mm.dd (as 26.12.05)`);
+    if (values.date < current.slice(0, 8)) throw new Error(`--date ${values.date} is before the current version's date, ${current.slice(0, 8)}`);
+    today = values.date;
+  }
 
   // One counter, never reset: a store accepts a build number once, and only
   // a higher one after it.

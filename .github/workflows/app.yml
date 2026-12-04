@@ -5,8 +5,9 @@
 #                   Play.
 #   play-aab        the bundle for Google Play, signed with the upload key
 #                   (secrets ANDROID_UPLOAD_KEYSTORE, ANDROID_UPLOAD_PASSWORD,
-#                   ANDROID_UPLOAD_ALIAS), kept as the run's artifact to upload
-#                   in Play Console.
+#                   ANDROID_UPLOAD_ALIAS) and put on Play's internal testing
+#                   track (secret GOOGLE_PLAY_ACCOUNT;
+#                   scripts/play-upload.mjs).
 #   ios-testflight  the iOS app, signed through the App Store Connect API key
 #                   (secrets APPLE_API_ISSUER, APPLE_API_KEY, APPLE_API_KEY_P8)
 #                   and uploaded to App Store Connect, where it reaches
@@ -175,6 +176,15 @@ jobs:
             -sigalg SHA256withRSA -digestalg SHA-256 "$out" "$ALIAS" > /dev/null
           jarsigner -verify "$out" > /dev/null || { echo "::error::The signed bundle does not verify"; exit 1; }
           rm -f "$RUNNER_TEMP/upload.jks"
+
+      # Onto Play's internal testing track, as the iOS job puts its build on
+      # TestFlight (scripts/play-upload.mjs). Testers only: no other track is
+      # touched. The bundle is kept as the run's artifact as well.
+      - name: Upload to Play, internal testing
+        if: env.PLAY == 'true'
+        env:
+          GOOGLE_PLAY_ACCOUNT: ${{ secrets.GOOGLE_PLAY_ACCOUNT }}
+        run: node scripts/play-upload.mjs "LaiSiangtho-play-$VERSION.aab" --track internal --notes "Lai Siangtho $VERSION" --apply
 
       - uses: actions/upload-artifact@v4
         with:
