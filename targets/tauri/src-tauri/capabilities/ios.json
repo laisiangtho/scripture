@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "ios",
+  "description": "iOS: the website in Apple's sign-in sheet over the app (plugins/web-sheet, built for iOS only), where a reader signs in and approves the app. Other systems open the website in the browser.",
+  "platforms": ["iOS"],
+  "windows": ["main"],
+  "permissions": [
+    "lai-web-sheet:default"
+  ]
+}

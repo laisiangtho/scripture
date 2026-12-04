@@ -1,0 +1,18 @@
+[package]
+name = "tauri-plugin-lai-web-sheet"
+version = "0.1.0"
+authors = ["Khen Solomon Lethil"]
+description = "A web page in Apple's sign-in sheet over the app (ASWebAuthenticationSession), for signing in on the website without leaving the app."
+license = "MIT"
+edition = "2024"
+rust-version = "1.90"
+publish = false
+links = "tauri-plugin-lai-web-sheet"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "~2.12" }
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

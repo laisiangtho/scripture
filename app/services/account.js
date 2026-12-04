@@ -10,6 +10,13 @@
  * the app shows is what the server holds. An API error is surfaced with its
  * code and message, never swallowed.
  *
+ * The web build is signed in by the site's cookie. An app (desktop, phone) is
+ * not a page of the site and gets no cookie: it is linked to an account
+ * instead (worker/routes/link.js). It shows a code, the reader approves the
+ * code on the website, and the site hands the app a session token of its
+ * own, which the app keeps (`tokens`) and sends with every request. Removing
+ * the device on the Account page, or signing out in the app, ends it.
+ *
  * `available` is false when the build has no site to talk to (the API
  * answers `unavailable`, or there is no `apiBase` and no same-origin site):
  * the account feature then registers nothing, and the app is as it was.
@@ -31,12 +38,36 @@ export class AccountError extends Error {
   }
 }
 
+/** Where an app keeps its session token. */
+const TOKEN_KEY = 'laisiangtho:app-token';
+
 /**
- * @param {{ apiBase?: string, fetch?: typeof fetch, appHeader?: string | null }} [options]
- *        `apiBase`: the site's origin when the page is not served from it.
- *        `appHeader`: the value of `x-laisiangtho-app` a native app sends.
+ * The app's session token, kept in the webview's own storage, which the
+ * system keeps for the app alone. Not part of the reader's library: it is
+ * never exported or backed up with it.
+ *
+ * @param {Storage} [storage]
+ * @returns {{ get(): string | null, set(token: string): void, clear(): void }}
  */
-export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?.bind(globalThis), appHeader = null } = {}) {
+export function tokenStore(storage = globalThis.localStorage) {
+  if (!storage) throw new Error('account: no storage to keep the app\'s session in');
+  return Object.freeze({
+    get: () => storage.getItem(TOKEN_KEY),
+    set: (token) => storage.setItem(TOKEN_KEY, token),
+    clear: () => storage.removeItem(TOKEN_KEY),
+  });
+}
+
+/**
+ * @param {{ apiBase?: string, fetch?: typeof fetch, appHeader?: string | null,
+ *           tokens?: ReturnType<typeof tokenStore> | null }} [options]
+ *        `apiBase`: the site's origin when the page is not served from it.
+ *        `appHeader`: the value of `x-laisiangtho-app`, where the page sends
+ *        it itself (an app's shell adds its own).
+ *        `tokens`: given by an app; its presence is what makes this an app,
+ *        signed in by a linked token and not by the site's cookie.
+ */
+export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?.bind(globalThis), appHeader = null, tokens = null } = {}) {
   if (typeof doFetch !== 'function') throw new Error('account: no fetch');
   /** @type {Member | null} */
   let member = null;
@@ -50,9 +81,15 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
 
   /** @param {string} path @param {RequestInit} [init] */
   async function call(path, init = {}) {
-    const res = await doFetch(url(path), { credentials: 'same-origin', ...init, headers: headers(init.headers) });
+    const token = tokens?.get() ?? null;
+    const res = await doFetch(url(path), tokens
+      ? { ...init, headers: headers(init.headers), token }
+      : { credentials: 'same-origin', ...init, headers: headers(init.headers) });
     const body = await res.json().catch(() => null);
     if (!res.ok) {
+      // The site no longer knows the token (the device was removed, or the
+      // year ran out): it is spent, and the app is signed out.
+      if (res.status === 401 && token) tokens.clear();
       // A 404 that is not the API's own JSON is a host with no API at all:
       // a static copy of the build, or a file server. Named as such, so the
       // app can tell "no site" from "the site refused".
@@ -103,8 +140,42 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
     },
     async signOut() {
       await call('/api/auth/signout', { method: 'POST' });
+      tokens?.clear();
       member = null;
       emit();
+    },
+    /** Whether this is an app, signed in by linking and not by the site's cookie. */
+    get app() { return tokens !== null; },
+    /** An address of the site, for a link that leaves an app. */
+    siteUrl(path = '/') { return url(path); },
+    /**
+     * An app asks for a code to show.
+     * @returns {Promise<{ device_code: string, user_code: string, url: string, expires_in: number, interval: number }>}
+     */
+    async startLink() {
+      if (!tokens) throw new AccountError('not_an_app', 'Only an app links itself; the website signs in directly', 0);
+      return call('/api/link/start', { method: 'POST' });
+    },
+    /**
+     * An app asks after its code. Approved: the token is kept and the member
+     * read, and listeners hear of it.
+     * @returns {Promise<'pending' | 'approved' | 'denied' | 'expired'>}
+     */
+    async pollLink(deviceCode) {
+      if (!tokens) throw new AccountError('not_an_app', 'Only an app links itself; the website signs in directly', 0);
+      const answer = await call('/api/link/poll', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device_code: deviceCode }) });
+      if (answer.status === 'approved') {
+        if (typeof answer.token !== 'string' || !answer.token) throw new AccountError('bad_answer', 'The site approved the app but sent no session', 0);
+        tokens.set(answer.token);
+        await refresh();
+      }
+      return answer.status;
+    },
+    /** The website, signed in: which device a code belongs to. */
+    async linkRequest(code) { return call(`/api/link/code/${encodeURIComponent(code)}`); },
+    /** The website, signed in: the member's answer to a code. */
+    async answerLink(code, approve) {
+      return call(`/api/link/code/${encodeURIComponent(code)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ approve: approve === true }) });
     },
     /** @returns {Promise<Device[]>} */
     async devices() { return (await call('/api/devices')).devices; },

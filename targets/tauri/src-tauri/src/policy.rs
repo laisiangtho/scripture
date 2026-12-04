@@ -45,6 +45,50 @@ pub fn require_https(raw: &str, what: &str) -> Result<Url, String> {
     Ok(url)
 }
 
+/// The sites that hold accounts: the live one, and the beta that store test
+/// builds are pointed at.
+pub const SITE_HOSTS: [&str; 2] = ["laisiangtho.com", "beta.laisiangtho.com"];
+
+/// The largest answer `site_request` passes on; the API's are a few kilobytes.
+pub const MAX_SITE_ANSWER: usize = 1024 * 1024;
+
+/// An address of the site's API: https, one of the site's hosts on the
+/// default port, and a path under /api/. The app's session token goes with
+/// the request, so it goes nowhere else.
+pub fn require_site_api(raw: &str) -> Result<Url, String> {
+    let url = require_https(raw, "site-request")?;
+    let host = url.host_str().unwrap_or("");
+    if !SITE_HOSTS.contains(&host) || url.port().is_some() || !url.username().is_empty() || url.password().is_some() {
+        return Err(format!("site-request: {} is not the Lai Siangtho site", url.as_str()));
+    }
+    if !url.path().starts_with("/api/") {
+        return Err(format!("site-request: {} is not under /api/", url.path()));
+    }
+    Ok(url)
+}
+
+/// A session token as the site issues them, or an error; never sent malformed.
+pub fn require_token(token: &str) -> Result<&str, String> {
+    let ok = (20..=100).contains(&token.len()) && token.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+    if ok { Ok(token) } else { Err("site-request: the session token is not one the site issued".into()) }
+}
+
+/// How the app names itself to the site (`x-laisiangtho-app`):
+/// `android/26.12.04+200`, its system and the version with its build.
+pub fn app_header(os: &str, version: &str) -> Option<String> {
+    let device = match os {
+        "android" => "android",
+        "ios" => "ios",
+        "linux" | "macos" | "windows" => "desktop",
+        _ => return None,
+    };
+    let (date, build) = version.rsplit_once('.')?;
+    if version.split('.').count() != 4 || version_parts(version)?[3] == 0 {
+        return None;
+    }
+    Some(format!("{device}/{date}+{build}"))
+}
+
 /// A version as four numbers: `yy.mm.dd.build` (`26.10.18.2`) or a release's
 /// semver with the build in its metadata (`26.10.18+2`). A missing build is 0.
 pub fn version_parts(text: &str) -> Option<[u64; 4]> {
@@ -117,6 +161,40 @@ mod tests {
 
     fn u(s: &str) -> Url {
         Url::parse(s).unwrap()
+    }
+
+    #[test]
+    fn only_the_sites_api_is_asked() {
+        assert!(require_site_api("https://laisiangtho.com/api/me").is_ok());
+        assert!(require_site_api("https://beta.laisiangtho.com/api/link/start").is_ok());
+        for bad in [
+            "http://laisiangtho.com/api/me",
+            "https://laisiangtho.com/",
+            "https://laisiangtho.com/apix/me",
+            "https://evil.example/api/me",
+            "https://laisiangtho.com.evil.example/api/me",
+            "https://laisiangtho.com:8443/api/me",
+            "https://user@laisiangtho.com/api/me",
+            "not an address",
+        ] {
+            assert!(require_site_api(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_token_is_the_sites_shape_or_refused() {
+        assert!(require_token("abcDEF123_-abcDEF123_-").is_ok());
+        assert!(require_token("short").is_err());
+        assert!(require_token("abcDEF123_-abcDEF123_-\r\nx-evil: 1").is_err());
+    }
+
+    #[test]
+    fn the_app_names_itself_by_system_and_build() {
+        assert_eq!(app_header("android", "26.12.04.200").as_deref(), Some("android/26.12.04+200"));
+        assert_eq!(app_header("ios", "26.12.04.200").as_deref(), Some("ios/26.12.04+200"));
+        assert_eq!(app_header("windows", "26.12.04.200").as_deref(), Some("desktop/26.12.04+200"));
+        assert_eq!(app_header("freebsd", "26.12.04.200"), None);
+        assert_eq!(app_header("ios", "26.12.04"), None);
     }
 
     #[test]

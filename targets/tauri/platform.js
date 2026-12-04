@@ -32,6 +32,29 @@ export function createPlatform() {
     fetchBytes: async (url) => unpackBytes(await invoke('fetch_bytes', { url })),
   };
 
+  // The site's API, asked by the shell (commands.rs, site_request): the app
+  // is not a page of the site, so the request is the shell's own, with the
+  // app's name and its session token. Answered as fetch answers, so the
+  // account service reads it the same way (app/services/account.js). A
+  // request that could not be made at all is fetch's TypeError.
+  capabilities.siteFetch = async (url, init = {}) => {
+    let answer;
+    try {
+      answer = await invoke('site_request', { url, method: init.method ?? 'GET', token: init.token ?? null, body: init.body ?? null });
+    } catch (err) {
+      throw new TypeError(String(err?.message ?? err));
+    }
+    return new Response(answer.body, { status: answer.status, headers: { 'content-type': 'application/json' } });
+  };
+  // iOS: the website in Apple's sign-in sheet over the app (plugins/web-sheet).
+  // open() resolves when the sheet closes, however it closed.
+  if (native.os === 'ios') {
+    capabilities.signInSheet = Object.freeze({
+      open: (url) => invoke('plugin:lai-web-sheet|open', { url, callbackScheme: 'laisiangtho' }),
+      close: () => invoke('plugin:lai-web-sheet|close'),
+    });
+  }
+
   // A phone's webview opens no print dialog.
   if (mobile) capabilities.print = false;
 

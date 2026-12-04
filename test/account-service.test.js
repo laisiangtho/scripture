@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { AccountError, createAccount } from '../app/services/account.js';
+import { AccountError, createAccount, tokenStore } from '../app/services/account.js';
 import { initialOf } from '../app/shell/avatar.js';
 
 const answer = (status, body, json = true) => new Response(json ? JSON.stringify(body) : body, { status, headers: json ? { 'content-type': 'application/json' } : {} });
@@ -55,4 +55,76 @@ test('the initial is the first letter as the script writes it', () => {
   assert.equal(initialOf('  ø '), 'Ø');
   assert.equal(initialOf(''), '?');
   assert.equal(initialOf('ကျွန်'), 'ကျွ', 'a Burmese syllable is one letter to the eye');
+});
+
+// ------------------------------------------------------------ an app: linked
+
+/** A storage the size of what tokenStore needs. */
+const storage = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
+
+test('an app is linked by a code, keeps the token it is handed, and sends it', async () => {
+  const kept = storage();
+  const sent = [];
+  const TOKEN = 'tok_abcdefghijklmnopqrstuvwxyz';
+  let polls = 0;
+  const routes = {
+    'GET /api/site': () => answer(200, { signin: ['google'] }),
+    'GET /api/me': (init) => answer(200, { member: init.token === TOKEN ? { id: 1, name: 'Khen', role: 'member', providers: ['google'] } : null }),
+    'POST /api/link/start': () => answer(200, { device_code: 'd'.repeat(30), user_code: 'ACDE-FGHJ', url: 'https://x.test/link?code=ACDE-FGHJ', expires_in: 600, interval: 4 }),
+    'POST /api/link/poll': (init) => {
+      assert.deepEqual(JSON.parse(init.body), { device_code: 'd'.repeat(30) });
+      return answer(200, ++polls < 2 ? { status: 'pending' } : { status: 'approved', token: TOKEN });
+    },
+    'POST /api/auth/signout': () => answer(200, { ok: true }),
+  };
+  const account = createAccount({
+    apiBase: 'https://x.test',
+    tokens: tokenStore(kept),
+    fetch: async (url, init = {}) => {
+      sent.push({ path: new URL(url).pathname, token: init.token, credentials: init.credentials });
+      return routes[`${init.method ?? 'GET'} ${new URL(url).pathname}`](init);
+    },
+  });
+  assert.equal(account.app, true);
+  assert.equal(account.siteUrl('/privacy'), 'https://x.test/privacy');
+  assert.equal(await account.refresh(), null, 'not linked yet');
+
+  const started = await account.startLink();
+  assert.equal(started.user_code, 'ACDE-FGHJ');
+  assert.equal(await account.pollLink(started.device_code), 'pending');
+  assert.equal(kept.getItem('laisiangtho:app-token'), null);
+  assert.equal(await account.pollLink(started.device_code), 'approved');
+  assert.equal(kept.getItem('laisiangtho:app-token'), TOKEN);
+  assert.equal(account.member.name, 'Khen', 'the member is read as soon as the app is linked');
+  assert.equal(sent.at(-1).token, TOKEN);
+  assert.ok(sent.every((s) => s.credentials === undefined), 'an app sends no cookie');
+
+  await account.signOut();
+  assert.equal(kept.getItem('laisiangtho:app-token'), null);
+  assert.equal(account.member, null);
+});
+
+test('a token the site no longer knows is forgotten; an approval with no token is refused', async () => {
+  const kept = storage();
+  kept.setItem('laisiangtho:app-token', 'tok_removed_on_the_account_page');
+  const gone = createAccount({ apiBase: 'https://x.test', tokens: tokenStore(kept), fetch: async () => answer(401, { error: { code: 'unauthorized', message: 'Sign in first' } }) });
+  await assert.rejects(gone.devices(), (e) => e.code === 'unauthorized');
+  assert.equal(kept.getItem('laisiangtho:app-token'), null);
+
+  const broken = createAccount({ apiBase: 'https://x.test', tokens: tokenStore(storage()), fetch: async () => answer(200, { status: 'approved' }) });
+  await assert.rejects(broken.pollLink('d'.repeat(30)), (e) => e.code === 'bad_answer');
+});
+
+test('the website does not link itself, and answers an app\'s code', async () => {
+  const asked = [];
+  const account = site({
+    'GET /api/link/code/ACDE-FGHJ': () => answer(200, { code: 'ACDE-FGHJ', device: 'android' }),
+    'POST /api/link/code/ACDE-FGHJ': (init) => { asked.push(JSON.parse(init.body)); return answer(200, { ok: true }); },
+  });
+  assert.equal(account.app, false);
+  await assert.rejects(account.startLink(), (e) => e.code === 'not_an_app');
+  assert.equal((await account.linkRequest('ACDE-FGHJ')).device, 'android');
+  await account.answerLink('ACDE-FGHJ', true);
+  await account.answerLink('ACDE-FGHJ', 'yes');
+  assert.deepEqual(asked, [{ approve: true }, { approve: false }], 'only true approves');
 });

@@ -37,9 +37,9 @@ export const defaults = Object.freeze({
   publicUrl: 'https://laisiangtho.com/',
   /**
    * The site that holds accounts (docs/accounts.md). The web build is served
-   * from it and asks its own origin (''); a native app names the site, and
-   * says which app it is in `appHeader`. '' with no site at the origin
-   * leaves the app without accounts, and says nothing of it.
+   * from it and asks its own origin (''); an app names the site, by its
+   * origin (https://laisiangtho.com). '' with no site at the origin leaves
+   * the app without accounts, and says nothing of it.
    */
   siteUrl: '',
   /** Minimum hours between automatic catalog checks; 0 disables automatic checks. */
@@ -55,6 +55,9 @@ export function resolveConfig(overrides = {}) {
   if (!config.langPackUrl.includes('{code}')) throw new Error('config: langPackUrl must contain {code}');
   if (!config.lexiconUrl.includes('{code}')) throw new Error('config: lexiconUrl must contain {code}');
   if (!config.repoFileUrl.includes('{path}')) throw new Error('config: repoFileUrl must contain {path}');
+  if (config.siteUrl !== '' && !/^https:\/\/[a-z0-9.-]+$/.test(config.siteUrl)) {
+    throw new Error(`config: siteUrl must be empty or an https origin with no path (got ${config.siteUrl})`);
+  }
   if (!/^https:\/\/[^/]+\/.*$/.test(config.publicUrl) || !config.publicUrl.endsWith('/')) {
     throw new Error('config: publicUrl must be an https URL ending in /');
   }

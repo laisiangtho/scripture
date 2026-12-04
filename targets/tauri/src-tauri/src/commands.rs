@@ -163,6 +163,56 @@ pub async fn fetch_bytes(url: String) -> Result<Response, String> {
     Ok(Response::new(out))
 }
 
+#[derive(Serialize)]
+pub struct SiteAnswer {
+    status: u16,
+    body: String,
+}
+
+/// One request to the site's API (docs/accounts.md), made here so that no
+/// site's rules for web pages stand between the app and its own site, and so
+/// the session token goes to the site alone: the address must be the site's
+/// API (policy::require_site_api), redirects are not followed, and the app
+/// names itself in `x-laisiangtho-app`. The answer comes back as it was sent,
+/// status and text; what it means is the page's to say (app/services/account.js).
+#[tauri::command]
+pub async fn site_request(url: String, method: String, token: Option<String>, body: Option<String>) -> Result<SiteAnswer, String> {
+    let url = policy::require_site_api(&url)?;
+    let method = match method.as_str() {
+        "GET" => reqwest::Method::GET,
+        "POST" => reqwest::Method::POST,
+        other => return Err(format!("site-request: {other:?} is not GET or POST")),
+    };
+    let app = policy::app_header(std::env::consts::OS, VERSION)
+        .ok_or_else(|| format!("site-request: no name for this app on {} at {VERSION}", std::env::consts::OS))?;
+    let wait = Duration::from_secs(policy::IDLE_SECONDS);
+    let client = reqwest::Client::builder()
+        .user_agent(format!("Lai Siangtho/{VERSION}"))
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(wait)
+        .timeout(wait)
+        .build()
+        .map_err(|err| format!("site-request: {err}"))?;
+    let mut request = client.request(method, url.clone()).header("x-laisiangtho-app", app).header("accept", "application/json");
+    if let Some(token) = token.as_deref() {
+        request = request.bearer_auth(policy::require_token(token)?);
+    }
+    if let Some(body) = body {
+        request = request.header("content-type", "application/json").body(body);
+    }
+    let response = request.send().await.map_err(|err| format!("site-request: {url}: {err}"))?;
+    let status = response.status().as_u16();
+    if response.content_length().is_some_and(|n| n > policy::MAX_SITE_ANSWER as u64) {
+        return Err(format!("site-request: {url} answered with more than {} KB", policy::MAX_SITE_ANSWER / 1024));
+    }
+    let bytes = response.bytes().await.map_err(|err| format!("site-request: {url}: {err}"))?;
+    if bytes.len() > policy::MAX_SITE_ANSWER {
+        return Err(format!("site-request: {url} answered with more than {} KB", policy::MAX_SITE_ANSWER / 1024));
+    }
+    let body = String::from_utf8(bytes.to_vec()).map_err(|_| format!("site-request: {url} answered with something that is not text"))?;
+    Ok(SiteAnswer { status, body })
+}
+
 /// Leave the app: the Android back button on the page that has nothing behind it.
 #[tauri::command]
 pub fn exit_app<R: Runtime>(app: AppHandle<R>) {

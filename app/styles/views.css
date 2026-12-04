@@ -1998,6 +1998,12 @@ label.set-row:hover { background: var(--bg-hover); }
 .acct-providers { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
 .acct-provider { min-height: 40px; padding: 0 16px; text-decoration: none; }
 .acct-mark { width: 18px; height: 18px; margin-inline-end: 8px; flex: 0 0 auto; }
+/* The code an app shows and the website repeats: large, spaced, selectable. */
+.acct-code {
+  margin: 14px 0; font-size: 2rem; font-weight: 650; letter-spacing: .14em;
+  font-variant-numeric: tabular-nums; font-family: var(--font-mono, ui-monospace, monospace); user-select: all;
+}
+.acct-provider svg:not(.acct-mark) { width: 18px; height: 18px; margin-inline-end: 8px; }
 .acct-who { display: flex; align-items: center; gap: 14px; margin: 8px 0 14px; }
 .acct-avatar { width: 56px; height: 56px; font-size: 24px; }
 .acct-avatar.small { width: 32px; height: 32px; font-size: 14px; }

@@ -40,6 +40,9 @@ permissions:
   contents: read
 
 env:
+  # The site the app signs in to (targets/tauri/main.js): the live one from
+  # master, the beta from any other branch, where test builds are made.
+  VITE_SITE_URL: ${{ github.ref_name == 'master' && 'https://laisiangtho.com' || 'https://beta.laisiangtho.com' }}
   # r28 and later link for 16 KB memory pages by default (Play requires it of
   # every 64-bit native library since 1 November 2025).
   NDK_VERSION: 28.2.13676358

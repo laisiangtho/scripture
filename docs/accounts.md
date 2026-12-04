@@ -74,6 +74,42 @@ statements, **apply** runs them. From then on owners give levels in the app.
 The same from a terminal with a Cloudflare login:
 `node scripts/grant.mjs --email … --role owner --apply`.
 
+## The apps
+
+The desktop and phone apps are not pages of the site, so the site's cookie
+never reaches them. An app signs in by being linked to an account
+(`worker/routes/link.js`, `app/features/account`):
+
+1. Account → Sign in. The app asks the site for a code (`POST
+   /api/link/start`) and shows it, `ABCD-EFGH`.
+2. The app opens `/link?code=ABCD-EFGH` on the site: in Apple's sign-in sheet
+   over the app on iOS (`targets/tauri/plugins/web-sheet`,
+   ASWebAuthenticationSession, which shares Safari's sign-ins), in the browser
+   on Android and the desktops.
+3. There the member signs in if need be (Google, GitHub, Apple), sees which
+   kind of device asks and the same code, and approves or turns it down.
+4. The app, asking every few seconds (`POST /api/link/poll`), is handed a
+   session token once, and is signed in. In the sheet, the page ends on
+   `laisiangtho://linked`, which closes the sheet; the app closes it too on
+   seeing the approval.
+
+The token is a session like a browser's, kept a year, stored by the site only
+as a SHA-256. The app keeps it in its webview's own storage
+(`laisiangtho:app-token`) and it is never part of an export. It ends when the
+member removes the device under Linked apps (on any device), signs out in the
+app, or is suspended; the app forgets a token the site no longer knows.
+
+Requests to the site are made by the shell, not the page
+(`site_request`, `targets/tauri/src-tauri/src/commands.rs`): only to the
+site's `/api/` over https (`laisiangtho.com`, `beta.laisiangtho.com`), without
+following redirects, naming the app in `x-laisiangtho-app`
+(`android/26.12.04+200`). Nothing is set up for this anywhere: no key, no
+secret, no store setting.
+
+Which site an app talks to is decided when it is built: `VITE_SITE_URL`, the
+live site when not given. The App workflow gives the beta site to builds made
+from any branch but `master`.
+
 ## The API
 
 | Route | Who |
