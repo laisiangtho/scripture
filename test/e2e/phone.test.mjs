@@ -305,6 +305,84 @@ test('the phone shell', options, async (t) => {
     await page.waitForFunction(() => !document.querySelector('.verse-under'));
   });
 
+  await t.test('read one above the other, the second translation has a row that is resized and closed', async () => {
+    await page.locator('.ph-tr').tap();
+    await sheet.locator('.ph-row', { hasText: 'Read another alongside' }).tap();
+    await page.waitForSelector('.verse-under');
+    await page.locator('.ph-tr').tap();
+    await sheet.locator('.ph-row', { hasText: 'One above the other' }).tap();
+    await page.waitForSelector('.leaf-rowbar');
+    await page.waitForTimeout(400);
+    const boxes = await page.locator('.leaf').evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).map((r) => ({ top: r.top, bottom: r.bottom, width: r.width })));
+    assert.equal(boxes.length, 2, 'a row each');
+    assert.ok(boxes[1].top >= boxes[0].bottom - 1 && boxes[1].width === boxes[0].width, 'the second under the first, as wide');
+    assert.equal(await page.locator('.verse-under').count(), 0, 'and not under each verse as well');
+
+    // The rows move together, verse for verse.
+    await page.locator('.leaf-scroll').first().evaluate((el) => el.scrollBy(0, 400));
+    await page.waitForTimeout(500);
+    const tops = await page.locator('.leaf-scroll').evaluateAll((els) => els.map((el) => {
+      const edge = el.getBoundingClientRect().top + 8;
+      return [...el.querySelectorAll('.vblock')].find((v) => v.getBoundingClientRect().bottom >= edge)?.dataset.verse;
+    }));
+    assert.equal(tops[0], tops[1], 'the same verse at the top of both');
+
+    // Dragged up, the row is taller, and the height is kept.
+    const share = () => page.evaluate(() => Number(document.querySelector('.panes').style.getPropertyValue('--beside-share')));
+    const before = await share();
+    const grip = await page.locator('.leaf-rowbar-grip').boundingBox();
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(grip.x + grip.width / 2, grip.y - 120, { steps: 4 });
+    await page.mouse.up();
+    assert.ok(await share() > before + 0.05, 'taller');
+
+    // Dragged down past the least, it is closed. (Keeping the height drew the rows again.)
+    await page.waitForTimeout(400);
+    await page.waitForSelector('.leaf-rowbar-grip');
+    const again = await page.locator('.leaf-rowbar-grip').boundingBox();
+    await page.mouse.move(again.x + again.width / 2, again.y + again.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(again.x + again.width / 2, 800, { steps: 4 });
+    await page.mouse.up();
+    await page.waitForFunction(() => document.querySelectorAll('.leaf').length === 1);
+
+    // And by its own button; then back to under each verse, as it was.
+    await page.locator('.ph-tr').tap();
+    await sheet.locator('.ph-row', { hasText: 'Read another alongside' }).tap();
+    await page.waitForSelector('.leaf-rowbar');
+    await page.locator('.ph-tr').tap();
+    await sheet.locator('.ph-row', { hasText: 'Under each verse' }).tap();
+    await page.waitForSelector('.verse-under');
+    await page.locator('.ph-tr').tap();
+    await sheet.locator('[data-beside="kjv1611"]').tap();
+    await page.waitForFunction(() => !document.querySelector('.verse-under'));
+    await page.locator('.leaf-scroll').first().evaluate((el) => el.scrollTo(0, 0));
+  });
+
+  await t.test('a sheet pulled up grows to its tallest and dims the page; pulled back, it rests', async () => {
+    await page.locator('.ph-tr').tap();
+    await sheet.waitFor();
+    await page.waitForTimeout(450);
+    const rest = (await sheet.boundingBox()).height;
+    const pull = async (by) => {
+      const grab = await page.locator('.ph-grab').boundingBox();
+      await page.mouse.move(grab.x + grab.width / 2, grab.y + 6);
+      await page.mouse.down();
+      await page.mouse.move(grab.x + grab.width / 2, grab.y + 6 + by, { steps: 4 });
+      await page.mouse.up();
+      await page.waitForTimeout(450);
+    };
+    await pull(-400);
+    const tall = await sheet.boundingBox();
+    assert.ok(tall.height > rest + 100, 'taller');
+    assert.ok(Math.abs(tall.y + tall.height - 844) <= 1, 'standing on the bottom edge');
+    assert.equal(await page.locator('.ph-scrim').evaluate((el) => el.style.getPropertyValue('--ph-dim')), '1', 'the page behind at its dimmest');
+    await pull(200);
+    assert.ok(Math.abs((await sheet.boundingBox()).height - rest) <= 2, 'back to where it rests');
+    await closeSheet();
+  });
+
   await t.test('a word studied comes up as a sheet over the reading', async () => {
     assert.match(await where(), / 1$/, 'Genesis 1, where History left the reading');
     await page.waitForSelector('.leaf[data-pane="0"] .strongs');

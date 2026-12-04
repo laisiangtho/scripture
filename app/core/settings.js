@@ -137,11 +137,13 @@ export const defaultSettings = Object.freeze({
    */
   paneTabs: false,
   /**
-   * On a phone held upright, translations read alongside stand side by side,
-   * in columns, and not under each verse of the first. On its side a phone
-   * has columns either way.
+   * On a phone held upright, translations read alongside have rows of their
+   * own under the first, each scrolling in step with it, and are not put
+   * under each verse of the first. On its side a phone has columns either way.
    */
   besideUpright: false,
+  /** How much of the height those rows take together, of 1. */
+  besideShare: 0.42,
   /** Show section headings (the translation's `story` and verse titles). */
   headings: true,
   /** Show the cross-reference lines under the verses that carry them. */
@@ -299,7 +301,8 @@ export function parseSettings(raw, { source, category }) {
     readingMeasure: clamp(raw.readingMeasure, READING.measure, defaultSettings.readingMeasure),
     uiSize: clamp(raw.uiSize, READING.ui, defaultSettings.uiSize),
     mode, strongsMode: STRONGS_MODES.includes(raw.strongsMode) ? raw.strongsMode : defaultSettings.strongsMode,
-    interlinear: flag('interlinear'), tour: flag('tour'), paneTabs: flag('paneTabs'), besideUpright: flag('besideUpright'), headings: flag('headings'), xrefs: flag('xrefs'),
+    interlinear: flag('interlinear'), tour: flag('tour'), paneTabs: flag('paneTabs'), besideUpright: flag('besideUpright'),
+    besideShare: clamp(raw.besideShare, { min: 0.2, max: 0.7 }, defaultSettings.besideShare), headings: flag('headings'), xrefs: flag('xrefs'),
     sourceFormat: SOURCE_FORMATS.includes(raw.sourceFormat) ? raw.sourceFormat : defaultSettings.sourceFormat,
     readingFont: READING_FONTS.includes(raw.readingFont) ? raw.readingFont : defaultSettings.readingFont,
     restoreTabs: flag('restoreTabs'), motion: flag('motion'),

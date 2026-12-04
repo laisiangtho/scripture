@@ -131,20 +131,21 @@ body[data-phone] .ph-where:lang(my), body[data-phone] .ph-where:lang(mya),
 html:lang(my) body[data-phone] .ph-row-t, html:lang(my) body[data-phone] .ph-act span { line-height: 1.95; }
 
 /* Sheets */
-body[data-phone] .ph-scrim { display: block; position: fixed; inset: 0; z-index: 60; background: rgba(10, 8, 20, .42); opacity: 0; pointer-events: none; transition: opacity .25s ease; }
+body[data-phone] .ph-scrim { display: block; position: fixed; inset: 0; z-index: 60; background: rgba(10, 8, 20, calc(.42 + .3 * var(--ph-dim, 0))); opacity: 0; pointer-events: none; transition: opacity .25s ease, background-color .25s ease; }
+body[data-phone] .ph-scrim.is-drag { transition: none; }
 body[data-phone] .ph-scrim.is-on { opacity: 1; pointer-events: auto; }
 body[data-phone] .ph-sheet {
-  display: flex; flex-direction: column; position: fixed; z-index: 61; left: 8px; right: 8px;
-  bottom: calc(8px + env(safe-area-inset-bottom, 0px) + var(--ph-kb, 0px)); max-height: calc(94% - var(--ph-kb, 0px));
+  display: flex; flex-direction: column; position: fixed; z-index: 61; left: 0; right: 0;
+  bottom: var(--ph-kb, 0px); max-height: calc(94% - var(--ph-kb, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px);
   background: var(--ph-ground); color: var(--text-normal); font-family: var(--font-ui);
-  border: .5px solid var(--border); border-radius: 34px; box-shadow: 0 -8px 30px rgba(10, 8, 20, .22);
+  border: .5px solid var(--border); border-bottom: 0; border-radius: 28px 28px 0 0; box-shadow: 0 -8px 30px rgba(10, 8, 20, .22);
   transform: translateY(calc(100% + 24px));
   transition: transform .3s cubic-bezier(.2, .8, .2, 1), height .3s cubic-bezier(.2, .8, .2, 1), border-radius .3s;
 }
 body[data-phone] .ph-sheet.is-on { transform: translateY(0); }
 body[data-phone] .ph-sheet.is-drag { transition: none; }
-/* At full height a sheet takes the screen's edges, as a page of its own. */
-body[data-phone] .ph-sheet.is-full { left: 0; right: 0; bottom: var(--ph-kb, 0px); border-radius: 34px 34px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
+/* A sheet stands on the bottom edge of the screen, and is round only at the
+   top; at full height it is the same, taller. */
 .ph-grab { flex: 0 0 auto; width: 100%; min-height: 24px; padding: 8px 0 4px; background: none; touch-action: none; }
 .ph-grab:disabled { cursor: default; }
 .ph-grab:focus-visible::before { outline: 2px solid var(--accent-2); outline-offset: 3px; }
@@ -442,6 +443,58 @@ body[data-phone].ph-tracking .ph-nav { transition: none; }
   body[data-phone][data-phone-view="page"] .leaf-scroll,
   body[data-phone][data-phone-view="page"] .leaf-pane > .pane-view > .pane-body { padding-top: calc(48px + env(safe-area-inset-top, 0px)); }
   body[data-phone] .toasts { bottom: calc(62px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* ---- translations in rows of their own (upright) -----------------------------
+   The first on top; each other in a row under it (shell/workspace.js,
+   rowBar). Between two rows there is only an edge with a grip on it; the
+   row's own controls float at its top as the first translation's do over
+   it: its name, which changes it, and a button that closes it. Each row
+   scrolls, in step with the first.
+
+   The grip is dragged: up, and the row grows to the most the screen gives
+   it while the first translation dims; down past the least, and the row
+   fades, and letting go closes it. */
+body[data-phone] .panes.is-rows { flex-direction: column; }
+body[data-phone] .panes.is-rows > .leaf { flex: 1 1 0%; min-height: 0; min-width: 0; }
+body[data-phone] .panes.is-rows > .leaf[data-role="compare"] {
+  flex: 0 0 calc(var(--beside-share, .42) * 100% / var(--beside-count, 1));
+  opacity: calc(1 - var(--beside-fade, 0) * .75);
+  transition: flex-basis .28s cubic-bezier(.2, .8, .2, 1), opacity .2s ease;
+}
+body[data-phone] .panes.is-rows > .leaf:first-child { opacity: calc(1 - var(--beside-dim, 0) * .55); transition: opacity .2s ease; }
+body[data-phone] .panes.is-rows.is-row-drag > .leaf { transition: none; }
+body[data-phone] .panes.is-rows > .leaf:first-child .leaf-scroll { padding-bottom: 24px; }
+/* The row's name is on its control: the chapter's heading is said once, by the first. */
+body[data-phone] .panes.is-rows > .leaf[data-role="compare"] .ch-head { display: none; }
+body[data-phone] .panes.is-rows > .leaf[data-role="compare"] .leaf-scroll { padding-top: 50px; }
+body[data-phone] .panes.is-rows > .leaf[data-role="compare"] .note { padding-top: 0; }
+body[data-phone] .panes.is-rows > .leaf[data-role="compare"]:not(:last-child) .leaf-scroll { padding-bottom: 24px; }
+.leaf-rowbar { display: none; }
+body[data-phone] .leaf-rowbar {
+  display: block; flex: 0 0 0; position: relative; z-index: 6; height: 0;
+  border-top: .5px solid var(--border); box-shadow: 0 -10px 24px rgba(10, 8, 20, .10);
+}
+/* The grip: a short bar on the edge, in a strip a finger can take hold of. */
+.leaf-rowbar-grip {
+  position: absolute; left: 50%; top: -17px; width: 96px; height: 34px; margin-left: -48px; padding: 0; border: 0; background: none;
+  touch-action: none; cursor: row-resize; -webkit-tap-highlight-color: transparent;
+}
+.leaf-rowbar-grip::before {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 40px; height: 5px; margin: -2.5px 0 0 -20px; border-radius: 99px;
+  background: var(--bg-primary); box-shadow: 0 0 0 .5px var(--border), 0 1px 4px rgba(10, 8, 20, .18); transition: width .15s ease, margin .15s ease, background-color .15s ease;
+}
+.is-row-drag .leaf-rowbar-grip::before, .leaf-rowbar-grip:focus-visible::before { width: 56px; margin-left: -28px; background: var(--text-muted); }
+.leaf-rowbar-grip:focus-visible { outline: none; }
+body[data-phone] .leaf-rowbar-name, body[data-phone] .leaf-rowbar-x { position: absolute; top: 10px; height: 34px; color: var(--text-normal); font-family: var(--font-ui); }
+body[data-phone] .leaf-rowbar-name { left: var(--ph-edge); display: inline-flex; align-items: center; gap: 4px; max-width: 62%; padding: 0 12px 0 14px; font-size: 14px; font-weight: 700; }
+.leaf-rowbar-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.leaf-rowbar-name svg { width: 13px; height: 13px; color: var(--text-muted); transform: rotate(90deg); flex: 0 0 auto; }
+body[data-phone] .leaf-rowbar-x { right: var(--ph-edge); width: 34px; display: grid; place-items: center; padding: 0; color: var(--text-muted); }
+.leaf-rowbar-x svg { width: 17px; height: 17px; }
+.leaf-rowbar-name:active, .leaf-rowbar-x:active { opacity: .6; }
+@media (prefers-reduced-motion: reduce) {
+  body[data-phone] .panes.is-rows > .leaf { transition: none; }
 }
 
 /* The sign-in card at the head of More. */

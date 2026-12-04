@@ -380,18 +380,29 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   const behind = () => [chrome.element, nav, rootTitle, tabs, screen];
   let opener = null;
 
+  /** The most a sheet may stand: the screen, less the room at its top. */
+  const tallest = () => Math.round(window.innerHeight * 0.94);
+  /** A sheet no taller than this, let go of, is put away; so is one pulled this far under where it rests. */
+  const LEAST = 150;
+  const PULL = 90;
+  /** How far the page behind is dimmed: 0 at a sheet's resting height, 1 at its tallest. */
+  const dim = (value) => scrim.style.setProperty('--ph-dim', String(Math.max(0, Math.min(1, value))));
+
   function setDetent(next) {
     detent = next;
     sheet.classList.toggle('is-full', next === 'full');
-    sheet.style.height = next === 'auto' ? '' : next === 'full' ? '94%' : '56%';
+    sheet.style.height = next === 'full' ? `${tallest()}px` : next === 'half' ? '56%' : '';
+    dim(next === 'full' ? 1 : 0);
     grab.hidden = false;
-    grab.disabled = next === 'auto';
+    grab.disabled = false;
     grab.setAttribute('aria-label', L(next === 'full' ? 'mob.collapse' : 'mob.expand'));
-    if (next === 'auto') grab.removeAttribute('aria-expanded'); else grab.setAttribute('aria-expanded', String(next === 'full'));
+    grab.setAttribute('aria-expanded', String(next === 'full'));
   }
+  /** Where a sheet rests when it is not at its tallest: as tall as what it holds, or half the screen. */
+  let rest = 'auto';
   function toggleDetent() {
-    if (detent === 'auto' || dragged) return;
-    setDetent(detent === 'full' ? 'half' : 'full');
+    if (dragged) return;
+    setDetent(detent === 'full' ? rest : 'full');
   }
 
   function openSheet(title, content, { tall = false, closed = null } = {}) {
@@ -401,7 +412,8 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     sheetTitle.textContent = title;
     fill(sheetBody, ...content);
     sheetBody.scrollTop = 0;
-    setDetent(tall ? 'half' : 'auto');
+    rest = tall ? 'half' : 'auto';
+    setDetent(rest);
     sheet.style.transform = '';
     sheet.inert = false;
     for (const el of behind()) el.inert = true;
@@ -428,7 +440,11 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   }
   window.addEventListener('keydown', (event) => { if (event.key === 'Escape' && sheetOpen()) { event.stopPropagation(); closeSheet(); } }, true);
 
-  // Pulled down, a sheet is put away; a tall one pulls up to the full screen.
+  // A sheet follows the finger on its handle. Pulled up, it grows to the
+  // tallest the screen gives it, and the page behind dims as it does; let go
+  // past half way there, it stays at its tallest. Pulled down, it shrinks,
+  // and the page comes back; let go at or under the least height, or pulled
+  // well under where it rests, it is put away.
   let drag = null;
   /** A drag just ended on the handle: the click that follows it is not a press. */
   let dragged = false;
@@ -436,29 +452,35 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     handle.addEventListener('pointerdown', (event) => {
       if (event.target.closest('.ph-done')) return;
       dragged = false;
-      drag = { y: event.clientY, height: sheet.offsetHeight };
+      const height = sheet.offsetHeight;
+      // Where it rests: its own height, unless it is at its tallest now.
+      const base = detent === 'full' ? Math.min(height, Math.round(window.innerHeight * 0.56)) : height;
+      drag = { y: event.clientY, height, base, top: Math.max(tallest(), height), now: height };
       sheet.classList.add('is-drag');
+      scrim.classList.add('is-drag');
       handle.setPointerCapture(event.pointerId);
     });
     handle.addEventListener('pointermove', (event) => {
       if (!drag) return;
-      const dy = event.clientY - drag.y;
-      if (dy > 0) sheet.style.transform = `translateY(${dy}px)`;
-      else if (detent !== 'auto') sheet.style.height = `${Math.min(drag.height - dy, window.innerHeight * 0.94)}px`;
+      drag.now = Math.max(60, Math.min(drag.top, drag.height - (event.clientY - drag.y)));
+      sheet.style.height = `${drag.now}px`;
+      // Dimmer above where it rests, and the page showing through below it.
+      dim(drag.top > drag.base ? (drag.now - drag.base) / (drag.top - drag.base) : 0);
+      scrim.style.opacity = String(Math.max(0.15, Math.min(1, drag.now / drag.base)));
     });
     const end = (event) => {
       if (!drag) return;
-      const dy = event.clientY - drag.y;
+      const { now, base, top, height } = drag;
+      const moved = event.clientY - drag.y;
       drag = null;
-      dragged = Math.abs(dy) > 6;
+      dragged = Math.abs(moved) > 6;
       setTimeout(() => { dragged = false; }, 0);
       sheet.classList.remove('is-drag');
-      sheet.style.transform = '';
-      if (dy > 90) {
-        if (detent === 'full') setDetent('half'); else closeSheet();
-      } else if (dy < -50 && detent !== 'auto') {
-        setDetent('full');
-      } else if (detent !== 'auto') setDetent(detent);
+      scrim.classList.remove('is-drag');
+      scrim.style.opacity = '';
+      if (now <= LEAST || now < base - PULL) { sheet.style.height = `${height}px`; closeSheet(); return; }
+      if (top > base && now > base + (top - base) / 2) setDetent('full');
+      else setDetent(rest);
     };
     handle.addEventListener('pointerup', end);
     handle.addEventListener('pointercancel', end);
@@ -512,17 +534,17 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
       // Translations read alongside: under each verse of the first. A press takes one away.
       ...group(L('mob.alongside'), beside.map((id, i) => h('button', {
         class: 'ph-row', dataset: { beside: id }, 'aria-label': `${L('cmd.closeParallel')}: ${named(id)?.info.name ?? id}`,
-        onclick: () => { closeSheet(); workspace.closePane(i + 1); },
+        onclick: () => { closeSheet(); showBar(); workspace.closePane(i + 1); },
       },
       h('span', { class: 'ph-row-t', lang: named(id)?.info.language?.name ?? null }, named(id)?.info.name ?? id),
       h('span', { class: 'ph-row-x' }, icon('x'))))),
       // Two ways to read them together upright; on its side a phone has columns.
       ...(beside.length ? group(L('mob.alongsideAs'), [
-        row({ glyph: 'lay-list', title: L('mob.alongsideUnder'), chevron: false, check: !state.get().besideUpright, onclick: () => { closeSheet(); state.set({ besideUpright: false }); workspace.render(); } }),
-        row({ glyph: 'add-pane', title: L('mob.alongsideBeside'), chevron: false, check: Boolean(state.get().besideUpright), onclick: () => { closeSheet(); state.set({ besideUpright: true }); workspace.render(); } }),
+        row({ glyph: 'lay-list', title: L('mob.alongsideUnder'), chevron: false, check: !state.get().besideUpright, onclick: () => { closeSheet(); showBar(); state.set({ besideUpright: false }); workspace.render(); } }),
+        row({ glyph: 'add-pane', title: L('mob.alongsideBeside'), chevron: false, check: Boolean(state.get().besideUpright), onclick: () => { closeSheet(); showBar(); state.set({ besideUpright: true }); workspace.render(); } }),
       ]) : []),
       h('div', { class: 'ph-list' },
-        alongside && installed.length > 1 ? row({ glyph: 'add-pane', title: L('mob.addAlongside'), onclick: () => { closeSheet(); alongside.run(); } }) : null,
+        alongside && installed.length > 1 ? row({ glyph: 'add-pane', title: L('mob.addAlongside'), onclick: () => { closeSheet(); showBar(); alongside.run(); } }) : null,
         row({ glyph: 'library', title: L('lib.getMore'), onclick: () => go('library') })),
     ]);
   }
@@ -617,6 +639,11 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   let rebase = 0;
   let touching = false;
   let idle = null;
+  /**
+   * The bars back in place, and kept there while a page drawn again is put
+   * back where it was: that scroll is not the reader reading on.
+   */
+  function showBar() { rebase = performance.now() + 600; setOff(0); }
   function setOff(value, tracking = false) {
     off = Math.max(0, Math.min(TRAVEL, value));
     body.classList.toggle('ph-tracking', tracking);
@@ -741,7 +768,9 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     go,
     systemBack,
     /** The tab bar brought back into view, for whatever is about to point at it. */
-    showBar: () => setOff(0),
+    // The bars back in place, and kept there while a page drawn again is put
+    // back where it was: that scroll is not the reader reading on.
+    showBar,
     /**
      * A page with places inside it takes the Back button first.
      * @param {(() => boolean)|null} fn  true when it went back itself
