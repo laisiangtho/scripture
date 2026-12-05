@@ -540,7 +540,10 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   new MutationObserver((records) => {
     if (!on()) return;
     for (const { target } of records) {
+      // Only the shell's own, which live on the page's body; a feature's
+      // panels (the card studio's) have their own place on a phone.
       if (!(target instanceof HTMLElement) || !target.matches(POPOVERS)) continue;
+      if (target.parentElement !== document.body && lent !== target) continue;
       if (!target.hidden && lent !== target) present(target);
       else if (target.hidden && lent === target) closeSheet();
     }
