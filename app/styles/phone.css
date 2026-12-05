@@ -4,7 +4,7 @@
    glass, set in from the edges, and what is chosen or done arrives as a
    sheet from the bottom, set in the same way. */
 
-.ph-nav, .ph-tabs, .ph-screen, .ph-scrim, .ph-sheet { display: none; }
+.ph-nav, .ph-tabs, .ph-screen, .ph-scrim, .ph-sheet, .ph-place { display: none; }
 
 body[data-phone] {
   --ph-edge: 12px;
@@ -428,29 +428,99 @@ body[data-phone].ph-tracking .ph-nav { transition: none; }
 @media (prefers-reduced-motion: reduce) { body[data-phone] .ph-nav { transition: none; } }
 
 /* ---- a phone on its side ----------------------------------------------------
-   Short and wide: height is what there is least of. The bars are lower and
-   the tab bar no wider than it is upright, in the middle; with the scroll
-   both are gone, and the page has the whole screen but the cut-out's side. */
+   Short and wide: height is what there is least of, and every bar costs
+   reading. Three rules carry every page:
+   - one slim bar at the top, the tabs at its start and the page's own
+     controls after them, leaving as the page is read and coming back with a
+     little scroll up; only the place stays, faint, at the top edge;
+   - the text keeps the line length it has upright, in the middle, and two
+     translations are two such columns;
+   - the width goes to columns where a page is a list or a set of choices,
+     and a sheet stands in the middle at the width it has upright. */
 @media (orientation: landscape) {
   body[data-phone] {
-    --ph-left: max(12px, env(safe-area-inset-left, 0px));
-    --ph-right: max(12px, env(safe-area-inset-right, 0px));
+    --ph-left: max(16px, env(safe-area-inset-left, 0px));
+    --ph-right: max(16px, env(safe-area-inset-right, 0px));
     --ph-top: calc(6px + env(safe-area-inset-top, 0px));
     --ph-bottom: max(6px, calc(env(safe-area-inset-bottom, 0px) - 12px));
+    --ph-bar-h: 38px;
+    --ph-tabs-w: 214px;
+    --ph-bar-w: min(100% - var(--ph-left) - var(--ph-right), 820px);
+    --ph-bar-x: calc((100% - var(--ph-bar-w)) / 2 + (var(--ph-left) - var(--ph-right)) / 2);
   }
-  body[data-phone] .ph-nav { left: var(--ph-left); right: var(--ph-right); }
-  body[data-phone] .ph-nav .ph-glass { height: 36px; }
-  body[data-phone] .ph-nav .ph-btn { height: 36px; min-width: 40px; }
-  body[data-phone] .ph-tabs { left: 50%; right: auto; width: min(360px, calc(100% - var(--ph-left) - var(--ph-right))); margin-left: max(-180px, calc((100% - var(--ph-left) - var(--ph-right)) / -2)); padding: 4px; }
-  body[data-phone] .ph-tabs .ph-tab { height: 38px; }
-  body[data-phone] .ph-tabs .ph-tab svg { width: 23px; height: 23px; }
-  body[data-phone] .panes { padding-left: calc(var(--ph-left) - 12px); padding-right: calc(var(--ph-right) - 12px); }
-  body[data-phone] .ph-screen { padding-left: calc(var(--ph-left) + 4px); padding-right: calc(var(--ph-right) + 4px); }
-  body[data-phone] .leaf-scroll, body[data-phone] .leaf-pane > .pane-view > .pane-body { padding-bottom: calc(60px + env(safe-area-inset-bottom, 0px)); }
+  /* The one bar: a single sheet of glass behind the tabs and the controls. */
+  body[data-phone]::before {
+    content: ""; position: fixed; z-index: 44; top: var(--ph-top); left: var(--ph-bar-x); width: var(--ph-bar-w); height: var(--ph-bar-h);
+    border-radius: 99px; background: var(--ph-glass, color-mix(in srgb, var(--bg-primary) 86%, transparent));
+    border: .5px solid var(--border); box-shadow: 0 2px 10px rgba(10, 8, 20, .06);
+    -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5);
+    transform: translateY(calc(var(--ph-off, 0) * -1px)); opacity: calc(1 - var(--ph-off, 0) / 60);
+    transition: transform .3s cubic-bezier(.2, .8, .2, 1), opacity .2s ease; pointer-events: none;
+  }
+  body[data-phone].ph-tracking::before { transition: none; }
+  body[data-phone] .ph-tabs {
+    top: var(--ph-top); bottom: auto; left: var(--ph-bar-x); right: auto; width: var(--ph-tabs-w); height: var(--ph-bar-h);
+    padding: 3px; gap: 2px; background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+    transform: translateY(calc(var(--ph-off, 0) * -1px)); opacity: calc(1 - var(--ph-off, 0) / 60);
+  }
+  body[data-phone] .ph-tabs .ph-tab { height: 32px; }
+  body[data-phone] .ph-tabs .ph-tab svg { width: 20px; height: 20px; }
+  body[data-phone] .ph-tabs .ph-tab-avatar { width: 22px; height: 22px; }
+  body[data-phone] .ph-nav {
+    top: var(--ph-top); left: calc(var(--ph-bar-x) + var(--ph-tabs-w)); right: auto; width: calc(var(--ph-bar-w) - var(--ph-tabs-w)); height: var(--ph-bar-h);
+    gap: 4px; padding-right: 3px;
+  }
+  body[data-phone] .ph-nav .ph-glass { height: 32px; background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  body[data-phone] .ph-nav .ph-btn { height: 32px; min-width: 38px; }
+  body[data-phone] .ph-nav .ph-where, body[data-phone] .ph-nav .ph-title { font-size: 15px; padding: 0 10px; }
+  body[data-phone] .ph-big { display: none !important; }
+  /* A page's name stands in the bar, where the reading has its place. */
+  body[data-phone] .ph-root-title:not(:empty) {
+    top: var(--ph-top); left: calc(var(--ph-bar-x) + var(--ph-tabs-w)); right: auto; width: calc(var(--ph-bar-w) - var(--ph-tabs-w) * 2); height: var(--ph-bar-h);
+    margin: 0; padding: 0; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 650; letter-spacing: 0;
+    background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; opacity: calc(1 - var(--ph-off, 0) / 60);
+    transform: translateY(calc(var(--ph-off, 0) * -1px));
+  }
+  /* Where the reader is, once the bar has gone. */
+  body[data-phone] .ph-place {
+    display: block; position: fixed; z-index: 43; top: calc(4px + env(safe-area-inset-top, 0px)); left: 0; right: 0; text-align: center;
+    padding: 0 0 12px; background: linear-gradient(var(--bg-primary) 55%, transparent);
+    font: 600 11.5px var(--font-ui); letter-spacing: .02em; color: var(--text-faint, var(--text-muted)); pointer-events: none;
+    opacity: calc(var(--ph-off, 0) / 96); transition: opacity .2s ease;
+  }
+
+  /* The text: the line length it has upright, in the middle. */
+  body[data-phone] .panes { padding-left: var(--ph-left); padding-right: var(--ph-right); }
+  body[data-phone] .panes > .leaf[data-pane] .note { max-width: 36em; margin-inline: auto; padding-inline: 20px; }
+  body[data-phone] .panes > .leaf[data-pane]:not(:only-of-type) .note { padding-inline: 14px; }
+  body[data-phone] .leaf-divider { width: .5px; margin: calc(var(--ph-bar-h) + 18px) 0 0; background: var(--border); }
+  /* Two translations: the second names itself over its column. */
+  body[data-phone] .panes > .leaf[data-role="compare"] .ch-head { display: none; }
+  body[data-phone] .leaf-scroll, body[data-phone] .leaf-pane > .pane-view > .pane-body { padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)); }
   body[data-phone][data-phone-view="read"] .leaf-scroll,
   body[data-phone][data-phone-view="page"] .leaf-scroll,
-  body[data-phone][data-phone-view="page"] .leaf-pane > .pane-view > .pane-body { padding-top: calc(48px + env(safe-area-inset-top, 0px)); }
-  body[data-phone] .toasts { bottom: calc(62px + env(safe-area-inset-bottom, 0px)); }
+  body[data-phone][data-phone-view="page"] .leaf-pane > .pane-view > .pane-body,
+  body[data-phone][data-phone-view="root"] .leaf-scroll,
+  body[data-phone][data-phone-view="root"] .leaf-pane > .pane-view > .pane-body { padding-top: calc(var(--ph-bar-h) + 14px + env(safe-area-inset-top, 0px)); }
+  body[data-phone] .ph-screen { padding: calc(var(--ph-bar-h) + 18px + env(safe-area-inset-top, 0px)) var(--ph-right) 28px var(--ph-left); }
+  body[data-phone] #app::after { display: none; }
+  body[data-phone] .toasts { bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
+
+  /* Lists use the width: More, Study, Settings in two columns. */
+  body[data-phone] .ph-screen > .ph-cols { display: block; columns: 2; column-gap: 18px; max-width: 900px; margin: 0 auto; }
+  body[data-phone] .ph-screen > .ph-cols > * { break-inside: avoid; }
+  body[data-phone] .ph-screen > .ph-cols > .ph-signin { margin-bottom: 18px; }
+  body[data-phone] .ph-screen > .ph-cols > .ph-group-h:first-child { margin-top: 0; }
+  /* The Library: its translations in two columns of cards. */
+  body[data-phone] .library-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+  /* Search: the field and its filters beside the results. */
+  body[data-phone] .search-pane { display: grid; grid-template-columns: minmax(220px, 34%) minmax(0, 1fr); column-gap: 18px; align-items: start; }
+  body[data-phone] .search-pane > * { grid-column: 1; }
+  body[data-phone] .search-pane > .search-results, body[data-phone] .search-pane > .empty-hint { grid-column: 2; grid-row: 1 / span 40; margin-top: 0; }
+  body[data-phone] .search-pane .search-field { position: static; transform: none; }
+
+  /* A sheet stands in the middle, as wide as it is upright. */
+  body[data-phone] .ph-sheet { left: max(var(--ph-left), calc(50% - 230px)); right: max(var(--ph-right), calc(50% - 230px)); max-height: calc(100% - 12px - env(safe-area-inset-top, 0px)); }
 }
 
 /* ---- the second translation's sheet (upright) ---------------------------------

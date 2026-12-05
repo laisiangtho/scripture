@@ -97,7 +97,9 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   const dockName = h('button', { class: 'ph-ps-name', type: 'button', 'aria-haspopup': 'dialog' });
   const dock = h('div', { class: 'ph-ps', role: 'toolbar', 'aria-label': L('mob.dock') },
     h('span', { class: 'ph-ps-grip', 'aria-hidden': 'true' }), dockPrev, dockName, dockNext);
-  body.append(nav, rootTitle, dock, tabs, screen, scrim, sheet);
+  // On its side, where the reader is, faint at the top edge once the bar has gone.
+  const place = h('div', { class: 'ph-place', 'aria-hidden': 'true' });
+  body.append(nav, rootTitle, place, dock, tabs, screen, scrim, sheet);
 
   const glass = (...children) => h('div', { class: 'ph-glass ph-group' }, ...children);
   const navButton = (label, content, onclick, extra = '') => h('button', {
@@ -276,6 +278,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
 
   function paintReadNav() {
     const { book, chapter } = state.get();
+    place.textContent = `${workspace.bookName(book)} ${workspace.number(chapter)} · ${workspace.primaryName()}`;
     fill(nav,
       glass(navButton(L('cmd.translation'), h('span', { class: 'ph-pill' }, workspace.primaryName()), openTranslations, 'ph-tr')),
       h('button', {
@@ -296,9 +299,11 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
       const docs = STUDY_DOCS.map((id) => registry.getDoc(id)).filter(Boolean);
       fill(screen,
         h('h1', { class: 'ph-big' }, L('mob.study')),
-        ...group('', [...panes.map((pane) => [pane.id, paneRow(pane)]), ...docs.map((doc) => [doc.id, docRow(doc)])]
-          .sort(([a], [b]) => (STUDY_FIRST.includes(b) ? 1 : 0) - (STUDY_FIRST.includes(a) ? 1 : 0)).map(([, el]) => el)),
-        ...group(L('mob.history'), historyRows(8)));
+        // In one column upright; on its side, two (phone.css).
+        h('div', { class: 'ph-cols' },
+          ...group('', [...panes.map((pane) => [pane.id, paneRow(pane)]), ...docs.map((doc) => [doc.id, docRow(doc)])]
+            .sort(([a], [b]) => (STUDY_FIRST.includes(b) ? 1 : 0) - (STUDY_FIRST.includes(a) ? 1 : 0)).map(([, el]) => el)),
+          ...group(L('mob.history'), historyRows(8))));
       return;
     }
     const guide = registry.panes().find((pane) => pane.id === 'guide');
@@ -307,9 +312,10 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     const tools = docs.filter((doc) => !first.includes(doc.id));
     fill(screen,
       h('h1', { class: 'ph-big' }, L('mob.more')),
-      ...(accountOn() && !ctx.account.member ? [accountRow()] : group('', [accountRow()].filter(Boolean))),
-      ...group('', [guide ? paneRow(guide) : null, ...tools.map(docRow)].filter(Boolean)),
-      ...group(L('app.name'), first.map((id) => registry.getDoc(id)).filter(Boolean).map(docRow)));
+      h('div', { class: 'ph-cols' },
+        ...(accountOn() && !ctx.account.member ? [accountRow()] : group('', [accountRow()].filter(Boolean))),
+        ...group('', [guide ? paneRow(guide) : null, ...tools.map(docRow)].filter(Boolean)),
+        ...group(L('app.name'), first.map((id) => registry.getDoc(id)).filter(Boolean).map(docRow))));
   }
 
   // --- the account ------------------------------------------------------------------
