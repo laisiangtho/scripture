@@ -74,3 +74,27 @@ export async function call(what, url, init) {
   }
   return text ? JSON.parse(text) : {};
 }
+
+/**
+ * Commits an edit. Where the app has changes in the Play Console that only
+ * the Console can send for review (a declaration answered there, say), Play
+ * refuses to send the edit for review itself and asks for it to be committed
+ * with changesNotSentForReview: it is then committed that way, and the run
+ * says plainly that it waits in the Console (Publishing overview, "Send
+ * changes for review") until someone sends it.
+ * @param {string} editUrl
+ * @param {{ authorization: string }} headers
+ * @returns {Promise<boolean>} true when Play took it for review, false when it waits in the Console
+ */
+export async function commit(editUrl, headers) {
+  const res = await fetch(`${editUrl}:commit`, { method: 'POST', headers });
+  const text = await res.text();
+  if (res.ok) return true;
+  if (res.status === 400 && text.includes('changesNotSentForReview')) {
+    await call('Committing the edit, not sent for review', `${editUrl}:commit?changesNotSentForReview=true`, { method: 'POST', headers });
+    const note = 'Committed, but not sent for review: the app has changes in the Play Console that only the Console can send. Send them in the Play Console, Publishing overview, "Send changes for review".';
+    console.log(process.env.GITHUB_ACTIONS ? `::warning title=Play::${note}` : note);
+    return false;
+  }
+  return fail(`Committing the edit: ${res.status}\n${text}`);
+}

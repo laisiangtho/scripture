@@ -25,7 +25,7 @@
  * to know a new account; until then every call answers 403.
  */
 import { readFile, stat } from 'node:fs/promises';
-import { API, PACKAGE, UPLOAD, account, auth as signIn, call, fail as stop } from './lib/play.mjs';
+import { API, PACKAGE, UPLOAD, account, auth as signIn, call, commit, fail as stop } from './lib/play.mjs';
 
 const TRACKS = ['internal', 'alpha', 'beta', 'production'];
 
@@ -74,5 +74,5 @@ await call(`Releasing on ${track}`, `${editUrl}/tracks/${track}`, {
   headers: { ...auth, 'content-type': 'application/json' },
   body: JSON.stringify({ track, releases: [{ versionCodes: [code], ...(rollout < 100 ? { status: 'inProgress', userFraction: rollout / 100 } : { status: 'completed' }), ...(notes ? { releaseNotes: [{ language: 'en-US', text: notes }] } : {}) }] }),
 });
-await call('Committing the edit', `${editUrl}:commit`, { method: 'POST', headers: auth });
+await commit(editUrl, auth);
 console.log(`on ${track}: version code ${code}${rollout < 100 ? `, to ${rollout}% of users` : ''}`);

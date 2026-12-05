@@ -25,7 +25,7 @@
  * change is printed and the edit deleted. Play reviews a change as it does
  * one made in the Console.
  */
-import { API, account, auth as signIn, call, fail as stop } from './lib/play.mjs';
+import { API, account, auth as signIn, call, commit, fail as stop } from './lib/play.mjs';
 import { result } from './lib/result.mjs';
 
 const TRACKS = ['internal', 'alpha', 'beta', 'production'];
@@ -89,8 +89,7 @@ async function put(name, list) {
     return;
   }
   await call(`Changing ${name}`, `${editUrl}/tracks/${name}`, { method: 'PUT', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify({ track: name, releases: list }) });
-  await call('Committing the edit', `${editUrl}:commit`, { method: 'POST', headers: auth });
-  console.log(`Committed: Play reviews the change to ${name}.`);
+  if (await commit(editUrl, auth)) console.log(`Committed: Play reviews the change to ${name}.`);
 }
 
 /** The releases of a track that stay as they are beside a changed one: drafts. */
