@@ -217,7 +217,17 @@ export function createShell(root, ctx) {
     chrome.start();
     wireKeys();
 
-    ctx.state.subscribe(() => { refresh(); });
+    // How far the second translation is brought up, and how tall it was left,
+    // change only its sheet: drawing the reading again for them would put
+    // both translations back where they were, under the reader's finger.
+    const QUIET = new Set(['besideOpen', 'besideShare', 'besideLast']);
+    let seen = ctx.state.get();
+    ctx.state.subscribe((value) => {
+      const changed = Object.keys(value).filter((k) => value[k] !== seen[k]);
+      seen = value;
+      if (changed.length && changed.every((k) => QUIET.has(k))) { phone?.rowsDrawn(); return; }
+      refresh();
+    });
     ctx.library.on('change', () => { refresh(); measureStorage(); });
     measureStorage();
     ctx.annotations.on('change', () => workspace.render());

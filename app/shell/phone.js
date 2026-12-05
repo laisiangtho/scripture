@@ -89,13 +89,14 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   const sheet = h('section', { class: 'ph-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'ph-sheet-title', tabindex: '-1' },
     grab, sheetHead, sheetBody);
   sheet.inert = true;
-  // The dock (the reading, upright): a bar over the tab bar that turns the
-  // chapter and holds the second translation. See "the dock" below.
-  const dockPrev = h('button', { class: 'ph-dock-b is-prev', type: 'button', 'aria-label': L('cmd.prev'), title: L('cmd.prev') }, icon('chev'));
-  const dockNext = h('button', { class: 'ph-dock-b is-next', type: 'button', 'aria-label': L('cmd.next'), title: L('cmd.next') }, icon('chev'));
-  const dockSecond = h('button', { class: 'ph-dock-b is-second', type: 'button', 'aria-pressed': 'false', 'aria-label': L('mob.second'), title: L('mob.second') }, icon('add-pane'));
-  const dockGrip = h('span', { class: 'ph-dock-grip', 'aria-hidden': 'true' });
-  const dock = h('div', { class: 'ph-dock ph-glass', role: 'toolbar', 'aria-label': L('mob.dock') }, dockPrev, dockNext, dockGrip, dockSecond);
+  // The second translation's sheet (the reading, upright): its heading, which
+  // waits as a strip over the tab bar, and stands on the row's top edge once
+  // the row is brought up. See "the second translation's sheet" below.
+  const dockPrev = h('button', { class: 'ph-ps-b is-prev', type: 'button', 'aria-label': L('cmd.prev'), title: L('cmd.prev') }, icon('chev'));
+  const dockNext = h('button', { class: 'ph-ps-b is-next', type: 'button', 'aria-label': L('cmd.next'), title: L('cmd.next') }, icon('chev'));
+  const dockName = h('button', { class: 'ph-ps-name', type: 'button', 'aria-haspopup': 'dialog' });
+  const dock = h('div', { class: 'ph-ps', role: 'toolbar', 'aria-label': L('mob.dock') },
+    h('span', { class: 'ph-ps-grip', 'aria-hidden': 'true' }), dockPrev, dockName, dockNext);
   body.append(nav, rootTitle, dock, tabs, screen, scrim, sheet);
 
   const glass = (...children) => h('div', { class: 'ph-glass ph-group' }, ...children);
@@ -394,10 +395,28 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   /** How far the page behind is dimmed: 0 at a sheet's resting height, 1 at its tallest. */
   const dim = (value) => scrim.style.setProperty('--ph-dim', String(Math.max(0, Math.min(1, value))));
 
+  /** Until when a sheet's height is on its way to "as tall as it holds", to be let go to that then. */
+  let heightTimer = null;
+  /**
+   * A height step, travelled to from the height the sheet has now. "As tall
+   * as it holds" cannot be travelled to as such, so its height is measured
+   * and travelled to, and let go once there.
+   */
   function setDetent(next) {
+    const from = sheet.offsetHeight;
     detent = next;
     sheet.classList.toggle('is-full', next === 'full');
-    sheet.style.height = next === 'full' ? `${tallest()}px` : next === 'half' ? '56%' : '';
+    clearTimeout(heightTimer);
+    let to;
+    if (next === 'full') to = tallest();
+    else if (next === 'half') to = Math.round(window.innerHeight * 0.56);
+    else { sheet.style.height = ''; to = sheet.offsetHeight; }
+    if (from > 0 && sheetOpen()) {
+      sheet.style.height = `${from}px`;
+      void sheet.offsetHeight;
+    }
+    sheet.style.height = `${to}px`;
+    if (next === 'auto') heightTimer = setTimeout(() => { if (detent === 'auto' && !drag) sheet.style.height = ''; }, 560);
     dim(next === 'full' ? 1 : 0);
     grab.hidden = false;
     grab.disabled = false;
@@ -746,132 +765,206 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     tint(true);
   }
 
-  // --- the dock: the chapter's turn, and the second translation ---------------
+  // --- the second translation's sheet ----------------------------------------
   //
-  // On the reading, upright, a bar stands over the tab bar: the chapter
-  // before and after, and the second translation. The second translation
-  // lives under that bar, as a sheet that is always there:
+  // On the reading, upright, the second translation lives in a sheet that is
+  // always there. Put away, the sheet is a strip over the tab bar: its name,
+  // with the chapter before and after at its edges; the tab bar stands in it.
+  // Brought up, the same sheet carries the second translation, and the tab
+  // bar has gone down as it came.
   //
-  //   put away    the bar over the tab bar, and nothing more
-  //   brought up  a row under the first translation, the bar on its top edge
-  //
-  // The bar is dragged, or its button pressed. As the row comes up the tab
-  // bar goes down, the same way by as much, and is out of sight once the row
-  // has its least height; put away again, the tab bar is back. The height
-  // the row is left at is kept (besideShare), and so is which translation it
-  // was (besideLast), so the button brings back what was there.
+  // It is dragged from anywhere on it: its heading, or its text when that is
+  // at its top and the finger goes down. Between the strip and its least
+  // height the tab bar goes the other way, as far as the sheet has come up;
+  // let go there and it goes back to the strip, from where it was. Above its
+  // least height it stays where it is let go, up to its most, the first
+  // translation dimming as it nears that. A flick up brings it to where it was
+  // last left; a flick down puts it away.
 
-  /** How much of the height the rows may take, and where a drag lets go of them. */
-  const ROWS = Object.freeze({ min: 0.2, max: 0.74, away: 0.13, dimFrom: 0.5 });
-  /** The share under the finger while the dock is dragged; null when it is not. */
+  /** Shares of the reading's height: the least and the most the sheet stands at, and where the first starts to dim. */
+  const ROWS = Object.freeze({ min: 0.2, max: 0.86, dimFrom: 0.62 });
+  /** The share under the finger while the sheet is dragged; null when it is not. */
   let live = null;
   const upright = () => !window.matchMedia('(orientation: landscape)').matches;
   const second = () => (state.get().parallel ?? []).length > 0;
-  /** Up as a row of its own: a second translation, and rows asked for. */
-  const rowsUp = () => second() && Boolean(state.get().besideUpright) && upright();
+  /** The second translation in a row of its own, upright. */
+  const rowsOn = () => second() && Boolean(state.get().besideUpright) && upright() && chrome.panes.classList.contains('is-rows');
+  const shareNow = () => (rowsOn() && state.get().besideOpen !== false ? state.get().besideShare : 0);
 
-  /** Everything that follows the row's height: the row, the bar on its edge, the tab bar going the other way. */
+  /** Everything that follows the sheet's height: the row, its heading, the tab bar going the other way. */
   function showRows(share) {
     const height = chrome.panes.clientHeight || window.innerHeight;
     const px = Math.round(height * Math.max(0, share));
-    chrome.panes.style.setProperty('--beside-share', String(Math.max(0.001, share)));
+    const least = height * ROWS.min;
+    chrome.panes.style.setProperty('--beside-share', String(Math.max(0, share)));
     chrome.panes.style.setProperty('--beside-dim', String(Math.max(0, Math.min(1, (share - ROWS.dimFrom) / (ROWS.max - ROWS.dimFrom)))));
     body.style.setProperty('--ph-row', `${px}px`);
-    // The tab bar goes down as far as the row has come up, and no further than out of sight.
-    body.style.setProperty('--ph-rows-off', String(Math.max(0, Math.min(TRAVEL, px * 0.9))));
+    // 0 put away, 1 from its least height on: how far the tab bar has gone, and how solid the heading is.
+    const open = Math.max(0, Math.min(1, px / least));
+    body.style.setProperty('--ph-open', String(open));
+    body.style.setProperty('--ph-rows-off', String(open * TRAVEL));
+  }
+
+  /** The installed translations' names, by identify; asked for once and on a miss. */
+  const names = new Map();
+  function paintName() {
+    const s = state.get();
+    const named = [s.parallel?.[0], s.besideLast].find((id) => id && id !== s.translation) ?? null;
+    if (named && !names.has(named)) {
+      ctx.store.list().then((list) => {
+        for (const tr of list) names.set(tr.identify, tr.info.name);
+        if (names.has(named)) paintName();
+      }).catch((err) => console.warn('phone: the translations could not be listed:', err));
+    }
+    const name = named ? names.get(named) ?? '' : L('mob.addAlongside');
+    dockName.replaceChildren(h('span', {}, name), icon('chev'));
+    dockName.setAttribute('aria-label', named ? `${name} — ${L('mob.second')}` : L('mob.addAlongside'));
   }
 
   function rowsDrawn() {
-    const up = rowsUp() && chrome.panes.classList.contains('is-rows');
-    body.dataset.rows = up ? 'on' : 'off';
-    dockSecond.setAttribute('aria-pressed', String(second()));
-    showRows(up ? live ?? state.get().besideShare : 0);
+    paintName();
+    body.dataset.rows = rowsOn() ? 'on' : 'off';
+    if (live === null) showRows(shareNow());
   }
 
-  /** Brings the second translation up: the one that was there, or the next one installed. */
+  /** Brings the second translation up: the one in the row, the one that was there, or the next one installed. */
   async function bringUp() {
     const s = state.get();
+    if (second() && s.besideUpright) { state.set({ besideOpen: true }); return true; }
     const installed = (await ctx.store.list()).map((tr) => tr.identify);
-    const was = s.besideLast;
-    if (!s.besideUpright) state.set({ besideUpright: true });
-    if (was && was !== s.translation && installed.includes(was)) { state.set({ parallel: [was] }); return true; }
+    const was = s.parallel?.[0] ?? s.besideLast;
+    const patch = { besideUpright: true, besideOpen: true };
+    if (was && was !== s.translation && installed.includes(was)) { state.set({ ...patch, parallel: [was] }); return true; }
     if (installed.filter((id) => id !== s.translation).length === 0) { openTranslations(); return false; }
+    state.set(patch);
     await workspace.addPane();
     return true;
   }
 
-  /** Puts it away, remembering which it was. */
+  /** Puts it away to the strip: the translation stays, ready to come back. */
   function putAway() {
-    const [was] = state.get().parallel ?? [];
-    if (!was) return;
     live = null;
-    // Down first, then gone: the row leaves the way it came.
-    chrome.panes.classList.remove('is-row-drag');
-    showRows(0);
-    body.dataset.rows = 'off';
-    setTimeout(() => { state.set({ besideLast: was, parallel: [] }); showBar(); }, 260);
+    state.set({ besideOpen: false, besideLast: state.get().parallel?.[0] ?? state.get().besideLast });
+    rowsDrawn();
   }
 
-  dockPrev.addEventListener('click', () => { if (!dockDragged) workspace.step(-1); });
-  dockNext.addEventListener('click', () => { if (!dockDragged) workspace.step(1); });
-  dockSecond.addEventListener('click', () => {
-    if (dockDragged) return;
-    if (second()) putAway();
+  dockPrev.addEventListener('click', () => { if (!dragged) workspace.step(-1); });
+  dockNext.addEventListener('click', () => { if (!dragged) workspace.step(1); });
+  dockName.addEventListener('click', () => {
+    if (dragged) return;
+    // Put away, the name brings it up; up, it changes which translation it is.
+    if (shareNow() > 0) ctx.shell.openTranslationPicker(1);
     else bringUp();
   });
 
-  // Dragged: anywhere on the bar, its buttons included; a press that did not move is still a press.
-  let dockDrag = null;
-  let dockDragged = false;
-  dock.addEventListener('pointerdown', (event) => {
-    dockDragged = false;
-    dockDrag = { id: event.pointerId, y: event.clientY, from: rowsUp() ? state.get().besideShare : 0, on: false, asked: false, lastY: event.clientY, lastT: event.timeStamp, speed: 0 };
-  });
-  // Followed on the window, not the bar: the finger leaves the bar at once,
-  // and a pointer held to the bar would take its buttons' presses with it.
-  window.addEventListener('pointermove', (event) => {
-    const d = dockDrag;
-    if (!d || event.pointerId !== d.id) return;
-    const dy = event.clientY - d.y;
-    if (!d.on) {
-      if (Math.abs(dy) < 8) return;
-      d.on = true;
-      chrome.panes.classList.add('is-row-drag');
-      body.classList.add('ph-row-drag');
-    }
-    const dt = event.timeStamp - d.lastT;
-    if (dt > 0) d.speed = 0.6 * ((event.clientY - d.lastY) / dt) + 0.4 * d.speed;
-    d.lastY = event.clientY; d.lastT = event.timeStamp;
+  /** A drag of the sheet: where it started, and how fast the finger is going. */
+  let rowDrag = null;
+  function rowStart(y, at) {
+    const from = rowsOn() ? shareNow() : 0;
+    rowDrag = { y, from, asked: false, lastY: y, lastT: at, speed: 0 };
+    live = from;
+    chrome.panes.classList.add('is-row-drag');
+    body.classList.add('ph-row-drag');
+  }
+  function rowMove(y, at) {
+    const d = rowDrag;
+    const dt = at - d.lastT;
+    if (dt > 0) d.speed = 0.6 * ((y - d.lastY) / dt) + 0.4 * d.speed;
+    d.lastY = y; d.lastT = at;
     const height = chrome.panes.clientHeight || window.innerHeight;
-    live = Math.max(0, Math.min(ROWS.max + 0.03, d.from - dy / height));
-    // Pulled up from put away: the second translation is asked for once, and
-    // follows the finger as soon as it is drawn.
-    if (!second() && !d.asked && live > 0.03) { d.asked = true; bringUp(); }
-    if (second()) body.dataset.rows = 'on';
-    showRows(live);
-  });
-  const dockEnd = (event) => {
-    const d = dockDrag;
-    if (!d || event.pointerId !== d.id) return;
-    dockDrag = null;
-    if (!d.on) return;
-    dockDragged = true;
-    setTimeout(() => { dockDragged = false; }, 0);
+    // Past its most it gives a little, as a thing held back.
+    let share = d.from - (y - d.y) / height;
+    if (share > ROWS.max) share = ROWS.max + (share - ROWS.max) * 0.15;
+    live = Math.max(0, share);
+    // Pulled up from put away with nothing in the row yet: the second
+    // translation is asked for once, and follows the finger once it is drawn.
+    if (!rowsOn() && !d.asked && live > 0.02) { d.asked = true; bringUp(); }
+    showRows(rowsOn() ? live : Math.min(live, 0.05));
+  }
+  function rowEnd(at) {
+    const d = rowDrag;
+    rowDrag = null;
+    const speed = at - d.lastT > 80 ? 0 : d.speed;
+    const share = live ?? d.from;
+    live = null;
+    dragged = Math.abs(d.lastY - d.y) > 6;
+    setTimeout(() => { dragged = false; }, 0);
     chrome.panes.classList.remove('is-row-drag');
     body.classList.remove('ph-row-drag');
-    const speed = event.timeStamp - d.lastT > 80 ? 0 : d.speed;
-    const at = live ?? d.from;
-    live = null;
-    // The same rule as a sheet's: a flick decides, or where it was let go.
-    if (at <= ROWS.away || (speed > FLICK && at < Math.max(d.from, ROWS.min + 0.1))) { putAway(); return; }
-    const share = speed < -FLICK ? ROWS.max : Math.max(ROWS.min, Math.min(ROWS.max, at));
-    state.set({ besideShare: share });
+    // From where it was let go, to where it goes, in one movement.
+    if (speed > FLICK || (share < ROWS.min && speed >= -FLICK)) { putAway(); return; }
+    const to = speed < -FLICK && share < ROWS.min ? Math.max(ROWS.min, state.get().besideShare) : Math.max(ROWS.min, Math.min(ROWS.max, share));
+    if (!rowsOn()) { bringUp(); return; }
+    state.set({ besideOpen: true, besideShare: to });
     rowsDrawn();
+  }
+
+  // A mouse or a pen: the heading. Followed on the window, so the pointer can leave it.
+  dock.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'touch') return;
+    dragged = false;
+    const id = event.pointerId;
+    const y0 = event.clientY;
+    let on = false;
+    const move = (e) => {
+      if (e.pointerId !== id) return;
+      if (!on) { if (Math.abs(e.clientY - y0) < 8) return; on = true; rowStart(y0, e.timeStamp); }
+      rowMove(e.clientY, e.timeStamp);
+    };
+    const end = (e) => {
+      if (e.pointerId !== id) return;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      if (on) rowEnd(e.timeStamp);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  });
+
+  // A finger: the heading always; the second translation's text when it is at
+  // its top and the finger goes down.
+  let rowTouch = null;
+  const rowTouchStart = (event) => {
+    rowTouch = null;
+    if (event.touches.length !== 1 || !on()) return;
+    const target = event.target;
+    const inDock = dock.contains(target);
+    const scroller = !inDock ? target.closest?.('.panes.is-rows > .leaf[data-role="compare"] .leaf-scroll') : null;
+    if (!inDock && !scroller) return;
+    const { clientX, clientY } = event.touches[0];
+    rowTouch = { x: clientX, y: clientY, scroller, on: false };
   };
-  window.addEventListener('pointerup', dockEnd);
-  window.addEventListener('pointercancel', dockEnd);
+  const rowTouchMove = (event) => {
+    const r = rowTouch;
+    if (!r) return;
+    const { clientX, clientY } = event.touches[0];
+    if (!r.on) {
+      const dx = clientX - r.x;
+      const dy = clientY - r.y;
+      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+      if (Math.abs(dx) > Math.abs(dy) || (r.scroller && (dy < 0 || r.scroller.scrollTop > 0))) { rowTouch = null; return; }
+      r.on = true;
+      dragged = false;
+      rowStart(clientY, event.timeStamp);
+    }
+    event.preventDefault();
+    rowMove(clientY, event.timeStamp);
+  };
+  const rowTouchEnd = (event) => {
+    const r = rowTouch;
+    rowTouch = null;
+    if (r?.on) rowEnd(event.timeStamp);
+  };
+  for (const target of [dock, chrome.panes]) {
+    target.addEventListener('touchstart', rowTouchStart, { passive: true });
+    target.addEventListener('touchmove', rowTouchMove, { passive: false });
+    target.addEventListener('touchend', rowTouchEnd);
+    target.addEventListener('touchcancel', rowTouchEnd);
+  }
   // The press a drag ends on is not a press on what is under it.
-  window.addEventListener('click', (event) => { if (dockDragged) { event.stopPropagation(); event.preventDefault(); } }, true);
+  window.addEventListener('click', (event) => { if (dragged && dock.contains(event.target)) { event.stopPropagation(); event.preventDefault(); } }, true);
   window.addEventListener('resize', () => { if (on()) rowsDrawn(); });
 
   // --- the reading: the tab bar follows the scroll, a swipe turns the chapter -----------

@@ -773,15 +773,16 @@ export function createWorkspace(ctx, chrome) {
     const sideways = typeof matchMedia === 'function' && matchMedia('(orientation: landscape)').matches;
     const stacked = document.body.dataset.phone === 'on' && !sideways && !state.get().besideUpright && loaded.length > 1 && state.get().mode !== 'source' && Boolean(loaded[0].verses);
     if (stacked) loaded[0].under = loaded.slice(1);
-    const drawn = stacked ? [loaded[0]] : loaded;
+    // On its side, a second translation put away is put away: one column.
+    const putAway = document.body.dataset.phone === 'on' && sideways && state.get().besideOpen === false;
+    const drawn = stacked || putAway ? [loaded[0]] : loaded;
     const leaves = drawn.map((pane) => buildLeaf(pane, loaded, { book, chapter }));
     const inRows = document.body.dataset.phone === 'on' && !sideways && drawn.length > 1;
     const children = [];
     leaves.forEach((leaf, i) => {
-      // In rows a translation's heading is its own, over what scrolls; side
-      // by side a line stands between two.
-      if (i > 0 && inRows) leaf.querySelector('.leaf-scroll').before(rowBar(drawn[i]));
-      else if (i > 0) children.push(h('div', { class: 'leaf-divider' }));
+      // In rows the second translation's heading is its sheet's (shell/phone.js);
+      // side by side a line stands between two.
+      if (i > 0 && !inRows) children.push(h('div', { class: 'leaf-divider' }));
       children.push(leaf);
     });
     chrome.panes.classList.toggle('is-rows', inRows);
@@ -914,26 +915,6 @@ export function createWorkspace(ctx, chrome) {
       });
     }
     return Object.keys(out).length ? out : null;
-  }
-
-  /**
-   * The heading of a translation read in a row of its own on a phone held
-   * upright: its name, which changes it, and a button for the rest (the
-   * translations sheet: another one, how they are read, taking it away).
-   * The row's height is the dock's to set (shell/phone.js).
-   */
-  function rowBar(pane) {
-    const { info } = pane.meta;
-    return h('div', { class: 'leaf-rowbar' },
-      h('button', {
-        class: 'leaf-rowbar-name', type: 'button', 'aria-haspopup': 'dialog', title: `${info.name} — ${L('cmd.translation')}`,
-        'aria-label': `${info.name} — ${L('cmd.translation')}`, lang: info.language?.name ?? null,
-        onclick: () => ctx.shell.openTranslationPicker(pane.index),
-      }, h('span', {}, info.name), icon('chev')),
-      h('button', {
-        class: 'leaf-rowbar-more', type: 'button', 'aria-haspopup': 'dialog', 'aria-label': L('mob.translations'), title: L('mob.translations'),
-        onclick: () => ctx.shell.phone?.openTranslations(),
-      }, icon('more')));
   }
 
   function buildLeaf(pane, all, { book, chapter }, { float = null } = {}) {

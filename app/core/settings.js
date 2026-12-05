@@ -146,6 +146,8 @@ export const defaultSettings = Object.freeze({
   besideShare: 0.42,
   /** The translation last read in such a row, to bring back when the row is. */
   besideLast: null,
+  /** Whether that row is brought up, or waits as a strip over the tab bar. */
+  besideOpen: true,
   /** Show section headings (the translation's `story` and verse titles). */
   headings: true,
   /** Show the cross-reference lines under the verses that carry them. */
@@ -304,8 +306,9 @@ export function parseSettings(raw, { source, category }) {
     uiSize: clamp(raw.uiSize, READING.ui, defaultSettings.uiSize),
     mode, strongsMode: STRONGS_MODES.includes(raw.strongsMode) ? raw.strongsMode : defaultSettings.strongsMode,
     interlinear: flag('interlinear'), tour: flag('tour'), paneTabs: flag('paneTabs'), besideUpright: raw.besideUpright === undefined ? defaultSettings.besideUpright : raw.besideUpright === true,
+    besideOpen: raw.besideOpen === undefined ? defaultSettings.besideOpen : raw.besideOpen === true,
     besideLast: typeof raw.besideLast === 'string' && /^[a-z0-9_-]{1,64}$/i.test(raw.besideLast) ? raw.besideLast : null,
-    besideShare: clamp(raw.besideShare, { min: 0.2, max: 0.74 }, defaultSettings.besideShare), headings: flag('headings'), xrefs: flag('xrefs'),
+    besideShare: clamp(raw.besideShare, { min: 0.2, max: 0.86 }, defaultSettings.besideShare), headings: flag('headings'), xrefs: flag('xrefs'),
     sourceFormat: SOURCE_FORMATS.includes(raw.sourceFormat) ? raw.sourceFormat : defaultSettings.sourceFormat,
     readingFont: READING_FONTS.includes(raw.readingFont) ? raw.readingFont : defaultSettings.readingFont,
     restoreTabs: flag('restoreTabs'), motion: flag('motion'),
