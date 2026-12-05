@@ -125,8 +125,13 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      # Gradle's downloads kept between runs (see ci.yml).
+      # Gradle's downloads kept between runs (see ci.yml). Written from any
+      # branch, not only the default one: the builds run from dev, and a
+      # cache only read there is never filled, so every build asked Maven
+      # Central for everything and was turned away (429).
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
       # The runner image carries the Android SDK (ANDROID_HOME); only the NDK
       # is added.
       - name: Android NDK
