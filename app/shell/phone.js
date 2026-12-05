@@ -82,6 +82,8 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   const scrim = h('div', { class: 'ph-scrim', onclick: () => closeSheet() });
   const sheetTitle = h('h2', { id: 'ph-sheet-title' });
   const sheetBody = h('div', { class: 'ph-sheet-b' });
+  // Scrolled, the sheet's head shows its edge and the content fades under it.
+  sheetBody.addEventListener('scroll', () => sheet.classList.toggle('is-scrolled', sheetBody.scrollTop > 1), { passive: true });
   // The handle is also a button: a sheet that has two heights can be raised
   // and lowered without a drag.
   const grab = h('button', { class: 'ph-grab', 'aria-label': L('mob.expand'), onclick: () => toggleDetent() });
@@ -486,6 +488,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     sheetTitle.textContent = title;
     fill(sheetBody, ...content);
     sheetBody.scrollTop = 0;
+    sheet.classList.remove('is-scrolled');
     rest = tall ? 'half' : 'auto';
     setDetent(rest);
     sheet.style.transform = '';

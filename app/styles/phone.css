@@ -110,21 +110,33 @@ body[data-phone] #app::before,
 body[data-phone] #app::after {
   content: ""; position: fixed; left: 0; right: 0; z-index: 44; pointer-events: none; transition: opacity .2s ease;
 }
-/* The fade runs from the very top to well under the controls, on an eased
-   curve (a straight one shows where it starts and stops): solid under the
-   status bar, nearly so behind the controls, gone a hand's breadth below. */
-body[data-phone] #app::before {
-  top: 0; height: calc(var(--ph-top) + 38px + 64px);
-  background: linear-gradient(to bottom,
-    var(--ph-under) 0%,
-    color-mix(in srgb, var(--ph-under) 96%, transparent) 30%,
-    color-mix(in srgb, var(--ph-under) 86%, transparent) 46%,
-    color-mix(in srgb, var(--ph-under) 68%, transparent) 60%,
-    color-mix(in srgb, var(--ph-under) 46%, transparent) 72%,
-    color-mix(in srgb, var(--ph-under) 25%, transparent) 83%,
-    color-mix(in srgb, var(--ph-under) 9%, transparent) 92%,
-    transparent 100%);
+/* The fade belongs to the controls. With them on show it runs from the very
+   top to well under them, on an eased curve (a straight one shows where it
+   starts and stops). As they slide away it draws up after them, until only
+   the status bar's own band is left, with a soft edge: no empty band where
+   the controls were. Solid under the status bar whatever its height; the
+   curve is over what is below it. */
+body[data-phone] {
+  --ph-fade-full: calc(var(--ph-top) + 38px + 64px);
+  --ph-fade-rest: calc(var(--ph-safe-top) + 16px);
 }
+body[data-phone] #app::before {
+  --s: var(--ph-safe-top);
+  top: 0;
+  height: calc(var(--ph-fade-full) - (var(--ph-fade-full) - var(--ph-fade-rest)) * min(1, var(--ph-off, 0) / 72));
+  background: linear-gradient(to bottom,
+    var(--ph-under) 0,
+    var(--ph-under) var(--s),
+    color-mix(in srgb, var(--ph-under) 94%, transparent) calc(var(--s) + (100% - var(--s)) * .16),
+    color-mix(in srgb, var(--ph-under) 82%, transparent) calc(var(--s) + (100% - var(--s)) * .32),
+    color-mix(in srgb, var(--ph-under) 64%, transparent) calc(var(--s) + (100% - var(--s)) * .48),
+    color-mix(in srgb, var(--ph-under) 42%, transparent) calc(var(--s) + (100% - var(--s)) * .64),
+    color-mix(in srgb, var(--ph-under) 22%, transparent) calc(var(--s) + (100% - var(--s)) * .79),
+    color-mix(in srgb, var(--ph-under) 8%, transparent) calc(var(--s) + (100% - var(--s)) * .91),
+    transparent 100%);
+  transition: opacity .2s ease, height .3s cubic-bezier(.2, .8, .2, 1);
+}
+body[data-phone].ph-tracking #app::before { transition: opacity .2s ease; }
 /* The fade at the foot is the tab bar's, and goes with it; while the second
    translation's sheet is up it is over the sheet, not the page, and is gone. */
 body[data-phone] #app::after { bottom: 0; height: calc(90px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, var(--ph-under)); opacity: calc((1 - var(--ph-off, 0) / 96) * (1 - var(--ph-open, 0))); }
@@ -132,8 +144,8 @@ body[data-phone] #app::after { bottom: 0; height: calc(90px + env(safe-area-inse
 body[data-phone].ph-scrolled #app::before {
   opacity: 1;
   -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
-  -webkit-mask-image: linear-gradient(#000 40%, rgba(0, 0, 0, .7) 60%, rgba(0, 0, 0, .3) 80%, transparent);
-  mask-image: linear-gradient(#000 40%, rgba(0, 0, 0, .7) 60%, rgba(0, 0, 0, .3) 80%, transparent);
+  -webkit-mask-image: linear-gradient(#000 var(--ph-safe-top), #000 calc(var(--ph-safe-top) + (100% - var(--ph-safe-top)) * .3), rgba(0, 0, 0, .7) calc(var(--ph-safe-top) + (100% - var(--ph-safe-top)) * .55), rgba(0, 0, 0, .3) calc(var(--ph-safe-top) + (100% - var(--ph-safe-top)) * .8), transparent);
+  mask-image: linear-gradient(#000 var(--ph-safe-top), #000 calc(var(--ph-safe-top) + (100% - var(--ph-safe-top)) * .3), rgba(0, 0, 0, .7) calc(var(--ph-safe-top) + (100% - var(--ph-safe-top)) * .55), rgba(0, 0, 0, .3) calc(var(--ph-safe-top) + (100% - var(--ph-safe-top)) * .8), transparent);
 }
 body[data-phone].ph-tracking #app::after { transition: none; }
 
@@ -188,15 +200,21 @@ body[data-phone] .ph-sheet.is-on { transform: translateY(0); transition: transfo
 body[data-phone] .ph-sheet.is-drag { transition: none; }
 /* A sheet stands on the bottom edge of the screen, and is round only at the
    top; at full height it is the same, taller. */
-.ph-grab { flex: 0 0 auto; width: 100%; min-height: 24px; padding: 8px 0 4px; background: none; touch-action: none; }
+.ph-grab { flex: 0 0 auto; width: 100%; min-height: 15px; padding: 6px 0 4px; background: none; touch-action: none; }
 .ph-grab:disabled { cursor: default; }
 .ph-grab:focus-visible::before { outline: 2px solid var(--accent-2); outline-offset: 3px; }
 .ph-sheet:focus { outline: none; }
 .ph-grab::before { content: ""; display: block; width: 36px; height: 5px; margin: 0 auto; border-radius: 3px; background: var(--border-strong); }
-.ph-sheet-h { flex: 0 0 auto; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: 2px 10px 10px; touch-action: none; }
-.ph-sheet-h h2 { margin: 0; font-size: 17px; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
-.ph-done { justify-self: end; min-height: 44px; padding: 0 10px; border-radius: 99px; color: var(--accent-2); font-size: 16px; font-weight: 600; }
-.ph-sheet-b { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 2px 14px 22px; }
+/* The head of a sheet: one line, as low as a system's own (a grabber, then
+   the name and Done on a 36px line). Once what is under it has scrolled, a
+   hairline says where the head ends, and the content fades into it rather
+   than being cut by it. */
+.ph-sheet-h { flex: 0 0 auto; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: 0 8px 6px; touch-action: none; box-shadow: 0 .5px 0 transparent; transition: box-shadow .2s ease; }
+.ph-sheet-h h2 { margin: 0; font-size: 16px; font-weight: 650; text-align: center; overflow-wrap: anywhere; }
+.ph-done { justify-self: end; min-height: 36px; padding: 0 10px; border-radius: 99px; color: var(--accent-2); font-size: 16px; font-weight: 600; }
+.ph-sheet-b { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 4px 10px 22px; }
+.ph-sheet.is-scrolled .ph-sheet-h { box-shadow: 0 .5px 0 var(--border); }
+.ph-sheet.is-scrolled .ph-sheet-b { -webkit-mask-image: linear-gradient(transparent, #000 18px); mask-image: linear-gradient(transparent, #000 18px); }
 .ph-sheet-b > .ph-group-h:first-child { margin-top: 4px; }
 
 .ph-colours { display: flex; justify-content: space-between; gap: 8px; padding: 4px 6px 16px; }
@@ -430,11 +448,11 @@ body[data-phone] .ph-sheet .in-sheet {
   position: static !important; inset: auto !important; transform: none !important; z-index: auto;
   width: auto !important; max-width: none !important; max-height: none !important; margin: 0;
   border: 0; border-radius: 0; box-shadow: none; background: transparent; overflow: visible;
-  padding: 2px 16px 18px !important; font-size: 15px;
+  padding: 0 0 18px !important; font-size: 15px;
 }
 body[data-phone] .ph-sheet .in-sheet::before, body[data-phone] .ph-sheet .in-sheet::after { display: none; }
 /* A menu: rows a finger takes. */
-body[data-phone] .ph-sheet .menu.in-sheet { display: flex; flex-direction: column; background: var(--bg-primary); border-radius: 14px; padding: 0 !important; margin: 2px 16px 18px; overflow: hidden; }
+body[data-phone] .ph-sheet .menu.in-sheet { display: flex; flex-direction: column; background: var(--bg-primary); border-radius: 14px; padding: 0 !important; margin: 0 0 18px; overflow: hidden; }
 body[data-phone] .ph-sheet .menu.in-sheet .menu-item { min-height: 52px; padding: 12px 16px; font-size: 16px; gap: 14px; border-radius: 0; max-width: none; border-bottom: .5px solid var(--border); }
 body[data-phone] .ph-sheet .menu.in-sheet .menu-item:last-child { border-bottom: 0; }
 body[data-phone] .ph-sheet .menu.in-sheet .menu-item svg { width: 20px; height: 20px; }
@@ -498,7 +516,8 @@ body[data-phone].ph-tracking .ph-nav { transition: none; }
 /* A page (one opened from a list) keeps its back button and its name where
    they are: the way out is never scrolled away. */
 body[data-phone][data-phone-view="page"] .ph-nav { transform: none; opacity: 1; }
-body[data-phone][data-phone-view="page"] #app::before { opacity: 1; height: calc(var(--ph-top) + 52px); }
+/* A page keeps its controls, and so its fade. */
+body[data-phone][data-phone-view="page"] #app::before { opacity: 1; height: var(--ph-fade-full); }
 /* Back: a circle of glass. */
 body[data-phone] .ph-group:has(> .ph-back:only-child) { padding: 0; }
 body[data-phone] .ph-nav .ph-back { width: 38px; min-width: 38px; height: 38px; }
@@ -576,7 +595,7 @@ body[data-phone] .workspace { background: var(--ph-under); }
   body[data-phone][data-phone-view="root"] .leaf-scroll,
   body[data-phone][data-phone-view="root"] .leaf-pane > .pane-view > .pane-body { padding-top: calc(var(--ph-top) + var(--ph-bar-h) + 8px); }
   body[data-phone] .ph-screen { padding: calc(var(--ph-top) + var(--ph-bar-h) + 14px) var(--ph-right) 28px var(--ph-left); }
-  body[data-phone] #app::before { height: calc(var(--ph-top) + var(--ph-bar-h) + 6px); }
+  body[data-phone] { --ph-fade-full: calc(var(--ph-top) + var(--ph-bar-h) + 40px); --ph-fade-rest: calc(var(--ph-safe-top) + 10px); }
   body[data-phone] .doc-full { padding-top: calc(var(--ph-top) + var(--ph-bar-h) + 8px); }
   body[data-phone] #app::after { display: none; }
   body[data-phone] .toasts { bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
