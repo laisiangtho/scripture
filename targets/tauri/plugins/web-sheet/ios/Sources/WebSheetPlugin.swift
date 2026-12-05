@@ -5,9 +5,16 @@
 // open resolves when the sheet closes: on an address with the callback
 // scheme (laisiangtho://…, the website's way to end it), or closed by the
 // reader or by close (the app saw the sign-in finish on its own).
+//
+// The plugin also keeps the status bar out of the way on a phone on its side,
+// as iOS does for an app of its own: the window's controller (Tao's) answers
+// "show it" whatever the orientation, which costs a landscape screen a band
+// of its least plentiful room. See load.
 import AuthenticationServices
+import ObjectiveC
 import Tauri
 import UIKit
+import WebKit
 
 class OpenArgs: Decodable {
     let url: String
@@ -16,6 +23,36 @@ class OpenArgs: Decodable {
 
 class WebSheetPlugin: Plugin, ASWebAuthenticationPresentationContextProviding {
     private var session: ASWebAuthenticationSession?
+
+    override func load(webview: WKWebView) {
+        DispatchQueue.main.async { self.statusBarFollowsHeight(webview) }
+    }
+
+    /// The status bar hidden while the height is compact (a phone on its
+    /// side) and shown otherwise, which is UIKit's own default: Tao's
+    /// controller overrides prefersStatusBarHidden with a fixed answer, so
+    /// that answer is replaced with the default's.
+    private func statusBarFollowsHeight(_ webview: WKWebView) {
+        guard let controller = webview.window?.rootViewController ?? self.manager.viewController else { return }
+        let getter = #selector(getter: UIViewController.prefersStatusBarHidden)
+        guard let method = class_getInstanceMethod(type(of: controller), getter) else { return }
+        let compact: @convention(block) (UIViewController) -> Bool = { vc in
+            vc.traitCollection.verticalSizeClass == .compact
+        }
+        class_replaceMethod(type(of: controller), getter, imp_implementationWithBlock(compact), method_getTypeEncoding(method))
+        controller.setNeedsStatusBarAppearanceUpdate()
+        if #available(iOS 17.0, *) {
+            controller.registerForTraitChanges([UITraitVerticalSizeClass.self]) { (vc: UIViewController, _: UITraitCollection) in
+                vc.setNeedsStatusBarAppearanceUpdate()
+            }
+        } else {
+            UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+            NotificationCenter.default.addObserver(forName: UIDevice.orientationDidChangeNotification, object: nil, queue: .main) { [weak controller] _ in
+                // The new size class arrives with the layout after the turn.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { controller?.setNeedsStatusBarAppearanceUpdate() }
+            }
+        }
+    }
 
     @objc public func open(_ invoke: Invoke) throws {
         let args = try invoke.parseArgs(OpenArgs.self)

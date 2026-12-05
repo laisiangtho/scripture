@@ -8,7 +8,7 @@
 
 body[data-phone] {
   --ph-edge: 12px;
-  --ph-top: calc(8px + env(safe-area-inset-top, 0px));
+  --ph-top: calc(4px + env(safe-area-inset-top, 0px));
   /* Close to the bottom edge, as a system's own bars are: inside the home
      indicator's room where there is one, not above it. */
   --ph-bottom: max(10px, calc(env(safe-area-inset-bottom, 0px) - 12px));
@@ -42,8 +42,8 @@ body[data-phone] .panes { margin: 0; border-radius: 0; }
 /* Two selectors, not :is(): that would take the weight of the longer one and
    outrank the rule that gives a canvas page (.doc-full) no padding. */
 body[data-phone] .leaf-scroll, body[data-phone] .leaf-pane > .pane-view > .pane-body { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
-body[data-phone][data-phone-view="read"] .leaf-scroll { padding-top: calc(52px + env(safe-area-inset-top, 0px)); }
-body[data-phone][data-phone-view="page"] .leaf-scroll, body[data-phone][data-phone-view="page"] .leaf-pane > .pane-view > .pane-body { padding-top: calc(62px + env(safe-area-inset-top, 0px)); }
+body[data-phone][data-phone-view="read"] .leaf-scroll { padding-top: calc(46px + env(safe-area-inset-top, 0px)); }
+body[data-phone][data-phone-view="page"] .leaf-scroll, body[data-phone][data-phone-view="page"] .leaf-pane > .pane-view > .pane-body { padding-top: calc(54px + env(safe-area-inset-top, 0px)); }
 body[data-phone][data-phone-view="root"] .leaf-scroll, body[data-phone][data-phone-view="root"] .leaf-pane > .pane-view > .pane-body { padding-top: calc(64px + env(safe-area-inset-top, 0px)); }
 body[data-phone]:not([data-phone-view="read"]) .panes, body[data-phone]:not([data-phone-view="read"]) .leaf,
 body[data-phone]:not([data-phone-view="read"]) .leaf-scroll, body[data-phone]:not([data-phone-view="read"]) .leaf-pane { background: var(--ph-ground); }
@@ -68,15 +68,15 @@ body[data-phone] .ph-nav {
 }
 body[data-phone] .ph-nav:empty { display: none; }
 body[data-phone] .ph-nav > * { pointer-events: auto; }
-body[data-phone] .ph-nav .ph-glass { height: 44px; transition: background-color .25s ease, box-shadow .25s ease; }
+body[data-phone] .ph-nav .ph-glass { height: 38px; transition: background-color .25s ease, box-shadow .25s ease; }
 body[data-phone].ph-scrolled .ph-nav .ph-glass { background: var(--ph-glass-thin); box-shadow: none; }
 .ph-group { display: inline-flex; align-items: center; padding: 0 2px; justify-self: start; }
 .ph-group:last-child { justify-self: end; }
-.ph-btn { min-width: 44px; height: 44px; display: grid; place-items: center; border-radius: 99px; color: var(--accent-2); font-size: 16px; font-weight: 600; }
-.ph-btn svg { width: 22px; height: 22px; }
+.ph-btn { min-width: 40px; height: 38px; display: grid; place-items: center; border-radius: 99px; color: var(--accent-2); font-size: 16px; font-weight: 600; }
+.ph-btn svg { width: 20px; height: 20px; }
 .ph-btn:active { background: var(--bg-hover); }
 .ph-pill { padding: 0 8px; color: var(--text-normal); font-size: 15px; font-weight: 700; max-width: 26vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ph-where, .ph-title { display: inline-flex; align-items: center; gap: 4px; padding: 0 16px; max-width: 46vw; color: var(--text-normal); font-size: 17px; font-weight: 600; }
+.ph-where, .ph-title { display: inline-flex; align-items: center; gap: 4px; padding: 0 16px; max-width: 46vw; color: var(--text-normal); font-size: 16px; font-weight: 600; }
 .ph-where span, .ph-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ph-where svg { width: 15px; height: 15px; color: var(--text-muted); transform: rotate(90deg); flex: 0 0 auto; }
 
@@ -98,7 +98,7 @@ body[data-phone] #app::before,
 body[data-phone] #app::after {
   content: ""; position: fixed; left: 0; right: 0; z-index: 44; pointer-events: none; transition: opacity .2s ease;
 }
-body[data-phone] #app::before { top: 0; height: calc(64px + env(safe-area-inset-top, 0px)); background: linear-gradient(var(--ph-under), transparent); }
+body[data-phone] #app::before { top: 0; height: calc(50px + env(safe-area-inset-top, 0px)); background: linear-gradient(var(--ph-under), transparent); }
 body[data-phone] #app::after { bottom: 0; height: calc(90px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, var(--ph-under)); opacity: calc(1 - var(--ph-off, 0) / 96); }
 body[data-phone].ph-scrolled #app::before { opacity: .55; }
 body[data-phone].ph-tracking #app::after { transition: none; }
@@ -345,7 +345,7 @@ body[data-phone][data-phone-view="page"] .pj-bar-title { display: none; }
 body[data-phone] .pj-bar { justify-content: flex-end; background: none; border-bottom: 0; }
 /* A canvas (the link graph, the study board) does not scroll, so its tools
    start below the controls; the canvas itself still runs to the foot. */
-body[data-phone] .doc-full { padding-top: calc(62px + env(safe-area-inset-top, 0px)); }
+body[data-phone] .doc-full { padding-top: calc(54px + env(safe-area-inset-top, 0px)); }
 body[data-phone] .leaf-scroll:has(> .doc-full) { padding-top: 0; padding-bottom: 0; }
 /* One of many, as a full row to press: the platform's own list opens. */
 body[data-phone] .set-row:has(> .set-select) { flex-wrap: wrap; }
