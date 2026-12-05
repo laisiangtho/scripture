@@ -773,9 +773,10 @@ export function createWorkspace(ctx, chrome) {
     const sideways = typeof matchMedia === 'function' && matchMedia('(orientation: landscape)').matches;
     const stacked = document.body.dataset.phone === 'on' && !sideways && !state.get().besideUpright && loaded.length > 1 && state.get().mode !== 'source' && Boolean(loaded[0].verses);
     if (stacked) loaded[0].under = loaded.slice(1);
-    // On its side, a second translation put away is put away: one column.
-    const putAway = document.body.dataset.phone === 'on' && sideways && state.get().besideOpen === false;
-    const drawn = stacked || putAway ? [loaded[0]] : loaded;
+    // Put away (besideOpen) is the upright sheet's state alone: on its side
+    // there is no sheet to bring it back with, so a second translation is
+    // always its own column there, taken away from the translations' sheet.
+    const drawn = stacked ? [loaded[0]] : loaded;
     const leaves = drawn.map((pane) => buildLeaf(pane, loaded, { book, chapter }));
     const inRows = document.body.dataset.phone === 'on' && !sideways && drawn.length > 1;
     const children = [];

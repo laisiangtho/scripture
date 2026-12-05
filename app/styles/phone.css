@@ -494,8 +494,8 @@ body[data-phone].ph-tracking .ph-nav { transition: none; }
   body[data-phone] .panes > .leaf[data-pane] .note { max-width: 36em; margin-inline: auto; padding-inline: 20px; }
   body[data-phone] .panes > .leaf[data-pane]:not(:only-of-type) .note { padding-inline: 14px; }
   body[data-phone] .leaf-divider { width: .5px; margin: calc(var(--ph-bar-h) + 18px) 0 0; background: var(--border); }
-  /* Two translations: the second names itself over its column. */
-  body[data-phone] .panes > .leaf[data-role="compare"] .ch-head { display: none; }
+  /* Two translations: each names itself over its column (its chapter
+     heading, which carries the translation's short name). */
   body[data-phone] .leaf-scroll, body[data-phone] .leaf-pane > .pane-view > .pane-body { padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)); }
   body[data-phone][data-phone-view="read"] .leaf-scroll,
   body[data-phone][data-phone-view="page"] .leaf-scroll,

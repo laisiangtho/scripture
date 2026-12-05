@@ -379,6 +379,23 @@ test('the phone shell', options, async (t) => {
     await pull(800);
     assert.equal(await row(), 0);
 
+    // Put away and turned on its side: two columns, the second named over its own.
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForFunction(() => document.querySelectorAll('.panes:not(.is-rows) > .leaf').length === 2);
+    await page.waitForSelector('.panes:not(.is-rows) > .leaf[data-role="compare"] .ch-head', { state: 'visible' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForFunction(() => document.querySelector('.panes.is-rows'));
+    await page.waitForTimeout(500);
+    assert.equal(await row(), 0, 'upright again, still put away');
+    // Add alongside brings the one put away back, rather than saying every one is open.
+    await page.locator('.ph-tr').tap();
+    await sheet.getByText('Read another alongside').first().tap();
+    await page.waitForTimeout(800);
+    assert.ok(await row() > 0, 'brought back up');
+    assert.equal(await page.locator('.toast').filter({ hasText: /already open/i }).count(), 0);
+    await pull(800);
+    assert.equal(await row(), 0);
+
     // And the strip turns the chapter.
     await page.locator('.ph-ps-b.is-next').tap();
     await page.waitForFunction(() => document.querySelector('.ph-where')?.textContent.includes('2'));

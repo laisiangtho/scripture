@@ -684,7 +684,11 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
         row({ glyph: 'add-pane', title: L('mob.alongsideBeside'), chevron: false, check: Boolean(state.get().besideUpright), onclick: () => { closeSheet(); showBar(); state.set({ besideUpright: true }); workspace.render(); } }),
       ]) : []),
       h('div', { class: 'ph-list' },
-        alongside && installed.length > 1 ? row({ glyph: 'add-pane', title: L('mob.addAlongside'), onclick: () => { closeSheet(); showBar(); alongside.run(); } }) : null,
+        alongside && installed.length > 1 ? row({ glyph: 'add-pane', title: L('mob.addAlongside'), onclick: () => {
+          closeSheet(); showBar();
+          // One put away upright comes back rather than another being added.
+          if (second() && state.get().besideOpen === false) bringUp(); else alongside.run();
+        } }) : null,
         row({ glyph: 'library', title: L('lib.getMore'), onclick: () => go('library') })),
     ]);
   }
