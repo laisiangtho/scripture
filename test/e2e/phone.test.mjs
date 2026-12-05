@@ -154,11 +154,16 @@ test('the phone shell', options, async (t) => {
         Object.defineProperties(event, { touches: { value: touches }, changedTouches: { value: changedTouches } });
         el.dispatchEvent(event);
       };
+      // The page follows the finger, so the finger is moved, a step at a time.
       fire('touchstart', [touch(x1)], [touch(x1)]);
+      const steps = 8;
+      for (let i = 1; i <= steps; i++) { const x = x1 + ((x2 - x1) * i) / steps; fire('touchmove', [touch(x)], [touch(x)]); }
       fire('touchend', [], [touch(x2)]);
     }, [from, to]);
     await swipe(320, 60);
     await page.waitForFunction(() => /120$/.test(document.querySelector('.ph-where span')?.textContent ?? ''));
+    // The next chapter has come in, and the page is back where it was.
+    await page.waitForFunction(() => !document.querySelector('.panes').style.transform && document.querySelector('.panes').getAnimations().length === 0);
     await swipe(60, 320);
     await page.waitForFunction(() => /119$/.test(document.querySelector('.ph-where span')?.textContent ?? ''));
   });

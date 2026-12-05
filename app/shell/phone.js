@@ -43,7 +43,6 @@ const HISTORY_CAP = 30;
 const TRAVEL = 96;
 /** The strip at each side left to the system's own gestures, and how long a swipe may take. */
 const EDGE = 24;
-const SWIPE_MS = 600;
 
 /** What the Study tab lists, in this order, of what the build has. */
 // The Notes pane is the chapter's notes; the list of all of them is the
@@ -100,17 +99,17 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   const dockName = h('button', { class: 'ph-ps-name', type: 'button', 'aria-haspopup': 'dialog' });
   // Scrolling together, at hand where the two are read: on and off in one press.
   const dockSync = h('button', { class: 'ph-ps-b is-sync', type: 'button', 'aria-label': L('cmd.sync'), title: L('cmd.sync') });
-  /** Scrolling together, shown as what it is: linked, or not. */
+  /** Scrolling together: the desktop's own mark for it, filled while on. */
   const paintSync = (button) => {
     const linked = Boolean(state.get().syncScroll);
     button.setAttribute('aria-pressed', String(linked));
-    button.replaceChildren(icon(linked ? 'link' : 'link-off'));
+    button.replaceChildren(icon('sync-scroll'));
   };
   const runSync = () => registry.commands().find((c) => c.id === 'reading.sync')?.run();
   // Two shortcuts on the strip: the two translations swapped, and the second
   // read under each verse of the first instead of in a sheet of its own.
   const dockSwap = h('button', { class: 'ph-ps-b is-swap', type: 'button', 'aria-label': L('mob.swap'), title: L('mob.swap') }, icon('swap'));
-  const dockUnder = h('button', { class: 'ph-ps-b is-under', type: 'button', 'aria-label': L('mob.alongsideUnder'), title: L('mob.alongsideUnder') }, icon('interleave'));
+  const dockUnder = h('button', { class: 'ph-ps-b is-under', type: 'button', 'aria-label': L('mob.alongsideUnder'), title: L('mob.alongsideUnder') }, icon('lay-list'));
   const dock = h('div', { class: 'ph-ps', role: 'toolbar', 'aria-label': L('mob.dock') },
     h('span', { class: 'ph-ps-grip', 'aria-hidden': 'true' }), dockPrev, dockSwap, dockName, dockUnder, dockSync, dockNext);
   // On its side, where the reader is, faint at the top edge once the bar has gone.
@@ -515,6 +514,42 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   }
   window.addEventListener('keydown', (event) => { if (event.key === 'Escape' && sheetOpen()) { event.stopPropagation(); closeSheet(); } }, true);
 
+  // ---- the desktop's popovers, as sheets -------------------------------------
+  // A box that points at its button (the text settings, a translation's
+  // details, a menu, a colour, a word, a passage looked at) is a desktop's
+  // shape. On a phone it is lent to the sheet while it is open: it opens and
+  // closes as it always has, and the sheet follows it. The verse bar stays
+  // what it is, a bar over the verses.
+  const POPOVERS = '.popover:not(.vbar), .navpop.peek';
+  const TITLED = [['rpanel', 'cmd.reading'], ['trinfo', 'cmd.translationInfo']];
+  let lent = null;
+  function present(el) {
+    const key = TITLED.find(([name]) => el.classList.contains(name))?.[1];
+    lent = el;
+    el.classList.add('in-sheet');
+    openSheet(key ? L(key) : el.getAttribute('aria-label') ?? '', [el], {
+      tall: el.classList.contains('rpanel'),
+      closed: () => {
+        lent = null;
+        el.classList.remove('in-sheet');
+        el.hidden = true;
+        document.body.append(el);
+      },
+    });
+  }
+  new MutationObserver((records) => {
+    if (!on()) return;
+    for (const { target } of records) {
+      if (!(target instanceof HTMLElement) || !target.matches(POPOVERS)) continue;
+      if (!target.hidden && lent !== target) present(target);
+      else if (target.hidden && lent === target) closeSheet();
+    }
+  }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+  // A press in the sheet is not a press outside the box it holds: the box's
+  // own "close when pressed outside" would otherwise close it under the
+  // finger that came to drag the sheet.
+  sheet.addEventListener('pointerdown', (event) => { if (lent) event.stopPropagation(); });
+
   // ---- a sheet under the finger ---------------------------------------------
   // A sheet is taken hold of anywhere on it, as a system's own are: by its
   // handle, its heading, or what it holds. What it holds scrolls first where
@@ -697,6 +732,18 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     openSheet(L('mob.books'), [], { tall: true });
     paintBooks();
     sheetBody.querySelector('.ph-book.is-open')?.scrollIntoView({ block: 'start' });
+  }
+
+  /** The second translation chosen from the strip: the installed ones, as a sheet. */
+  async function pickSecond() {
+    const installed = await ctx.store.list();
+    const now = state.get().parallel?.[0];
+    const first = state.get().translation;
+    openSheet(L('mob.second'), [h('div', { class: 'ph-list' }, installed.filter((t) => t.identify !== first).map((t) => row({
+      title: t.info.name, sub: [t.info.shortname, t.info.language?.text, t.info.year].filter(Boolean).join(' · '),
+      lang: t.info.language?.name ?? null, check: t.identify === now, chevron: false,
+      onclick: () => { closeSheet(); workspace.setPaneTranslation(1, t.identify); },
+    })))]);
   }
 
   async function openTranslations() {
@@ -932,7 +979,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   dockName.addEventListener('click', () => {
     if (dragged) return;
     // Put away, the name brings it up; up, it changes which translation it is.
-    if (shareNow() > 0) ctx.shell.openTranslationPicker(1);
+    if (shareNow() > 0) pickSecond();
     else bringUp();
   });
 
@@ -1162,34 +1209,101 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     kb();
   }
 
+  // ---- a chapter turned by the finger ---------------------------------------
+  // A sideways drag on the reading takes the page with it; let go past a
+  // third of the width, or with a flick, and it goes, and the next chapter
+  // comes in from the other side. Short of that it goes back. Forward is the
+  // way the text runs: to the left in English, to the right in Hebrew.
   let swipe = null;
+  let turning = false;
+  const pageWidth = () => chrome.panes.clientWidth || window.innerWidth;
+  const turnable = () => on() && view() === 'read' && !sheetOpen() && !turning;
+  function pageAt(dx) {
+    chrome.panes.style.transform = dx ? `translateX(${dx}px)` : '';
+    chrome.panes.style.opacity = dx ? String(1 - Math.min(0.35, Math.abs(dx) / pageWidth() * 0.5)) : '';
+  }
+  /** Waits for the reading to be drawn again (a new chapter), or gives up. */
+  const drawn = () => new Promise((done) => {
+    const watch = new MutationObserver(() => { watch.disconnect(); clearTimeout(late); requestAnimationFrame(() => done(true)); });
+    const late = setTimeout(() => { watch.disconnect(); done(false); }, 1500);
+    watch.observe(chrome.panes, { childList: true, subtree: true });
+  });
+  async function turn(dx, direction) {
+    turning = true;
+    const width = pageWidth();
+    const out = dx < 0 ? -width : width;
+    const ease = 'cubic-bezier(.32, .72, 0, 1)';
+    const moving = !still.matches;
+    if (moving) await chrome.panes.animate([{ transform: `translateX(${dx}px)`, opacity: chrome.panes.style.opacity || 1 }, { transform: `translateX(${out}px)`, opacity: 0.4 }], { duration: 200, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {});
+    const { book, chapter } = state.get();
+    const arrived = drawn();
+    workspace.step(direction);
+    const went = state.get().book !== book || state.get().chapter !== chapter;
+    if (went) await arrived;
+    pageAt(0);
+    chrome.panes.getAnimations().forEach((a) => a.cancel());
+    // The next chapter comes in from the side the finger came from; at the
+    // end of the book there is none, and the page comes back.
+    if (moving) await chrome.panes.animate(went
+      ? [{ transform: `translateX(${-out * 0.35}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }]
+      : [{ transform: `translateX(${out}px)`, opacity: 0.4 }, { transform: 'none', opacity: 1 }],
+    { duration: went ? 320 : 360, easing: ease }).finished.catch(() => {});
+    if (went) showBar();
+    turning = false;
+  }
   chrome.panes.addEventListener('touchstart', (event) => {
     touching = true;
+    if (!turnable() || event.touches.length !== 1) { swipe = null; return; }
     const touch = event.touches[0];
     // The screen's edges belong to the system (its own back gesture), and a
     // row that scrolls sideways belongs to itself.
     const edge = touch.clientX < EDGE || touch.clientX > window.innerWidth - EDGE;
-    const own = event.target instanceof Element && event.target.closest('.xrefs, .interlinear, table, pre, [data-noswipe]');
-    swipe = event.touches.length === 1 && !edge && !own ? { x: touch.clientX, y: touch.clientY, at: event.timeStamp } : null;
+    const own = event.target instanceof Element && event.target.closest('.xrefs, .interlinear, table, pre, [data-noswipe], input, textarea, [contenteditable]');
+    swipe = !edge && !own ? { x: touch.clientX, y: touch.clientY, lastX: touch.clientX, lastT: event.timeStamp, speed: 0, held: false, scroller: event.target.closest?.('.leaf-scroll') ?? null } : null;
   }, { passive: true });
+  chrome.panes.addEventListener('touchmove', (event) => {
+    if (!swipe || event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    const dx = touch.clientX - swipe.x;
+    const dy = touch.clientY - swipe.y;
+    if (!swipe.held) {
+      // Taken only when it is plainly sideways; anything else is a scroll, a
+      // selection or a sheet, and the drag is left to it.
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { swipe = null; return; }
+      if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.8 || window.getSelection()?.toString()) return;
+      swipe.held = true;
+      swipe.x = touch.clientX - Math.sign(dx) * 12;
+      if (swipe.scroller) swipe.scroller.style.overflowY = 'hidden';
+    }
+    if (event.cancelable) event.preventDefault();
+    const at = touch.clientX - swipe.x;
+    const dt = Math.max(1, event.timeStamp - swipe.lastT);
+    swipe.speed = swipe.speed * 0.6 + ((touch.clientX - swipe.lastX) / dt) * 0.4;
+    swipe.lastX = touch.clientX;
+    swipe.lastT = event.timeStamp;
+    pageAt(at);
+  }, { passive: false });
   for (const type of ['touchend', 'touchcancel']) {
-    chrome.panes.addEventListener(type, (event) => {
+    chrome.panes.addEventListener(type, () => {
       touching = false;
       clearTimeout(idle);
       idle = setTimeout(settle, 140);
       const start = swipe;
       swipe = null;
-      if (!start || type === 'touchcancel' || !on() || view() !== 'read' || window.getSelection()?.toString()) return;
-      const touch = event.changedTouches[0];
-      const dx = touch.clientX - start.x;
-      const dy = touch.clientY - start.y;
-      // A swipe is quick and level; a slow drag is a selection or a second thought.
-      if (event.timeStamp - start.at > SWIPE_MS) return;
-      if (Math.abs(dx) < 80 || Math.abs(dx) < Math.abs(dy) * 2.2) return;
-      // Forward is the way the text runs: a swipe to the left in English,
-      // to the right in Hebrew.
-      const forward = (workspace.primaryDirection?.() ?? 'ltr') === 'rtl' ? dx > 0 : dx < 0;
-      workspace.step(forward ? 1 : -1);
+      if (!start?.held) return;
+      if (start.scroller) start.scroller.style.overflowY = '';
+      const dx = start.lastX - start.x;
+      const width = pageWidth();
+      const fling = Math.abs(start.speed) > FLICK && Math.sign(start.speed) === Math.sign(dx);
+      if (type === 'touchend' && (Math.abs(dx) > width / 3 || fling) && Math.abs(dx) > 24) {
+        const forward = (workspace.primaryDirection?.() ?? 'ltr') === 'rtl' ? dx > 0 : dx < 0;
+        turn(dx, forward ? 1 : -1);
+        return;
+      }
+      // Not far enough: it goes back.
+      const from = chrome.panes.style.transform;
+      pageAt(0);
+      if (!still.matches && from) chrome.panes.animate([{ transform: from }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.32, .72, 0, 1)' });
     }, { passive: true });
   }
   // A press on the text itself, not on anything in it, shows or hides the bar.

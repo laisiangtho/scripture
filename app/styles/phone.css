@@ -110,13 +110,30 @@ body[data-phone] #app::before,
 body[data-phone] #app::after {
   content: ""; position: fixed; left: 0; right: 0; z-index: 44; pointer-events: none; transition: opacity .2s ease;
 }
-body[data-phone] #app::before { top: 0; height: calc(62px + env(safe-area-inset-top, 0px)); background: linear-gradient(var(--ph-under) 35%, color-mix(in srgb, var(--ph-under) 60%, transparent) 70%, transparent); }
-body[data-phone] #app::after { bottom: 0; height: calc(90px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, var(--ph-under)); opacity: calc(1 - var(--ph-off, 0) / 96); }
+/* The fade runs from the very top to well under the controls, on an eased
+   curve (a straight one shows where it starts and stops): solid under the
+   status bar, nearly so behind the controls, gone a hand's breadth below. */
+body[data-phone] #app::before {
+  top: 0; height: calc(var(--ph-top) + 38px + 64px);
+  background: linear-gradient(to bottom,
+    var(--ph-under) 0%,
+    color-mix(in srgb, var(--ph-under) 96%, transparent) 30%,
+    color-mix(in srgb, var(--ph-under) 86%, transparent) 46%,
+    color-mix(in srgb, var(--ph-under) 68%, transparent) 60%,
+    color-mix(in srgb, var(--ph-under) 46%, transparent) 72%,
+    color-mix(in srgb, var(--ph-under) 25%, transparent) 83%,
+    color-mix(in srgb, var(--ph-under) 9%, transparent) 92%,
+    transparent 100%);
+}
+/* The fade at the foot is the tab bar's, and goes with it; while the second
+   translation's sheet is up it is over the sheet, not the page, and is gone. */
+body[data-phone] #app::after { bottom: 0; height: calc(90px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, var(--ph-under)); opacity: calc((1 - var(--ph-off, 0) / 96) * (1 - var(--ph-open, 0))); }
 /* What runs under the controls is faded and softened, so they stand clear of it. */
 body[data-phone].ph-scrolled #app::before {
   opacity: 1;
   -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
-  -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent);
+  -webkit-mask-image: linear-gradient(#000 40%, rgba(0, 0, 0, .7) 60%, rgba(0, 0, 0, .3) 80%, transparent);
+  mask-image: linear-gradient(#000 40%, rgba(0, 0, 0, .7) 60%, rgba(0, 0, 0, .3) 80%, transparent);
 }
 body[data-phone].ph-tracking #app::after { transition: none; }
 
@@ -209,12 +226,7 @@ body[data-phone] .ph-sheet.is-drag { transition: none; }
 .ph-chapters button { aspect-ratio: 1; border-radius: 12px; background: var(--bg-hover); color: var(--text-normal); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .ph-chapters button.is-here { background: var(--accent); color: var(--text-on-accent); }
 
-/* The text settings and messages take the phone's shapes. */
-body[data-phone] .popover.rpanel {
-  left: 8px !important; right: 8px; top: auto !important; bottom: calc(8px + env(safe-area-inset-bottom, 0px));
-  width: auto; max-width: none; border-radius: 30px; padding: 18px 16px; z-index: 62;
-}
-body[data-phone] .rpanel::before { display: none; }
+/* Messages take the phone's shapes. */
 body[data-phone] .toasts { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); z-index: 70; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -412,14 +424,54 @@ body[data-phone].ph-deep[data-phone-view="root"] .lib-bar .lib-find {
   body[data-phone].ph-scrolled .search-pane .search-field, body[data-phone].ph-deep .lib-bar .lib-find { background: var(--ph-ground); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
-/* The text settings as a sheet: no taller than most of the screen, scrolling
-   inside itself, with rows a finger can take. */
-body[data-phone] .popover.rpanel { max-height: min(78%, calc(100% - 80px - env(safe-area-inset-top, 0px))); overflow-y: auto; overscroll-behavior: contain; padding: 16px 18px calc(14px + env(safe-area-inset-bottom, 0px)); gap: 14px; }
-body[data-phone] .rp-item { padding: 6px 0; }
-body[data-phone] .rp-item-n { font-size: 15px; }
-body[data-phone] .rp-item-h { font-size: 12.5px; }
-body[data-phone] .rp-word { padding: 12px 4px 9px; }
-body[data-phone] .rp-layouts button { min-height: 40px; }
+/* The desktop's boxes lent to the sheet (shell/phone.js): the sheet is their
+   frame, so the box's own edge, shadow, arrow and place are dropped. */
+body[data-phone] .ph-sheet .in-sheet {
+  position: static !important; inset: auto !important; transform: none !important; z-index: auto;
+  width: auto !important; max-width: none !important; max-height: none !important; margin: 0;
+  border: 0; border-radius: 0; box-shadow: none; background: transparent; overflow: visible;
+  padding: 2px 16px 18px !important; font-size: 15px;
+}
+body[data-phone] .ph-sheet .in-sheet::before, body[data-phone] .ph-sheet .in-sheet::after { display: none; }
+/* A menu: rows a finger takes. */
+body[data-phone] .ph-sheet .menu.in-sheet { display: flex; flex-direction: column; background: var(--bg-primary); border-radius: 14px; padding: 0 !important; margin: 2px 16px 18px; overflow: hidden; }
+body[data-phone] .ph-sheet .menu.in-sheet .menu-item { min-height: 52px; padding: 12px 16px; font-size: 16px; gap: 14px; border-radius: 0; max-width: none; border-bottom: .5px solid var(--border); }
+body[data-phone] .ph-sheet .menu.in-sheet .menu-item:last-child { border-bottom: 0; }
+body[data-phone] .ph-sheet .menu.in-sheet .menu-item svg { width: 20px; height: 20px; }
+
+/* The text settings, as a phone's settings are: each question a card of its
+   own; a number named over its slider, with its value beside its name and a
+   small and a large letter either side of the slider. */
+body[data-phone] .rpanel.in-sheet { display: flex; flex-direction: column; gap: 14px; }
+body[data-phone] .rpanel.in-sheet .rp-sec { gap: 14px; padding: 14px 16px 16px; border: 0; border-radius: 14px; background: var(--bg-primary); }
+body[data-phone] .rpanel.in-sheet .rp-sec + .rp-sec { padding-top: 14px; border-top: 0; }
+body[data-phone] .rpanel.in-sheet .rp-sec > .rp-l { font-size: 12.5px; color: var(--text-muted); }
+body[data-phone] .rpanel.in-sheet .rp-sec > .rp-l svg { width: 15px; height: 15px; }
+body[data-phone] .rpanel.in-sheet .rp-row {
+  display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; grid-template-areas: "name name value" "less slide more";
+  align-items: center; column-gap: 10px; row-gap: 6px;
+}
+body[data-phone] .rpanel.in-sheet .rp-row + .rp-row { padding-top: 12px; border-top: .5px solid var(--border); }
+body[data-phone] .rpanel.in-sheet .rp-ctl { display: contents; }
+body[data-phone] .rpanel.in-sheet .rp-row > .rp-l { grid-area: name; flex: none; font-size: 16px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--text-normal); }
+body[data-phone] .rpanel.in-sheet .rp-num { grid-area: value; justify-self: end; background: none; border: 0; padding: 0; color: var(--text-muted); }
+body[data-phone] .rpanel.in-sheet .rp-num input { width: 3.2em; font-size: 15px; color: var(--text-muted); }
+body[data-phone] .rpanel.in-sheet .rp-step { width: 40px; height: 36px; border-radius: 10px; }
+body[data-phone] .rpanel.in-sheet .rp-step.small { grid-area: less; }
+body[data-phone] .rpanel.in-sheet .rp-step:not(.small) { grid-area: more; }
+body[data-phone] .rpanel.in-sheet input[type=range] { grid-area: slide; width: 100%; height: 28px; }
+body[data-phone] .rpanel.in-sheet .rp-layouts button { min-height: 44px; font-size: 14.5px; }
+body[data-phone] .rpanel.in-sheet .rp-item { padding: 10px 0; column-gap: 12px; }
+body[data-phone] .rpanel.in-sheet .rp-item + .rp-item { border-top: .5px solid var(--border); }
+body[data-phone] .rpanel.in-sheet .rp-item-i { width: 30px; height: 30px; }
+body[data-phone] .rpanel.in-sheet .rp-item-n { font-size: 16px; font-weight: 500; }
+body[data-phone] .rpanel.in-sheet label.rp-item .rp-item-h { display: block; font-size: 13px; }
+/* Four ways to show a word: two by two, wide enough to read. */
+body[data-phone] .rpanel.in-sheet .rp-words { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+body[data-phone] .rpanel.in-sheet .rp-word { padding: 12px 6px 10px; }
+body[data-phone] .rpanel.in-sheet .rp-word-n { font-size: 12.5px; }
+body[data-phone] .rpanel.in-sheet .rp-foot { padding: 2px 6px 0; border-top: 0; font-size: 13px; }
+body[data-phone] .rpanel.in-sheet .rp-reset { min-height: 36px; padding: 0 16px; border-radius: 99px; background: var(--bg-primary); }
 
 /* The reader's account: the More tab becomes them once signed in. */
 .ph-tab-avatar { width: 27px; height: 27px; font-size: 13px; }
@@ -633,3 +685,7 @@ body[data-phone] .panes.is-rows > .leaf[data-role="compare"] .note { padding-top
 
 /* The sign-in card at the head of More. */
 body[data-phone] .ph-signin { max-width: none; margin: 0 0 22px; background: var(--bg-elevated, var(--bg-primary)); border-color: transparent; }
+
+/* The reading is taken sideways by the finger (a chapter turned, shell/phone.js);
+   the browser keeps only the up and down. */
+body[data-phone][data-phone-view="read"] .leaf-scroll { touch-action: pan-y; }
