@@ -9,7 +9,9 @@
 body[data-phone] {
   --ph-edge: 12px;
   --ph-top: calc(8px + env(safe-area-inset-top, 0px));
-  --ph-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  /* Close to the bottom edge, as a system's own bars are: inside the home
+     indicator's room where there is one, not above it. */
+  --ph-bottom: max(10px, calc(env(safe-area-inset-bottom, 0px) - 12px));
   --ph-glass: color-mix(in srgb, var(--bg-elevated) 84%, transparent);
   --ph-glass-thin: color-mix(in srgb, var(--bg-elevated) 46%, transparent);
   --ph-ground: var(--bg-secondary);
@@ -81,10 +83,12 @@ body[data-phone].ph-scrolled .ph-nav .ph-glass { background: var(--ph-glass-thin
 /* The tab bar: a capsule that follows the reading's scroll */
 body[data-phone] .ph-tabs {
   display: flex; position: fixed; z-index: 45; left: 16px; right: 16px; bottom: var(--ph-bottom); padding: 5px;
-  transform: translateY(calc(var(--ph-off, 0) * 1px)); opacity: calc(1 - var(--ph-off, 0) / 96);
-  transition: transform .3s cubic-bezier(.2, .8, .2, 1), opacity .2s ease;
+  /* Out of the way of a page being read (--ph-off), and of the second
+     translation coming up (--ph-rows-off): whichever asks for more. */
+  transform: translateY(calc(max(var(--ph-off, 0), var(--ph-rows-off, 0)) * 1.2px)); opacity: calc(1 - max(var(--ph-off, 0), var(--ph-rows-off, 0)) / 96);
+  transition: transform .34s cubic-bezier(.32, .72, 0, 1), opacity .2s ease;
 }
-body[data-phone].ph-tracking .ph-tabs { transition: none; }
+body[data-phone].ph-tracking .ph-tabs, body[data-phone].ph-row-drag .ph-tabs { transition: none; }
 .ph-tab { flex: 1; height: 50px; display: grid; place-items: center; border-radius: 99px; color: var(--text-muted); -webkit-tap-highlight-color: transparent; }
 .ph-tab svg { width: 27px; height: 27px; stroke-width: 1.6; }
 .ph-tab[aria-current="page"] { color: var(--accent-2); background: var(--bg-hover); }
@@ -131,7 +135,7 @@ body[data-phone] .ph-where:lang(my), body[data-phone] .ph-where:lang(mya),
 html:lang(my) body[data-phone] .ph-row-t, html:lang(my) body[data-phone] .ph-act span { line-height: 1.95; }
 
 /* Sheets */
-body[data-phone] .ph-scrim { display: block; position: fixed; inset: 0; z-index: 60; background: rgba(10, 8, 20, calc(.42 + .3 * var(--ph-dim, 0))); opacity: 0; pointer-events: none; transition: opacity .25s ease, background-color .25s ease; }
+body[data-phone] .ph-scrim { display: block; position: fixed; inset: 0; z-index: 60; background: rgba(10, 8, 20, calc(.42 + .3 * var(--ph-dim, 0))); opacity: 0; pointer-events: none; transition: opacity .4s cubic-bezier(.32, .72, 0, 1), background-color .4s ease; }
 body[data-phone] .ph-scrim.is-drag { transition: none; }
 body[data-phone] .ph-scrim.is-on { opacity: 1; pointer-events: auto; }
 body[data-phone] .ph-sheet {
@@ -140,9 +144,12 @@ body[data-phone] .ph-sheet {
   background: var(--ph-ground); color: var(--text-normal); font-family: var(--font-ui);
   border: .5px solid var(--border); border-bottom: 0; border-radius: 28px 28px 0 0; box-shadow: 0 -8px 30px rgba(10, 8, 20, .22);
   transform: translateY(calc(100% + 24px));
-  transition: transform .3s cubic-bezier(.2, .8, .2, 1), height .3s cubic-bezier(.2, .8, .2, 1), border-radius .3s;
+  /* Put away a little quicker than it comes up, and neither in a hurry: the
+     pace of a system's own sheets. A drag sets its own time (shell/phone.js). */
+  transition: transform .4s cubic-bezier(.32, .72, 0, 1), height .4s cubic-bezier(.32, .72, 0, 1);
+  will-change: transform;
 }
-body[data-phone] .ph-sheet.is-on { transform: translateY(0); }
+body[data-phone] .ph-sheet.is-on { transform: translateY(0); transition-duration: .5s; }
 body[data-phone] .ph-sheet.is-drag { transition: none; }
 /* A sheet stands on the bottom edge of the screen, and is round only at the
    top; at full height it is the same, taller. */
@@ -154,7 +161,7 @@ body[data-phone] .ph-sheet.is-drag { transition: none; }
 .ph-sheet-h { flex: 0 0 auto; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: 2px 10px 10px; touch-action: none; }
 .ph-sheet-h h2 { margin: 0; font-size: 17px; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
 .ph-done { justify-self: end; min-height: 44px; padding: 0 10px; border-radius: 99px; color: var(--accent-2); font-size: 16px; font-weight: 600; }
-.ph-sheet-b { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 2px 14px 22px; }
+.ph-sheet-b { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 2px 14px 22px; }
 .ph-sheet-b > .ph-group-h:first-child { margin-top: 4px; }
 
 .ph-colours { display: flex; justify-content: space-between; gap: 8px; padding: 4px 6px 16px; }
@@ -428,7 +435,7 @@ body[data-phone].ph-tracking .ph-nav { transition: none; }
     --ph-left: max(12px, env(safe-area-inset-left, 0px));
     --ph-right: max(12px, env(safe-area-inset-right, 0px));
     --ph-top: calc(6px + env(safe-area-inset-top, 0px));
-    --ph-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+    --ph-bottom: max(6px, calc(env(safe-area-inset-bottom, 0px) - 12px));
   }
   body[data-phone] .ph-nav { left: var(--ph-left); right: var(--ph-right); }
   body[data-phone] .ph-nav .ph-glass { height: 36px; }
@@ -445,56 +452,68 @@ body[data-phone].ph-tracking .ph-nav { transition: none; }
   body[data-phone] .toasts { bottom: calc(62px + env(safe-area-inset-bottom, 0px)); }
 }
 
-/* ---- translations in rows of their own (upright) -----------------------------
-   The first on top; each other in a row under it (shell/workspace.js,
-   rowBar). Between two rows there is only an edge with a grip on it; the
-   row's own controls float at its top as the first translation's do over
-   it: its name, which changes it, and a button that closes it. Each row
-   scrolls, in step with the first.
+/* ---- the dock, and the second translation under it (upright) ------------------
+   On the reading a bar stands over the tab bar: the chapter before and
+   after, and the second translation (shell/phone.js, "the dock"). The second
+   translation is a row under the first, with the dock on its top edge; it
+   comes up as the dock is dragged or its button pressed, and the tab bar
+   goes down as it does. --ph-row is the row's height, 0 when it is put away. */
+.ph-dock { display: none; }
+body[data-phone][data-phone-view="read"] .ph-dock {
+  display: grid; grid-template-columns: 44px 44px 1fr 44px; align-items: center; position: fixed; z-index: 44;
+  left: 16px; right: 16px; height: 44px; padding: 0 4px; border-radius: 22px; touch-action: none; -webkit-user-select: none; user-select: none;
+  /* Over the tab bar when put away; on the row's edge when it is up. */
+  bottom: max(calc(var(--ph-bottom) + 68px), calc(var(--ph-row, 0px) + 6px));
+  transform: translateY(calc(var(--ph-off, 0) * 2.4px)); opacity: calc(1 - var(--ph-off, 0) / 96);
+  transition: bottom .34s cubic-bezier(.32, .72, 0, 1), transform .34s cubic-bezier(.32, .72, 0, 1), opacity .2s ease;
+}
+body[data-phone].ph-tracking .ph-dock, body[data-phone].ph-row-drag .ph-dock { transition: none; }
+/* With the row up the dock is its handle, and stays. */
+body[data-phone][data-rows="on"] .ph-dock { transform: none; opacity: 1; }
+.ph-dock-b { height: 44px; display: grid; place-items: center; border-radius: 99px; color: var(--text-normal); -webkit-tap-highlight-color: transparent; }
+.ph-dock-b svg { width: 21px; height: 21px; }
+.ph-dock-b.is-prev svg { transform: rotate(180deg); }
+.ph-dock-b:active { background: var(--bg-hover); }
+.ph-dock-b.is-second[aria-pressed="true"] { background: var(--bg-hover); }
+.ph-dock-grip { justify-self: center; width: 38px; height: 5px; border-radius: 99px; background: var(--base-35, var(--border)); }
+body.ph-row-drag .ph-dock-grip { background: var(--text-muted); }
+@media (orientation: landscape) { body[data-phone] .ph-dock { display: none !important; } }
+/* Room under the last verse for the dock and the tab bar. */
+body[data-phone][data-phone-view="read"] .leaf-scroll { padding-bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
 
-   The grip is dragged: up, and the row grows to the most the screen gives
-   it while the first translation dims; down past the least, and the row
-   fades, and letting go closes it. */
 body[data-phone] .panes.is-rows { flex-direction: column; }
 body[data-phone] .panes.is-rows > .leaf { flex: 1 1 0%; min-height: 0; min-width: 0; }
 body[data-phone] .panes.is-rows > .leaf[data-role="compare"] {
   flex: 0 0 calc(var(--beside-share, .42) * 100% / var(--beside-count, 1));
-  opacity: calc(1 - var(--beside-fade, 0) * .75);
-  transition: flex-basis .28s cubic-bezier(.2, .8, .2, 1), opacity .2s ease;
-}
-body[data-phone] .panes.is-rows > .leaf:first-child { opacity: calc(1 - var(--beside-dim, 0) * .55); transition: opacity .2s ease; }
-body[data-phone] .panes.is-rows.is-row-drag > .leaf { transition: none; }
-body[data-phone] .panes.is-rows > .leaf:first-child .leaf-scroll { padding-bottom: 24px; }
-/* The row's name is on its control: the chapter's heading is said once, by the first. */
-body[data-phone] .panes.is-rows > .leaf[data-role="compare"] .ch-head { display: none; }
-body[data-phone] .panes.is-rows > .leaf[data-role="compare"] .leaf-scroll { padding-top: 50px; }
-body[data-phone] .panes.is-rows > .leaf[data-role="compare"] .note { padding-top: 0; }
-body[data-phone] .panes.is-rows > .leaf[data-role="compare"]:not(:last-child) .leaf-scroll { padding-bottom: 24px; }
-.leaf-rowbar { display: none; }
-body[data-phone] .leaf-rowbar {
-  display: block; flex: 0 0 0; position: relative; z-index: 6; height: 0;
   border-top: .5px solid var(--border); box-shadow: 0 -10px 24px rgba(10, 8, 20, .10);
+  transition: flex-basis .34s cubic-bezier(.32, .72, 0, 1);
+  animation: ph-row-in .34s cubic-bezier(.32, .72, 0, 1);
 }
-/* The grip: a short bar on the edge, in a strip a finger can take hold of. */
-.leaf-rowbar-grip {
-  position: absolute; left: 50%; top: -17px; width: 96px; height: 34px; margin-left: -48px; padding: 0; border: 0; background: none;
-  touch-action: none; cursor: row-resize; -webkit-tap-highlight-color: transparent;
+@keyframes ph-row-in { from { flex-basis: 0%; } }
+body[data-phone] .panes.is-rows > .leaf:first-child { opacity: calc(1 - var(--beside-dim, 0) * .55); transition: opacity .2s ease; }
+body[data-phone] .panes.is-rows.is-row-drag > .leaf { transition: none; animation: none; }
+/* The first translation ends over the dock; the row has the tab bar's room. */
+body[data-phone] .panes.is-rows > .leaf:first-child .leaf-scroll { padding-bottom: 64px; }
+body[data-phone] .panes.is-rows > .leaf[data-role="compare"] .leaf-scroll { padding-top: 4px; padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)); }
+/* The row's name is in its heading: the chapter's is said once, by the first. */
+body[data-phone] .panes.is-rows > .leaf[data-role="compare"] .ch-head { display: none; }
+body[data-phone] .panes.is-rows > .leaf[data-role="compare"] .note { padding-top: 0; }
+body[data-phone] .panes.is-rows > .leaf[data-role="compare"] { display: flex; flex-direction: column; }
+body[data-phone] .panes.is-rows > .leaf[data-role="compare"] > .leaf-scroll { flex: 1 1 auto; min-height: 0; }
+.leaf-rowbar { display: none; }
+/* The row's heading: its name, and a button for the rest. In the row, above what scrolls. */
+body[data-phone] .leaf-rowbar {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; flex: 0 0 auto; min-height: 40px; padding: 2px 6px 0 var(--ph-edge);
+  font-family: var(--font-ui); color: var(--text-muted);
 }
-.leaf-rowbar-grip::before {
-  content: ""; position: absolute; left: 50%; top: 50%; width: 40px; height: 5px; margin: -2.5px 0 0 -20px; border-radius: 99px;
-  background: var(--bg-primary); box-shadow: 0 0 0 .5px var(--border), 0 1px 4px rgba(10, 8, 20, .18); transition: width .15s ease, margin .15s ease, background-color .15s ease;
-}
-.is-row-drag .leaf-rowbar-grip::before, .leaf-rowbar-grip:focus-visible::before { width: 56px; margin-left: -28px; background: var(--text-muted); }
-.leaf-rowbar-grip:focus-visible { outline: none; }
-body[data-phone] .leaf-rowbar-name, body[data-phone] .leaf-rowbar-x { position: absolute; top: 10px; height: 34px; color: var(--text-normal); font-family: var(--font-ui); }
-body[data-phone] .leaf-rowbar-name { left: var(--ph-edge); display: inline-flex; align-items: center; gap: 4px; max-width: 62%; padding: 0 12px 0 14px; font-size: 14px; font-weight: 700; }
+.leaf-rowbar-name { justify-self: start; display: inline-flex; align-items: center; gap: 5px; max-width: 100%; height: 36px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
 .leaf-rowbar-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.leaf-rowbar-name svg { width: 13px; height: 13px; color: var(--text-muted); transform: rotate(90deg); flex: 0 0 auto; }
-body[data-phone] .leaf-rowbar-x { right: var(--ph-edge); width: 34px; display: grid; place-items: center; padding: 0; color: var(--text-muted); }
-.leaf-rowbar-x svg { width: 17px; height: 17px; }
-.leaf-rowbar-name:active, .leaf-rowbar-x:active { opacity: .6; }
+.leaf-rowbar-name svg { width: 12px; height: 12px; transform: rotate(90deg); flex: 0 0 auto; }
+.leaf-rowbar-more { width: 44px; height: 36px; display: grid; place-items: center; border-radius: 99px; color: var(--text-muted); }
+.leaf-rowbar-more svg { width: 20px; height: 20px; }
+.leaf-rowbar-name:active, .leaf-rowbar-more:active { opacity: .6; }
 @media (prefers-reduced-motion: reduce) {
-  body[data-phone] .panes.is-rows > .leaf { transition: none; }
+  body[data-phone] .panes.is-rows > .leaf, body[data-phone] .ph-dock { transition: none; animation: none; }
 }
 
 /* The sign-in card at the head of More. */

@@ -765,8 +765,8 @@ export function createWorkspace(ctx, chrome) {
     // A phone held upright has one column: translations read alongside go
     // under each verse of the first, in the one pane, not in panes of their
     // own, unless the reader asks for rows of their own (besideUpright): the
-    // first on top and each other in a row under it, which can be made
-    // taller or shorter and closed. On its side it has the width for them
+    // first on top and each other in a row under it, brought up and put away
+    // by the dock (shell/phone.js). On its side it has the width for them
     // side by side, as a desk has.
     // Where the first has no such book there is nothing to go under, and the
     // others keep panes of their own.
@@ -778,11 +778,13 @@ export function createWorkspace(ctx, chrome) {
     const inRows = document.body.dataset.phone === 'on' && !sideways && drawn.length > 1;
     const children = [];
     leaves.forEach((leaf, i) => {
-      if (i > 0) children.push(inRows ? rowBar(drawn[i]) : h('div', { class: 'leaf-divider' }));
+      // In rows a translation's heading is its own, over what scrolls; side
+      // by side a line stands between two.
+      if (i > 0 && inRows) leaf.querySelector('.leaf-scroll').before(rowBar(drawn[i]));
+      else if (i > 0) children.push(h('div', { class: 'leaf-divider' }));
       children.push(leaf);
     });
     chrome.panes.classList.toggle('is-rows', inRows);
-    chrome.panes.style.setProperty('--beside-share', String(state.get().besideShare));
     chrome.panes.style.setProperty('--beside-count', String(Math.max(1, drawn.length - 1)));
     chrome.panes.replaceChildren(...children);
 
@@ -790,6 +792,8 @@ export function createWorkspace(ctx, chrome) {
     // rows there is no next column to be level with.
     if (!inRows) alignRows(drawn, leaves);
     wireSync(leaves);
+    // The row's height, the bar on its edge and the tab bar are the phone's.
+    ctx.shell.phone?.rowsDrawn();
     wireFades(chrome.panes);
     shownFor = key;
     // A verse asked for wins over the place the tab was left at: the reader
@@ -912,99 +916,24 @@ export function createWorkspace(ctx, chrome) {
     return Object.keys(out).length ? out : null;
   }
 
-  /** How much of the height the rows under the first may take, and where a drag lets go of them. */
-  const ROWS = Object.freeze({ min: 0.2, max: 0.74, close: 0.13, dimFrom: 0.5, flick: 0.55 });
-
   /**
-   * What stands over a translation read in a row of its own on a phone held
-   * upright: the edge between the rows, with a grip to drag, and two controls
-   * floating at the top of the row, as the first translation has over it:
-   * its name, which changes it, and a button that closes it.
-   *
-   * Dragged up, the row grows to the most the screen gives it, and the first
-   * translation dims as the row takes over; dragged down past the least, the
-   * row fades and letting go closes it. The height is kept (besideShare).
+   * The heading of a translation read in a row of its own on a phone held
+   * upright: its name, which changes it, and a button for the rest (the
+   * translations sheet: another one, how they are read, taking it away).
+   * The row's height is the dock's to set (shell/phone.js).
    */
   function rowBar(pane) {
     const { info } = pane.meta;
-    const short = info.shortname ?? info.name;
-    const grip = h('button', {
-      class: 'leaf-rowbar-grip', type: 'button', role: 'separator', 'aria-orientation': 'horizontal',
-      'aria-label': `${info.name} — ${L('mob.rowResize')}`,
-      'aria-valuemin': String(Math.round(ROWS.min * 100)), 'aria-valuemax': String(Math.round(ROWS.max * 100)),
-    });
-    const bar = h('div', { class: 'leaf-rowbar' },
-      grip,
+    return h('div', { class: 'leaf-rowbar' },
       h('button', {
-        class: 'leaf-rowbar-name ph-glass', type: 'button', 'aria-haspopup': 'dialog', title: `${info.name} — ${L('cmd.translation')}`,
+        class: 'leaf-rowbar-name', type: 'button', 'aria-haspopup': 'dialog', title: `${info.name} — ${L('cmd.translation')}`,
         'aria-label': `${info.name} — ${L('cmd.translation')}`, lang: info.language?.name ?? null,
         onclick: () => ctx.shell.openTranslationPicker(pane.index),
-      }, h('span', {}, short), icon('chev')),
+      }, h('span', {}, info.name), icon('chev')),
       h('button', {
-        class: 'leaf-rowbar-x ph-glass', type: 'button', 'aria-label': `${L('cmd.closeParallel')}: ${info.name}`, title: L('cmd.closeParallel'),
-        onclick: () => { ctx.shell.phone?.showBar(); closePane(pane.index); },
-      }, icon('x')));
-    const panes = chrome.panes;
-    let share = state.get().besideShare;
-    /** The rows as they are while a finger is on the edge: past the limits too. */
-    const show = (value) => {
-      panes.style.setProperty('--beside-share', String(Math.max(0.04, value)));
-      // The first translation dims as the rows take the screen from it.
-      panes.style.setProperty('--beside-dim', String(Math.max(0, Math.min(1, (value - ROWS.dimFrom) / (ROWS.max - ROWS.dimFrom)))));
-      // Under the least, the rows fade: letting go here closes them.
-      panes.style.setProperty('--beside-fade', String(Math.max(0, Math.min(1, (ROWS.min - value) / (ROWS.min - ROWS.close)))));
-      grip.setAttribute('aria-valuenow', String(Math.round(Math.min(ROWS.max, Math.max(ROWS.min, value)) * 100)));
-    };
-    const keep = (value) => {
-      share = Math.min(ROWS.max, Math.max(ROWS.min, value));
-      show(share);
-      state.set({ besideShare: share });
-    };
-    show(share);
-    grip.addEventListener('pointerdown', (event) => {
-      event.preventDefault();
-      grip.setPointerCapture(event.pointerId);
-      panes.classList.add('is-row-drag');
-      const box = panes.getBoundingClientRect();
-      // The edge pressed stands over this share of the rows under the first.
-      const bars = [...panes.querySelectorAll('.leaf-rowbar')];
-      const below = (bars.length - bars.indexOf(bar)) / bars.length;
-      let at = share;
-      // How fast the finger is going (px a millisecond, down counted up),
-      // to tell a flick from a slow drag when it lifts.
-      let lastY = event.clientY; let lastT = event.timeStamp; let speed = 0;
-      const move = (e) => {
-        const dt = e.timeStamp - lastT;
-        if (dt > 0) speed = 0.6 * ((e.clientY - lastY) / dt) + 0.4 * speed;
-        lastY = e.clientY; lastT = e.timeStamp;
-        at = ((box.bottom - e.clientY) / box.height) / below;
-        show(Math.min(ROWS.max + 0.03, at));
-      };
-      const end = (e) => {
-        panes.classList.remove('is-row-drag');
-        // A finger that stopped before lifting is not a flick.
-        const flick = e.timeStamp - lastT > 80 ? 0 : speed;
-        grip.removeEventListener('pointermove', move);
-        grip.removeEventListener('pointerup', end);
-        grip.removeEventListener('pointercancel', end);
-        // The rows have changed under the reader's finger: the bars come
-        // back, so what was done can be undone from them.
-        ctx.shell.phone?.showBar();
-        // A flick down closes the row and a flick up takes it to its most,
-        // whatever the distance; otherwise where it was let go decides.
-        if (at <= ROWS.close || (flick > ROWS.flick && at < share)) { closePane(pane.index); return; }
-        keep(flick < -ROWS.flick ? ROWS.max : at);
-      };
-      grip.addEventListener('pointermove', move);
-      grip.addEventListener('pointerup', end);
-      grip.addEventListener('pointercancel', end);
-    });
-    grip.addEventListener('keydown', (event) => {
-      if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-      event.preventDefault();
-      keep(share + (event.key === 'ArrowUp' ? 0.06 : -0.06));
-    });
-    return bar;
+        class: 'leaf-rowbar-more', type: 'button', 'aria-haspopup': 'dialog', 'aria-label': L('mob.translations'), title: L('mob.translations'),
+        onclick: () => ctx.shell.phone?.openTranslations(),
+      }, icon('more')));
   }
 
   function buildLeaf(pane, all, { book, chapter }, { float = null } = {}) {

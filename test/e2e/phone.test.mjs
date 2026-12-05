@@ -295,6 +295,10 @@ test('the phone shell', options, async (t) => {
     await page.waitForSelector('.leaf[data-pane="0"] .vblock');
     await page.locator('.ph-tr').tap();
     await sheet.locator('.ph-row', { hasText: 'Read another alongside' }).tap();
+    // In a row of its own first; under each verse is the other way to read them.
+    await page.waitForSelector('.leaf[data-role="compare"]');
+    await page.locator('.leaf-rowbar-more').tap();
+    await sheet.locator('.ph-row', { hasText: 'Under each verse' }).tap();
     await page.waitForSelector('.verse-under');
     assert.equal(await page.locator('.leaf').count(), 1, 'one column');
     const under = page.locator('.vblock[data-verse="1"] .verse-under');
@@ -305,59 +309,80 @@ test('the phone shell', options, async (t) => {
     await page.waitForFunction(() => !document.querySelector('.verse-under'));
   });
 
-  await t.test('read one above the other, the second translation has a row that is resized and closed', async () => {
+  await t.test('the dock turns the chapter and holds the second translation, which is dragged up and put away', async () => {
+    const dock = page.locator('.ph-dock');
+    const tabsShown = () => page.locator('.ph-tabs').evaluate((el) => Number(getComputedStyle(el).opacity));
+    // Back to rows of their own, the way they are read first.
     await page.locator('.ph-tr').tap();
     await sheet.locator('.ph-row', { hasText: 'Read another alongside' }).tap();
     await page.waitForSelector('.verse-under');
     await page.locator('.ph-tr').tap();
     await sheet.locator('.ph-row', { hasText: 'One above the other' }).tap();
-    await page.waitForSelector('.leaf-rowbar');
-    await page.waitForTimeout(400);
+    await page.waitForSelector('.leaf[data-role="compare"]');
+    await page.waitForTimeout(500);
+
+    // Up: the second under the first, as wide; the dock on its edge; the tab bar gone.
     const boxes = await page.locator('.leaf').evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).map((r) => ({ top: r.top, bottom: r.bottom, width: r.width })));
     assert.equal(boxes.length, 2, 'a row each');
     assert.ok(boxes[1].top >= boxes[0].bottom - 1 && boxes[1].width === boxes[0].width, 'the second under the first, as wide');
     assert.equal(await page.locator('.verse-under').count(), 0, 'and not under each verse as well');
+    assert.equal(await tabsShown(), 0, 'the tab bar has gone down');
+    const edge = await dock.boundingBox();
+    assert.ok(edge.y + edge.height <= boxes[1].top + 1 && edge.y + edge.height > boxes[1].top - 16, 'the dock stands on the row\'s edge');
+    assert.equal(await page.locator('.leaf[data-role="compare"] .leaf-rowbar-name').innerText(), 'King James Version');
 
-    // The rows move together, verse for verse.
+    // The rows move together, verse for verse, and the controls over them stay put while they do.
     await page.locator('.leaf-scroll').first().evaluate((el) => el.scrollBy(0, 400));
     await page.waitForTimeout(500);
     const tops = await page.locator('.leaf-scroll').evaluateAll((els) => els.map((el) => {
-      const edge = el.getBoundingClientRect().top + 8;
-      return [...el.querySelectorAll('.vblock')].find((v) => v.getBoundingClientRect().bottom >= edge)?.dataset.verse;
+      const at = el.getBoundingClientRect().top + 8;
+      return [...el.querySelectorAll('.vblock')].find((v) => v.getBoundingClientRect().bottom >= at)?.dataset.verse;
     }));
     assert.equal(tops[0], tops[1], 'the same verse at the top of both');
+    await page.locator('.leaf-scroll').first().evaluate((el) => el.scrollTo(0, 0));
+    await page.waitForTimeout(400);
 
     // Dragged up, the row is taller, and the height is kept.
     const share = () => page.evaluate(() => Number(document.querySelector('.panes').style.getPropertyValue('--beside-share')));
+    const pull = async (by, pause = 30) => {
+      const grip = await page.locator('.ph-dock-grip').boundingBox();
+      const x = grip.x + grip.width / 2;
+      await page.mouse.move(x, grip.y + 2);
+      await page.mouse.down();
+      for (let i = 1; i <= 6; i++) { await page.mouse.move(x, grip.y + 2 + (by * i) / 6); await page.waitForTimeout(pause); }
+      await page.waitForTimeout(120);
+      await page.mouse.up();
+      await page.waitForTimeout(600);
+    };
     const before = await share();
-    const grip = await page.locator('.leaf-rowbar-grip').boundingBox();
-    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(grip.x + grip.width / 2, grip.y - 120, { steps: 4 });
-    await page.mouse.up();
+    await pull(-120);
     assert.ok(await share() > before + 0.05, 'taller');
+    assert.equal(await page.locator('.leaf').count(), 2);
 
-    // Dragged down past the least, it is closed. (Keeping the height drew the rows again.)
-    await page.waitForTimeout(400);
-    await page.waitForSelector('.leaf-rowbar-grip');
-    const again = await page.locator('.leaf-rowbar-grip').boundingBox();
-    await page.mouse.move(again.x + again.width / 2, again.y + again.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(again.x + again.width / 2, 800, { steps: 4 });
-    await page.mouse.up();
+    // Dragged down to the bottom, it is put away: the dock is back over the tab bar, and the tab bar is back.
+    await pull(700);
     await page.waitForFunction(() => document.querySelectorAll('.leaf').length === 1);
+    await page.waitForTimeout(500);
+    assert.equal(await tabsShown(), 1, 'the tab bar is back');
+    const tabsBox = await page.locator('.ph-tabs').boundingBox();
+    const put = await dock.boundingBox();
+    assert.ok(put.y + put.height <= tabsBox.y, 'the dock over the tab bar');
 
-    // And by its own button; then back to under each verse, as it was.
-    await page.locator('.ph-tr').tap();
-    await sheet.locator('.ph-row', { hasText: 'Read another alongside' }).tap();
-    await page.waitForSelector('.leaf-rowbar');
-    await page.locator('.ph-tr').tap();
-    await sheet.locator('.ph-row', { hasText: 'Under each verse' }).tap();
-    await page.waitForSelector('.verse-under');
-    await page.locator('.ph-tr').tap();
-    await sheet.locator('[data-beside="kjv1611"]').tap();
-    await page.waitForFunction(() => !document.querySelector('.verse-under'));
-    await page.locator('.leaf-scroll').first().evaluate((el) => el.scrollTo(0, 0));
+    // Its button brings back the one that was there, and puts it away again.
+    await page.locator('.ph-dock-b.is-second').tap();
+    await page.waitForSelector('.leaf[data-role="compare"]');
+    assert.equal(await page.locator('.leaf[data-role="compare"] .leaf-rowbar-name').innerText(), 'King James Version');
+    await page.waitForTimeout(500);
+    await page.locator('.ph-dock-b.is-second').tap();
+    await page.waitForFunction(() => document.querySelectorAll('.leaf').length === 1);
+    await page.waitForTimeout(400);
+
+    // And the dock turns the chapter.
+    await page.locator('.ph-dock-b.is-next').tap();
+    await page.waitForFunction(() => document.querySelector('.ph-where')?.textContent.includes('2'));
+    await page.locator('.ph-dock-b.is-prev').tap();
+    await page.waitForFunction(() => document.querySelector('.ph-where')?.textContent.includes('1'));
+    await page.waitForSelector('.leaf[data-pane="0"] .vblock');
   });
 
   await t.test('a sheet pulled up grows to its tallest and dims the page; pulled back, it rests', async () => {
@@ -396,6 +421,39 @@ test('the phone shell', options, async (t) => {
     assert.equal(await sheet.count(), 1, 'a slow short pull leaves it');
     await short(2);
     await page.waitForFunction(() => !document.querySelector('.ph-sheet.is-on'));
+  });
+
+  await t.test('a finger takes a sheet anywhere on it: what it holds as well as its handle', async () => {
+    const touches = await page.context().newCDPSession(page);
+    /** A finger down at (x, y), moved by `by` in steps, and lifted; `pause` ms between steps. */
+    const swipe = async (x, y, by, pause) => {
+      await touches.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      for (let i = 1; i <= 8; i++) {
+        await touches.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + (by * i) / 8 }] });
+        await page.waitForTimeout(pause);
+      }
+      await touches.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    const translation = () => page.locator('.ph-tr').innerText();
+    const before = await translation();
+    await page.locator('.ph-tr').tap();
+    await sheet.waitFor();
+    await page.waitForTimeout(550);
+    // On a row of what it holds, a little way down and slowly: the sheet
+    // goes with the finger and comes back, and the row was not pressed.
+    const row = await sheet.locator('.ph-row').first().boundingBox();
+    const at = await sheet.boundingBox();
+    await swipe(row.x + row.width / 2, row.y + row.height / 2, 40, 60);
+    await page.waitForTimeout(600);
+    assert.equal(await sheet.count(), 1, 'still up');
+    assert.ok(Math.abs((await sheet.boundingBox()).y - at.y) <= 1, 'back where it rested');
+    assert.equal(await translation(), before, 'a drag is not a press on the row under it');
+    // The same place, further: it is put away, from where the finger left it.
+    await swipe(row.x + row.width / 2, row.y + row.height / 2, 260, 16);
+    await page.waitForFunction(() => !document.querySelector('.ph-sheet.is-on'));
+    assert.equal(await translation(), before);
+    await touches.detach();
+    await page.waitForTimeout(450);
   });
 
   await t.test('a word studied comes up as a sheet over the reading', async () => {
