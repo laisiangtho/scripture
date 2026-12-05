@@ -371,6 +371,23 @@ test('the phone shell', options, async (t) => {
     await page.waitForFunction((w) => document.querySelector('.ph-ps-b.is-sync').getAttribute('aria-pressed') !== w, was);
     await sync.tap();
     await page.waitForFunction((w) => document.querySelector('.ph-ps-b.is-sync').getAttribute('aria-pressed') === w, was);
+    // Long names end in an ellipsis: nothing on the bar or the sheet is pushed off the screen or over another.
+    const fits = () => page.evaluate(() => {
+      const set = (sel, t) => document.querySelectorAll(sel).forEach((el) => { el.textContent = t; });
+      set('.ph-nav .ph-pill', 'Lai Siangtho Thak Zolai Tedim 1977 Revised');
+      set('.ph-nav .ph-where span', '1 Thessalonians-Kawlpi Lai Thakhat 128');
+      set('.ph-ps-name span', 'Det Danske Bibel Autoriseret Oversaettelse 1931 Ny Udgave');
+      const rects = (sel) => [...document.querySelectorAll(sel)].filter((el) => getComputedStyle(el).visibility !== 'hidden').map((el) => el.getBoundingClientRect()).filter((r) => r.width).sort((x, y) => x.left - y.left);
+      const bad = [];
+      for (const group of [rects('.ph-nav > *'), rects('.ph-ps > button')]) {
+        group.forEach((r, i) => {
+          if (r.left < 0 || r.right > innerWidth) bad.push(`off the screen: ${Math.round(r.left)}..${Math.round(r.right)}`);
+          if (i && r.left < group[i - 1].right - 1) bad.push('over another');
+        });
+      }
+      return bad;
+    });
+    assert.deepEqual(await fits(), []);
     await pull(250);
 
     // Under its least, the tab bar comes up with it; let go, it goes back to the strip.
@@ -398,8 +415,9 @@ test('the phone shell', options, async (t) => {
     await page.waitForFunction(() => document.querySelectorAll('.panes:not(.is-rows) > .leaf').length === 2);
     await page.waitForSelector('.panes:not(.is-rows) > .leaf[data-role="compare"] .ch-head', { state: 'visible' });
     // Scrolled apart, the other column goes up with the bar, as far as the bar's room and no further.
-    await page.locator('.ph-nav .ph-sync').tap();
+    if (await page.locator('.ph-nav .ph-sync').getAttribute('aria-pressed') === 'true') await page.locator('.ph-nav .ph-sync').tap();
     await page.waitForFunction(() => document.querySelector('.ph-nav .ph-sync')?.getAttribute('aria-pressed') === 'false');
+    await page.waitForTimeout(400);
     await page.locator('.leaf-scroll').evaluateAll((els) => els.forEach((el) => { el.scrollTop = 0; }));
     await page.waitForTimeout(300);
     const lb = await page.locator('.panes > .leaf[data-pane="0"] .leaf-scroll').boundingBox();
@@ -424,6 +442,20 @@ test('the phone shell', options, async (t) => {
     assert.equal(await page.locator('.toast').filter({ hasText: /already open/i }).count(), 0);
     await pull(800);
     assert.equal(await row(), 0);
+
+    // The strip's shortcuts: the two swapped, and the second under each verse and back.
+    const pill = () => page.locator('.ph-nav .ph-pill').innerText();
+    const firstName = await pill();
+    await page.locator('.ph-ps-b.is-swap').tap();
+    await page.waitForFunction((was) => document.querySelector('.ph-nav .ph-pill')?.textContent !== was, firstName);
+    await page.locator('.ph-ps-b.is-swap').tap();
+    await page.waitForFunction((was) => document.querySelector('.ph-nav .ph-pill')?.textContent === was, firstName);
+    await page.locator('.ph-ps-b.is-under').tap();
+    await page.waitForFunction(() => document.querySelectorAll('.verse-under').length > 0);
+    assert.equal(await page.locator('.ph-ps-b.is-under').getAttribute('aria-pressed'), 'true');
+    await page.locator('.ph-ps-b.is-under').tap();
+    await page.waitForFunction(() => document.querySelectorAll('.verse-under').length === 0 && document.querySelector('.panes.is-rows'));
+    assert.equal(await row(), 0, 'back to the strip, put away');
 
     // And the strip turns the chapter.
     await page.locator('.ph-ps-b.is-next').tap();

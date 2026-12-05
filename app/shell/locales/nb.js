@@ -1162,6 +1162,7 @@ export default {
   'mob.alongsideAs': 'Les dem',
   'mob.alongsideUnder': 'Under hvert vers',
   'mob.second': 'Andre oversettelse',
+  'mob.swap': 'Bytt om de to oversettelsene',
   'mob.dock': 'Kapittel og andre oversettelse',
   'mob.translations': 'Oversettelser',
   'mob.alongsideBeside': 'Over hverandre',

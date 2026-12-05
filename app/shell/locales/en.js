@@ -1150,6 +1150,7 @@ export default {
   'mob.alongsideAs': 'Read them',
   'mob.alongsideUnder': 'Under each verse',
   'mob.second': 'Second translation',
+  'mob.swap': 'Swap the two translations',
   'mob.dock': 'Chapter and second translation',
   'mob.translations': 'Translations',
   'mob.alongsideBeside': 'One above the other',

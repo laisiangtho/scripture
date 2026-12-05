@@ -107,8 +107,12 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     button.replaceChildren(icon(linked ? 'link' : 'link-off'));
   };
   const runSync = () => registry.commands().find((c) => c.id === 'reading.sync')?.run();
+  // Two shortcuts on the strip: the two translations swapped, and the second
+  // read under each verse of the first instead of in a sheet of its own.
+  const dockSwap = h('button', { class: 'ph-ps-b is-swap', type: 'button', 'aria-label': L('mob.swap'), title: L('mob.swap') }, icon('swap'));
+  const dockUnder = h('button', { class: 'ph-ps-b is-under', type: 'button', 'aria-label': L('mob.alongsideUnder'), title: L('mob.alongsideUnder') }, icon('interleave'));
   const dock = h('div', { class: 'ph-ps', role: 'toolbar', 'aria-label': L('mob.dock') },
-    h('span', { class: 'ph-ps-grip', 'aria-hidden': 'true' }), dockPrev, h('span', { 'aria-hidden': 'true' }), dockName, dockSync, dockNext);
+    h('span', { class: 'ph-ps-grip', 'aria-hidden': 'true' }), dockPrev, dockSwap, dockName, dockUnder, dockSync, dockNext);
   // On its side, where the reader is, faint at the top edge once the bar has gone.
   const place = h('div', { class: 'ph-place', 'aria-hidden': 'true' });
   body.append(nav, rootTitle, place, dock, tabs, screen, scrim, sheet);
@@ -883,6 +887,10 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   function rowsDrawn() {
     paintName();
     paintSync(dockSync);
+    const two = second() || Boolean(state.get().besideLast);
+    dockSwap.disabled = !second();
+    dockUnder.disabled = !two;
+    dockUnder.setAttribute('aria-pressed', String(second() && !state.get().besideUpright));
     body.dataset.rows = rowsOn() ? 'on' : 'off';
     if (live === null) showRows(shareNow());
   }
@@ -910,6 +918,16 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
 
   dockPrev.addEventListener('click', () => { if (!dragged) workspace.step(-1); });
   dockSync.addEventListener('click', () => { if (!dragged) runSync(); });
+  dockSwap.addEventListener('click', () => { if (!dragged && second()) workspace.movePane(1, 0); });
+  dockUnder.addEventListener('click', async () => {
+    if (dragged) return;
+    // Under each verse and back: back is the strip, put away, as it was left.
+    if (second() && !state.get().besideUpright) { state.set({ besideUpright: true, besideOpen: false }); workspace.render(); return; }
+    if (!second() && !(await bringUp())) return;
+    live = null;
+    state.set({ besideUpright: false, besideLast: state.get().parallel?.[0] ?? state.get().besideLast });
+    workspace.render();
+  });
   dockNext.addEventListener('click', () => { if (!dragged) workspace.step(1); });
   dockName.addEventListener('click', () => {
     if (dragged) return;

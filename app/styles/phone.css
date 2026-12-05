@@ -63,15 +63,26 @@ body[data-phone] .ph-glass {
 
 /* Controls over the reading */
 body[data-phone] .ph-nav {
-  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px;
+  /* The middle takes what the two ends leave, so a long name ends in an
+     ellipsis rather than pushing the ends off the screen. */
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px;
   position: fixed; z-index: 45; top: var(--ph-top); left: var(--ph-edge); right: var(--ph-edge);
   pointer-events: none; font-family: var(--font-ui);
 }
 body[data-phone] .ph-nav:empty { display: none; }
 body[data-phone] .ph-nav > * { pointer-events: auto; }
 body[data-phone] .ph-nav .ph-glass { height: 38px; transition: background-color .25s ease, box-shadow .25s ease; }
-body[data-phone].ph-scrolled .ph-nav .ph-glass { background: var(--ph-glass-thin); box-shadow: none; }
+/* At the top of a page the controls stand on nothing but the page's own
+   ground: a breath of shadow. Once the page runs under them they are buttons
+   over it, and say so: a firmer edge and a shadow of their own. */
+body[data-phone] .ph-nav .ph-glass { box-shadow: 0 1px 2px rgba(10, 8, 20, .05); border-color: color-mix(in srgb, var(--border) 70%, transparent); }
+body[data-phone].ph-scrolled .ph-nav .ph-glass {
+  background: color-mix(in srgb, var(--bg-elevated) 90%, transparent); border-color: var(--border);
+  box-shadow: 0 .5px 0 rgba(10, 8, 20, .05), 0 4px 16px rgba(10, 8, 20, .14);
+}
+html[data-theme="dark"] body[data-phone].ph-scrolled .ph-nav .ph-glass { box-shadow: 0 0 0 .5px rgba(255, 255, 255, .06), 0 6px 18px rgba(0, 0, 0, .45); }
 .ph-group { display: inline-flex; align-items: center; padding: 0 2px; justify-self: start; }
+body[data-phone] .ph-nav > :nth-child(2) { justify-self: center; max-width: 100%; min-width: 0; }
 .ph-group:last-child { justify-self: end; }
 .ph-btn { min-width: 40px; height: 38px; display: grid; place-items: center; border-radius: 99px; color: var(--accent-2); font-size: 16px; font-weight: 600; }
 .ph-btn svg { width: 20px; height: 20px; }
@@ -99,9 +110,14 @@ body[data-phone] #app::before,
 body[data-phone] #app::after {
   content: ""; position: fixed; left: 0; right: 0; z-index: 44; pointer-events: none; transition: opacity .2s ease;
 }
-body[data-phone] #app::before { top: 0; height: calc(50px + env(safe-area-inset-top, 0px)); background: linear-gradient(var(--ph-under), transparent); }
+body[data-phone] #app::before { top: 0; height: calc(62px + env(safe-area-inset-top, 0px)); background: linear-gradient(var(--ph-under) 35%, color-mix(in srgb, var(--ph-under) 60%, transparent) 70%, transparent); }
 body[data-phone] #app::after { bottom: 0; height: calc(90px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, var(--ph-under)); opacity: calc(1 - var(--ph-off, 0) / 96); }
-body[data-phone].ph-scrolled #app::before { opacity: .55; }
+/* What runs under the controls is faded and softened, so they stand clear of it. */
+body[data-phone].ph-scrolled #app::before {
+  opacity: 1;
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent);
+}
 body[data-phone].ph-tracking #app::after { transition: none; }
 
 /* Study and More: a large title and grouped rows */
@@ -468,12 +484,15 @@ body[data-phone] .workspace { background: var(--ph-under); }
     transform: translateY(calc(var(--ph-off, 0) * -1px)); opacity: calc(1 - var(--ph-off, 0) / 60);
   }
   body[data-phone] .ph-tabs .ph-tab { height: 32px; }
+  body[data-phone] .ph-tabs { box-shadow: 0 1px 2px rgba(10, 8, 20, .05); }
+  body[data-phone].ph-scrolled .ph-tabs { box-shadow: 0 .5px 0 rgba(10, 8, 20, .05), 0 4px 16px rgba(10, 8, 20, .14); }
   body[data-phone] .ph-tabs .ph-tab svg { width: 20px; height: 20px; }
   body[data-phone] .ph-tabs .ph-tab-avatar { width: 22px; height: 22px; }
   /* The controls span the width, so the middle one is in the middle of the
      screen; the first starts after the tabs. */
   body[data-phone] .ph-nav { top: var(--ph-top); left: var(--ph-left); right: var(--ph-right); height: var(--ph-bar-h); }
   body[data-phone] .ph-nav > :first-child { margin-inline-start: calc(var(--ph-tabs-w) + 8px); }
+  body[data-phone] .ph-nav .ph-pill { max-width: 16vw; }
   body[data-phone][data-phone-view="page"] .ph-tabs { transform: none; opacity: 1; }
   body[data-phone] .ph-nav .ph-group .ph-sync { display: grid; margin-inline: 2px 4px; }
   body[data-phone] .ph-big { display: none !important; }
@@ -538,7 +557,7 @@ html[data-theme="light"] body[data-phone] { --ph-ps: color-mix(in srgb, var(--bg
 html[data-theme="dark"] body[data-phone] { --ph-ps: color-mix(in srgb, var(--base-20, #262626) 70%, #3a3a42); }
 .ph-ps { display: none; }
 body[data-phone][data-phone-view="read"] .ph-ps {
-  display: grid; grid-template-columns: 52px 44px 1fr 44px 52px; grid-template-rows: var(--ph-ps-head); align-items: center; position: fixed; z-index: 44;
+  display: grid; grid-template-columns: 52px 44px minmax(0, 1fr) 44px 52px; grid-template-rows: var(--ph-ps-head); align-items: center; position: fixed; z-index: 44;
   left: 0; right: 0; bottom: var(--ph-row, 0px);
   /* Put away, the sheet runs on under the tab bar to the bottom edge. */
   padding: 6px 4px max(0px, calc(var(--ph-tabzone) - var(--ph-row, 0px))) 4px;
@@ -562,7 +581,7 @@ body.ph-row-drag .ph-ps-grip { background: var(--text-muted); }
 .ph-ps-b svg { width: 21px; height: 21px; }
 .ph-ps-b.is-prev svg { transform: rotate(180deg); }
 .ph-ps-b:active { background: var(--bg-hover); }
-.ph-ps-name { justify-self: center; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 40px; padding: 0 12px; border-radius: 99px; font: 650 15px var(--font-ui); color: var(--text-normal); -webkit-tap-highlight-color: transparent; }
+.ph-ps-name { justify-self: center; min-width: 0; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 40px; padding: 0 12px; border-radius: 99px; font: 650 15px var(--font-ui); color: var(--text-normal); -webkit-tap-highlight-color: transparent; }
 .ph-ps-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ph-ps-name svg { width: 12px; height: 12px; color: var(--text-muted); transform: rotate(90deg); flex: 0 0 auto; }
 .ph-ps-name:active { background: var(--bg-hover); }
@@ -573,10 +592,21 @@ html[data-theme="dark"] body[data-phone][data-phone-view="read"] .ph-ps { box-sh
    translation up. */
 .ph-ps-b.is-sync, .ph-btn.ph-sync { width: 36px; min-width: 36px; height: 32px; border-radius: 99px; color: var(--text-muted); border: 1px solid var(--border); }
 .ph-ps-b.is-sync svg, .ph-btn.ph-sync svg { width: 17px; height: 17px; }
-.ph-ps-b.is-sync[aria-pressed="true"], .ph-btn.ph-sync[aria-pressed="true"] { color: var(--bg-primary); background: var(--text-normal); border-color: transparent; }
+.ph-ps-b.is-sync[aria-pressed="true"], body[data-phone] .ph-nav .ph-btn.ph-sync[aria-pressed="true"] { color: var(--bg-primary); background: var(--text-normal); border-color: transparent; }
 .ph-ps-b.is-sync { justify-self: center; opacity: 0; visibility: hidden; transition: opacity .2s ease, visibility 0s .2s, background-color .2s ease, color .2s ease; }
 .ph-ps.is-up .ph-ps-b.is-sync { opacity: 1; visibility: visible; transition: opacity .2s ease, background-color .2s ease, color .2s ease; }
 body[data-phone] .ph-nav .ph-sync { display: none; }
+/* The strip's places: the chapter back, swap, the name, then one of two
+   sharing a place (under each verse while put away, scrolling together
+   while up), the chapter on. */
+.ph-ps > .is-prev { grid-column: 1; } .ph-ps > .is-swap { grid-column: 2; } .ph-ps > .ph-ps-name { grid-column: 3; }
+.ph-ps > .is-under, .ph-ps > .is-sync { grid-column: 4; grid-row: 1; } .ph-ps > .is-next { grid-column: 5; }
+.ph-ps-b.is-swap svg, .ph-ps-b.is-under svg { width: 19px; height: 19px; }
+.ph-ps-b.is-swap, .ph-ps-b.is-under { width: 40px; color: var(--text-muted); }
+.ph-ps-b:disabled { opacity: .35; }
+.ph-ps-b.is-under[aria-pressed="true"] { color: var(--bg-primary); background: var(--text-normal); }
+.ph-ps-b.is-under { transition: opacity .2s ease, visibility 0s; }
+.ph-ps.is-up .ph-ps-b.is-under { opacity: 0; visibility: hidden; transition: opacity .2s ease, visibility 0s .2s; }
 @media (orientation: landscape) { body[data-phone] .ph-ps { display: none !important; } }
 /* Room under the last verse for the strip and the tab bar. */
 body[data-phone][data-phone-view="read"] .leaf-scroll { padding-bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
