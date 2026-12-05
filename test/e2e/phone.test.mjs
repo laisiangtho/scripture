@@ -397,6 +397,21 @@ test('the phone shell', options, async (t) => {
     await page.setViewportSize({ width: 844, height: 390 });
     await page.waitForFunction(() => document.querySelectorAll('.panes:not(.is-rows) > .leaf').length === 2);
     await page.waitForSelector('.panes:not(.is-rows) > .leaf[data-role="compare"] .ch-head', { state: 'visible' });
+    // Scrolled apart, the other column goes up with the bar, as far as the bar's room and no further.
+    await page.locator('.ph-nav .ph-sync').tap();
+    await page.waitForFunction(() => document.querySelector('.ph-nav .ph-sync')?.getAttribute('aria-pressed') === 'false');
+    await page.locator('.leaf-scroll').evaluateAll((els) => els.forEach((el) => { el.scrollTop = 0; }));
+    await page.waitForTimeout(300);
+    const lb = await page.locator('.panes > .leaf[data-pane="0"] .leaf-scroll').boundingBox();
+    await page.mouse.move(lb.x + 80, lb.y + 150);
+    for (let i = 0; i < 8; i++) { await page.mouse.wheel(0, 60); await page.waitForTimeout(50); }
+    await page.waitForTimeout(800);
+    const [first, other] = await page.locator('.panes > .leaf[data-pane] .leaf-scroll').evaluateAll((els) => els.map((el) => el.scrollTop));
+    assert.ok(first > 200 && other > 20 && other < 100, `the other column followed the bar only (${first}, ${other})`);
+    await page.locator('.ph-nav .ph-sync').tap().catch(() => {});
+    await page.evaluate(() => document.body.style.setProperty('--ph-off', '0'));
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.locator('.leaf-scroll').evaluateAll((els) => els.forEach((el) => { el.scrollTop = 0; }));
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForFunction(() => document.querySelector('.panes.is-rows'));
     await page.waitForTimeout(500);

@@ -1113,7 +1113,11 @@ export function createWorkspace(ctx, chrome) {
       // the chapter), so the first verse of each column is levelled first.
       const firsts = leaves.map((leaf) => leaf.querySelector('.vblock'));
       if (firsts.every(Boolean)) {
-        const tops = firsts.map((b) => b.getBoundingClientRect().top - b.closest('.leaf-scroll').getBoundingClientRect().top);
+        // From the top of each column's content, wherever the column is scrolled to.
+        const tops = firsts.map((b) => {
+          const scroller = b.closest('.leaf-scroll');
+          return b.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+        });
         const lowest = Math.max(...tops);
         leaves.forEach((leaf, i) => {
           const chapter = leaf.querySelector('.chapter');

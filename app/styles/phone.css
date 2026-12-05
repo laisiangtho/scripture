@@ -450,9 +450,9 @@ body[data-phone] .workspace { background: var(--ph-under); }
      and a sheet stands in the middle at the width it has upright. */
 @media (orientation: landscape) {
   body[data-phone] {
-    --ph-left: max(16px, env(safe-area-inset-left, 0px));
-    --ph-right: max(16px, env(safe-area-inset-right, 0px));
-    --ph-top: calc(8px + var(--ph-safe-top));
+    --ph-left: max(28px, calc(env(safe-area-inset-left, 0px) + 8px));
+    --ph-right: max(28px, calc(env(safe-area-inset-right, 0px) + 8px));
+    --ph-top: calc(16px + var(--ph-safe-top));
     --ph-bottom: max(6px, calc(env(safe-area-inset-bottom, 0px) - 12px));
     --ph-bar-h: 38px;
     --ph-tabs-w: 216px;
@@ -475,6 +475,7 @@ body[data-phone] .workspace { background: var(--ph-under); }
   body[data-phone] .ph-nav { top: var(--ph-top); left: var(--ph-left); right: var(--ph-right); height: var(--ph-bar-h); }
   body[data-phone] .ph-nav > :first-child { margin-inline-start: calc(var(--ph-tabs-w) + 8px); }
   body[data-phone][data-phone-view="page"] .ph-tabs { transform: none; opacity: 1; }
+  body[data-phone] .ph-nav .ph-group .ph-sync { display: grid; margin-inline: 2px 4px; }
   body[data-phone] .ph-big { display: none !important; }
   /* A page's name in the middle of the top, as a system's own title. */
   body[data-phone] .ph-root-title:not(:empty) {
@@ -484,7 +485,7 @@ body[data-phone] .workspace { background: var(--ph-under); }
   }
   /* Where the reader is, once the bar has gone. */
   body[data-phone] .ph-place {
-    display: block; position: fixed; z-index: 43; top: calc(2px + var(--ph-safe-top)); left: 0; right: 0; text-align: center;
+    display: block; position: fixed; z-index: 43; top: calc(6px + var(--ph-safe-top)); left: 0; right: 0; text-align: center;
     padding: 0 0 12px; background: linear-gradient(var(--bg-primary) 55%, transparent);
     font: 600 11.5px var(--font-ui); letter-spacing: .02em; color: var(--text-faint, var(--text-muted)); pointer-events: none;
     opacity: calc(var(--ph-off, 0) / 96); transition: opacity .2s ease;
@@ -567,10 +568,15 @@ body.ph-row-drag .ph-ps-grip { background: var(--text-muted); }
 .ph-ps-name:active { background: var(--bg-hover); }
 html[data-theme="dark"] body[data-phone][data-phone-view="read"] .ph-ps { box-shadow: 0 -.5px 0 rgba(255, 255, 255, .06), 0 -10px 30px rgba(0, 0, 0, calc(.35 + .2 * var(--ph-open, 0))); }
 /* Scrolling together: only with the second translation up, lit while on. */
-.ph-ps-b.is-sync { width: 40px; color: var(--text-faint); opacity: 0; visibility: hidden; transition: opacity .2s ease, visibility 0s .2s; }
-.ph-ps-b.is-sync svg { width: 18px; height: 18px; }
-.ph-ps.is-up .ph-ps-b.is-sync { opacity: 1; visibility: visible; transition: opacity .2s ease; }
-.ph-ps-b.is-sync[aria-pressed="true"] { color: var(--text-normal); background: var(--bg-hover); }
+/* Scrolling together: a toggle that says which it is, a link joined (on, on
+   a filled ground) or broken (off, on nothing). Only with the second
+   translation up. */
+.ph-ps-b.is-sync, .ph-btn.ph-sync { width: 36px; min-width: 36px; height: 32px; border-radius: 99px; color: var(--text-muted); border: 1px solid var(--border); }
+.ph-ps-b.is-sync svg, .ph-btn.ph-sync svg { width: 17px; height: 17px; }
+.ph-ps-b.is-sync[aria-pressed="true"], .ph-btn.ph-sync[aria-pressed="true"] { color: var(--bg-primary); background: var(--text-normal); border-color: transparent; }
+.ph-ps-b.is-sync { justify-self: center; opacity: 0; visibility: hidden; transition: opacity .2s ease, visibility 0s .2s, background-color .2s ease, color .2s ease; }
+.ph-ps.is-up .ph-ps-b.is-sync { opacity: 1; visibility: visible; transition: opacity .2s ease, background-color .2s ease, color .2s ease; }
+body[data-phone] .ph-nav .ph-sync { display: none; }
 @media (orientation: landscape) { body[data-phone] .ph-ps { display: none !important; } }
 /* Room under the last verse for the strip and the tab bar. */
 body[data-phone][data-phone-view="read"] .leaf-scroll { padding-bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }

@@ -99,7 +99,14 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   const dockNext = h('button', { class: 'ph-ps-b is-next', type: 'button', 'aria-label': L('cmd.next'), title: L('cmd.next') }, icon('chev'));
   const dockName = h('button', { class: 'ph-ps-name', type: 'button', 'aria-haspopup': 'dialog' });
   // Scrolling together, at hand where the two are read: on and off in one press.
-  const dockSync = h('button', { class: 'ph-ps-b is-sync', type: 'button', 'aria-label': L('cmd.sync'), title: L('cmd.sync') }, icon('sync'));
+  const dockSync = h('button', { class: 'ph-ps-b is-sync', type: 'button', 'aria-label': L('cmd.sync'), title: L('cmd.sync') });
+  /** Scrolling together, shown as what it is: linked, or not. */
+  const paintSync = (button) => {
+    const linked = Boolean(state.get().syncScroll);
+    button.setAttribute('aria-pressed', String(linked));
+    button.replaceChildren(icon(linked ? 'link' : 'link-off'));
+  };
+  const runSync = () => registry.commands().find((c) => c.id === 'reading.sync')?.run();
   const dock = h('div', { class: 'ph-ps', role: 'toolbar', 'aria-label': L('mob.dock') },
     h('span', { class: 'ph-ps-grip', 'aria-hidden': 'true' }), dockPrev, h('span', { 'aria-hidden': 'true' }), dockName, dockSync, dockNext);
   // On its side, where the reader is, faint at the top edge once the bar has gone.
@@ -268,7 +275,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
       ? (tab.kind.startsWith('pane:') ? registry.panes().find((pane) => pane.id === tab.kind.slice(5)) : registry.getDoc(tab.kind))
       : null;
     const { book, chapter } = state.get();
-    const drawn = reading && tab ? `read|${workspace.primaryName()}|${workspace.bookName(book)}|${workspace.number(chapter)}|${workspace.lang()}`
+    const drawn = reading && tab ? `read|${workspace.primaryName()}|${workspace.bookName(book)}|${workspace.number(chapter)}|${workspace.lang()}|${second() ? 2 : 1}|${state.get().syncScroll ? 'linked' : ''}`
       : doc ? `page|${doc.title}` : '';
     if (drawn !== nav.dataset.drawn) {
       nav.dataset.drawn = drawn;
@@ -314,6 +321,8 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
         'aria-label': `${workspace.englishRef(book, chapter)} — ${L('mob.books')}`,
       }, h('span', {}, `${workspace.bookName(book)} ${workspace.number(chapter)}`), icon('chev')),
       glass(
+        // On its side there is no sheet to carry it: scrolling together is in the bar (phone.css shows it there only).
+        second() ? (() => { const b = navButton(L('cmd.sync'), null, runSync, 'ph-sync'); paintSync(b); return b; })() : null,
         navButton(L('cmd.reading'), 'Aa', (event) => readingPanel.toggle(event.currentTarget), 'ph-aa'),
         navButton(L('mob.chapterMenu'), icon('more'), openChapterMenu, 'ph-menu')));
   }
@@ -873,7 +882,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
 
   function rowsDrawn() {
     paintName();
-    dockSync.setAttribute('aria-pressed', String(Boolean(state.get().syncScroll)));
+    paintSync(dockSync);
     body.dataset.rows = rowsOn() ? 'on' : 'off';
     if (live === null) showRows(shareNow());
   }
@@ -900,7 +909,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   }
 
   dockPrev.addEventListener('click', () => { if (!dragged) workspace.step(-1); });
-  dockSync.addEventListener('click', () => { if (!dragged) registry.commands().find((c) => c.id === 'reading.sync')?.run(); });
+  dockSync.addEventListener('click', () => { if (!dragged) runSync(); });
   dockNext.addEventListener('click', () => { if (!dragged) workspace.step(1); });
   dockName.addEventListener('click', () => {
     if (dragged) return;
@@ -914,6 +923,9 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   function rowStart(y, at) {
     const from = rowsOn() ? shareNow() : 0;
     rowDrag = { y, from, asked: false, lastY: y, lastT: at, speed: 0 };
+    // Taking the sheet brings the bars back: the tab bar is what it gives way
+    // to, and follows it from here.
+    showBar();
     live = from;
     chrome.panes.classList.add('is-row-drag');
     body.classList.add('ph-row-drag');
@@ -1039,7 +1051,28 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     body.style.setProperty('--ph-off', String(off));
   }
   /** The finger has lifted and the page is still: all the way in, or all the way out. */
-  const settle = () => { if (!touching) setOff(off > TRAVEL / 2 ? TRAVEL : 0); };
+  const settle = () => {
+    if (touching) return;
+    const was = off;
+    setOff(off > TRAVEL / 2 ? TRAVEL : 0);
+    if (driver?.isConnected) follow(driver, was, true);
+  };
+  /**
+   * Two translations side by side, each scrolled on its own: the bar is the
+   * top of the whole page, so as it goes the other column goes up with it
+   * (as far as the room the bar took, and no further), and comes back down
+   * with it. Past that, only the column being read moves.
+   */
+  function follow(scroller, was, smooth = false) {
+    if (upright() || state.get().syncScroll || !chrome.panes.contains(scroller)) return;
+    const others = [...chrome.panes.querySelectorAll('.panes > .leaf[data-pane] > .leaf-scroll')].filter((el) => el !== scroller);
+    if (!others.length) return;
+    const room = parseFloat(getComputedStyle(scroller).paddingTop) || 0;
+    const by = Math.min(room, off) - Math.min(room, was);
+    if (Math.abs(by) < 0.5) return;
+    // Settling, it goes the way the bar does: in one movement, not a jump.
+    for (const el of others) el.scrollBy({ top: by, behavior: smooth && !still.matches ? 'smooth' : 'instant' });
+  }
   // Every page is the whole screen's, not only the reading: whatever scrolls
   // a page (a chapter, a document, Study and More) runs under the controls,
   // and the tab bar gets out of its way going down and comes back going up.
@@ -1074,6 +1107,9 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     const scroller = pageScroller(event.target);
     if (!scroller) return;
     if (driver?.isConnected && driver !== scroller && chrome.panes.contains(scroller)) { lastYs.set(scroller, scroller.scrollTop); return; }
+    // The second translation in its sheet, upright, is a page of its own over
+    // the reading: scrolling it leaves the bars where they are.
+    if (scroller.closest('.panes.is-rows > .leaf[data-role="compare"]')) return;
     const y = scroller.scrollTop;
     const max = scroller.scrollHeight - scroller.clientHeight;
     if (performance.now() < rebase) lastY = Math.max(0, Math.min(max, y));
@@ -1081,7 +1117,9 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     // title) and what comes to float once it has (a search field).
     mark(y);
     // Past either end (the rubber band) is not reading on: the bar stays put.
+    const was = off;
     if (y >= 0 && y <= max) setOff(y < 12 ? 0 : off + (y - lastY), true);
+    follow(scroller, was);
     lastY = Math.max(0, Math.min(max, y));
     clearTimeout(idle);
     idle = setTimeout(settle, 140);
