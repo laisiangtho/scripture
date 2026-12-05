@@ -59,6 +59,9 @@ const SHEET_PANES = new Set(['study', 'reference', 'guide', 'notes', 'links', 'o
 export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) {
   const { registry, state, records } = ctx;
   const body = document.body;
+  // iOS on its side has no status bar (the app hides it), whatever the safe
+  // area the web view still reports for the top: phone.css takes none there.
+  if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) body.dataset.os = 'ios';
   // A phone held sideways is wider than PHONE_WIDTH and still a phone: short,
   // and worked by touch.
   const query = window.matchMedia(`(max-width: ${PHONE_WIDTH}px), (max-height: ${PHONE_HEIGHT}px) and (pointer: coarse)`);
@@ -95,8 +98,10 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   const dockPrev = h('button', { class: 'ph-ps-b is-prev', type: 'button', 'aria-label': L('cmd.prev'), title: L('cmd.prev') }, icon('chev'));
   const dockNext = h('button', { class: 'ph-ps-b is-next', type: 'button', 'aria-label': L('cmd.next'), title: L('cmd.next') }, icon('chev'));
   const dockName = h('button', { class: 'ph-ps-name', type: 'button', 'aria-haspopup': 'dialog' });
+  // Scrolling together, at hand where the two are read: on and off in one press.
+  const dockSync = h('button', { class: 'ph-ps-b is-sync', type: 'button', 'aria-label': L('cmd.sync'), title: L('cmd.sync') }, icon('sync'));
   const dock = h('div', { class: 'ph-ps', role: 'toolbar', 'aria-label': L('mob.dock') },
-    h('span', { class: 'ph-ps-grip', 'aria-hidden': 'true' }), dockPrev, dockName, dockNext);
+    h('span', { class: 'ph-ps-grip', 'aria-hidden': 'true' }), dockPrev, h('span', { 'aria-hidden': 'true' }), dockName, dockSync, dockNext);
   // On its side, where the reader is, faint at the top edge once the bar has gone.
   const place = h('div', { class: 'ph-place', 'aria-hidden': 'true' });
   body.append(nav, rootTitle, place, dock, tabs, screen, scrim, sheet);
@@ -161,6 +166,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
 
   /** Open something from a list, remembering the list for the way back. */
   async function openFrom(from, open) {
+    moving = 'push';
     list = null;
     await open();
     const tab = workspace.activeTab;
@@ -173,6 +179,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
 
   function back() {
     if (backHook?.()) return;
+    moving = 'pop';
     const tab = workspace.activeTab;
     const from = tab ? origin.get(tab.id) : null;
     if (tab && from) { origin.delete(tab.id); workspace.closeTab(tab.id); }
@@ -211,6 +218,24 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
 
   /** What was in front at the last paint: the view, the tab, the list. */
   let front = '';
+  /** 'push' going into a page from a list, 'pop' coming back: the next paint slides it. */
+  let moving = null;
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+  /**
+   * A page goes in from the trailing edge over the list, and the list comes
+   * back from a little way behind the leading edge: the movement of a
+   * system's own navigation stack.
+   */
+  function slide(to, direction) {
+    if (still.matches || !to?.animate) return;
+    const rtl = document.dir === 'rtl' || document.documentElement.dir === 'rtl';
+    const from = direction === 'push' ? (rtl ? '-100%' : '100%') : (rtl ? '30%' : '-30%');
+    to.animate(direction === 'push'
+      ? [{ transform: `translateX(${from})`, boxShadow: '-12px 0 30px rgba(10, 8, 20, .14)' }, { transform: 'none', boxShadow: '-12px 0 30px rgba(10, 8, 20, 0)' }]
+      : [{ transform: `translateX(${from})`, opacity: 0.7 }, { transform: 'none', opacity: 1 }],
+    { duration: direction === 'push' ? 460 : 400, easing: 'cubic-bezier(.32, .72, 0, 1)' });
+    nav.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
+  }
 
   function paint() {
     const phone = on();
@@ -260,10 +285,13 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
 
     screen.hidden = !list;
     if (list) paintList();
+    const direction = moving;
+    moving = null;
     // A page that has just come to the front starts with its controls in
     // place; one being scrolled keeps what the scroll made of them.
     const shown = `${body.dataset.phoneView}|${tab?.id ?? ''}|${list ?? ''}`;
     if (shown !== front) {
+      if (direction && front) slide(list ? screen : chrome.panes.closest('.workspace') ?? chrome.panes, direction);
       front = shown;
       setOff(0);
       const at = (list ? screen : chrome.panes.querySelector(SCROLLERS))?.scrollTop ?? 0;
@@ -725,11 +753,11 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   /** What can be done with the chapter: the commands this build has for it. */
   function openChapterMenu() {
     const { book, chapter } = state.get();
-    const wanted = ['speech.toggle', 'reading.copy', 'composer.open', 'reading.add-pane', 'reading.translationInfo', 'reading.mode'];
+    const wanted = ['speech.toggle', 'reading.copy', 'composer.open', 'reading.add-pane', ...(second() ? ['reading.sync'] : []), 'reading.translationInfo', 'reading.mode'];
     const commands = wanted.map((id) => registry.commands().find((c) => c.id === id)).filter(Boolean);
     openSheet(`${workspace.bookName(book)} ${workspace.number(chapter)}`, [
       h('div', { class: 'ph-list' }, commands.map((c) => row({
-        glyph: c.icon ?? 'cmd', title: c.title, chevron: false, onclick: () => { closeSheet(); c.run(); },
+        glyph: c.icon ?? 'cmd', title: c.title, chevron: false, check: Boolean(c.state?.()), onclick: () => { closeSheet(); c.run(); },
       }))),
       ...group(L('mob.history'), historyRows(6)),
     ]);
@@ -793,13 +821,24 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
 
   /** Shares of the reading's height: the least and the most the sheet stands at, and where the first starts to dim. */
   const ROWS = Object.freeze({ min: 0.2, max: 0.86, dimFrom: 0.62 });
+  /**
+   * The most the second translation may have: ROWS.max, and never so much
+   * that its heading goes under the controls at the top (their place when
+   * shown, 8px clear of it).
+   */
+  function most() {
+    const height = chrome.panes.clientHeight || window.innerHeight;
+    const head = dock.offsetHeight - (parseFloat(getComputedStyle(dock).paddingBottom) || 0);
+    const room = height - (nav.offsetTop + (nav.offsetHeight || 38) + 8) - head;
+    return Math.max(ROWS.min, Math.min(ROWS.max, room / height));
+  }
   /** The share under the finger while the sheet is dragged; null when it is not. */
   let live = null;
   const upright = () => !window.matchMedia('(orientation: landscape)').matches;
   const second = () => (state.get().parallel ?? []).length > 0;
   /** The second translation in a row of its own, upright. */
   const rowsOn = () => second() && Boolean(state.get().besideUpright) && upright() && chrome.panes.classList.contains('is-rows');
-  const shareNow = () => (rowsOn() && state.get().besideOpen !== false ? state.get().besideShare : 0);
+  const shareNow = () => (rowsOn() && state.get().besideOpen !== false ? Math.min(state.get().besideShare, most()) : 0);
 
   /** Everything that follows the sheet's height: the row, its heading, the tab bar going the other way. */
   function showRows(share) {
@@ -807,12 +846,13 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     const px = Math.round(height * Math.max(0, share));
     const least = height * ROWS.min;
     chrome.panes.style.setProperty('--beside-share', String(Math.max(0, share)));
-    chrome.panes.style.setProperty('--beside-dim', String(Math.max(0, Math.min(1, (share - ROWS.dimFrom) / (ROWS.max - ROWS.dimFrom)))));
+    chrome.panes.style.setProperty('--beside-dim', String(Math.max(0, Math.min(1, (share - ROWS.dimFrom) / Math.max(0.01, most() - ROWS.dimFrom)))));
     body.style.setProperty('--ph-row', `${px}px`);
     // 0 put away, 1 from its least height on: how far the tab bar has gone, and how solid the heading is.
     const open = Math.max(0, Math.min(1, px / least));
     body.style.setProperty('--ph-open', String(open));
     body.style.setProperty('--ph-rows-off', String(open * TRAVEL));
+    dock.classList.toggle('is-up', open > 0.5);
   }
 
   /** The installed translations' names, by identify; asked for once and on a miss. */
@@ -833,6 +873,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
 
   function rowsDrawn() {
     paintName();
+    dockSync.setAttribute('aria-pressed', String(Boolean(state.get().syncScroll)));
     body.dataset.rows = rowsOn() ? 'on' : 'off';
     if (live === null) showRows(shareNow());
   }
@@ -859,6 +900,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   }
 
   dockPrev.addEventListener('click', () => { if (!dragged) workspace.step(-1); });
+  dockSync.addEventListener('click', () => { if (!dragged) registry.commands().find((c) => c.id === 'reading.sync')?.run(); });
   dockNext.addEventListener('click', () => { if (!dragged) workspace.step(1); });
   dockName.addEventListener('click', () => {
     if (dragged) return;
@@ -884,7 +926,8 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     const height = chrome.panes.clientHeight || window.innerHeight;
     // Past its most it gives a little, as a thing held back.
     let share = d.from - (y - d.y) / height;
-    if (share > ROWS.max) share = ROWS.max + (share - ROWS.max) * 0.15;
+    const top = most();
+    if (share > top) share = top + (share - top) * 0.15;
     live = Math.max(0, share);
     // Pulled up from put away with nothing in the row yet: the second
     // translation is asked for once, and follows the finger once it is drawn.
@@ -903,7 +946,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     body.classList.remove('ph-row-drag');
     // From where it was let go, to where it goes, in one movement.
     if (speed > FLICK || (share < ROWS.min && speed >= -FLICK)) { putAway(); return; }
-    const to = speed < -FLICK && share < ROWS.min ? Math.max(ROWS.min, state.get().besideShare) : Math.max(ROWS.min, Math.min(ROWS.max, share));
+    const to = speed < -FLICK && share < ROWS.min ? Math.max(ROWS.min, state.get().besideShare) : Math.max(ROWS.min, Math.min(most(), share));
     if (!rowsOn()) { bringUp(); return; }
     state.set({ besideOpen: true, besideShare: to });
     rowsDrawn();

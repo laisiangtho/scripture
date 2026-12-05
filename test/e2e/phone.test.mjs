@@ -359,6 +359,20 @@ test('the phone shell', options, async (t) => {
     assert.ok(await row() > low + 60, 'taller, where it was let go');
     assert.deepEqual(await page.locator('.leaf-scroll').evaluateAll((els) => els.map((el) => Math.round(el.scrollTop))), scrolled, 'a resize scrolls nothing');
 
+    // Pulled as high as it goes, its heading stays clear of the controls at the top.
+    await pull(5);
+    const navBottom = await page.locator('.ph-nav').evaluate((el) => el.offsetTop + el.offsetHeight);
+    assert.ok((await strip.boundingBox()).y >= navBottom, 'not under the top bar');
+    // Scrolling together: a press on the sheet turns it off and on.
+    const sync = page.locator('.ph-ps-b.is-sync');
+    assert.equal(await sync.isVisible(), true);
+    const was = await sync.getAttribute('aria-pressed');
+    await sync.tap();
+    await page.waitForFunction((w) => document.querySelector('.ph-ps-b.is-sync').getAttribute('aria-pressed') !== w, was);
+    await sync.tap();
+    await page.waitForFunction((w) => document.querySelector('.ph-ps-b.is-sync').getAttribute('aria-pressed') === w, was);
+    await pull(250);
+
     // Under its least, the tab bar comes up with it; let go, it goes back to the strip.
     await pull(780, { hold: true });
     const part = await tabsShown();

@@ -8,6 +8,7 @@
 
 body[data-phone] {
   --ph-edge: 12px;
+  --ph-safe-top: env(safe-area-inset-top, 0px);
   --ph-top: calc(4px + env(safe-area-inset-top, 0px));
   /* Close to the bottom edge, as a system's own bars are: inside the home
      indicator's room where there is one, not above it. */
@@ -380,7 +381,7 @@ body[data-phone].ph-scrolled .search-pane .search-field {
    capsule, and its place in the heading is kept so the list does not jump. */
 body[data-phone] .lib-bar:has(.lib-find:not([hidden])) { grid-template-rows: auto auto 44px; }
 body[data-phone].ph-deep[data-phone-view="root"] .lib-bar .lib-find {
-  position: fixed; z-index: 46; top: calc(8px + env(safe-area-inset-top, 0px)); left: 22px; right: 22px; margin: 0;
+  position: fixed; z-index: 46; top: var(--ph-top); left: 22px; right: 22px; margin: 0;
   min-height: 46px; border-radius: 99px; border-color: transparent;
   background: var(--ph-glass); -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6);
   box-shadow: 0 6px 22px rgba(10, 8, 20, .16), inset 0 0 0 .5px var(--border);
@@ -426,6 +427,16 @@ body[data-phone] .ph-nav {
 }
 body[data-phone].ph-tracking .ph-nav { transition: none; }
 @media (prefers-reduced-motion: reduce) { body[data-phone] .ph-nav { transition: none; } }
+/* A page (one opened from a list) keeps its back button and its name where
+   they are: the way out is never scrolled away. */
+body[data-phone][data-phone-view="page"] .ph-nav { transform: none; opacity: 1; }
+body[data-phone][data-phone-view="page"] #app::before { opacity: 1; height: calc(var(--ph-top) + 52px); }
+/* Back: a circle of glass. */
+body[data-phone] .ph-group:has(> .ph-back:only-child) { padding: 0; }
+body[data-phone] .ph-nav .ph-back { width: 38px; min-width: 38px; height: 38px; }
+/* Going in and coming back slide the page (shell/phone.js); what is under it
+   must not show through its edge. */
+body[data-phone] .workspace { background: var(--ph-under); }
 
 /* ---- a phone on its side ----------------------------------------------------
    Short and wide: height is what there is least of, and every bar costs
@@ -441,49 +452,39 @@ body[data-phone].ph-tracking .ph-nav { transition: none; }
   body[data-phone] {
     --ph-left: max(16px, env(safe-area-inset-left, 0px));
     --ph-right: max(16px, env(safe-area-inset-right, 0px));
-    --ph-top: calc(6px + env(safe-area-inset-top, 0px));
+    --ph-top: calc(8px + var(--ph-safe-top));
     --ph-bottom: max(6px, calc(env(safe-area-inset-bottom, 0px) - 12px));
     --ph-bar-h: 38px;
-    --ph-tabs-w: 214px;
-    --ph-bar-w: min(100% - var(--ph-left) - var(--ph-right), 820px);
-    --ph-bar-x: calc((100% - var(--ph-bar-w)) / 2 + (var(--ph-left) - var(--ph-right)) / 2);
+    --ph-tabs-w: 216px;
   }
-  /* The one bar: a single sheet of glass behind the tabs and the controls. */
-  body[data-phone]::before {
-    content: ""; position: fixed; z-index: 44; top: var(--ph-top); left: var(--ph-bar-x); width: var(--ph-bar-w); height: var(--ph-bar-h);
-    border-radius: 99px; background: var(--ph-glass, color-mix(in srgb, var(--bg-primary) 86%, transparent));
-    border: .5px solid var(--border); box-shadow: 0 2px 10px rgba(10, 8, 20, .06);
-    -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5);
-    transform: translateY(calc(var(--ph-off, 0) * -1px)); opacity: calc(1 - var(--ph-off, 0) / 60);
-    transition: transform .3s cubic-bezier(.2, .8, .2, 1), opacity .2s ease; pointer-events: none;
-  }
-  body[data-phone].ph-tracking::before { transition: none; }
+  /* iOS hides the status bar on its side (the iOS plugin), whatever the top
+     the web view still reports: the bars go to the top edge. */
+  body[data-phone][data-os="ios"] { --ph-safe-top: 0px; }
+  /* The controls are the ones upright, each its own piece of glass, along
+     the top: the tabs as one capsule at the start, then the page's own. */
   body[data-phone] .ph-tabs {
-    top: var(--ph-top); bottom: auto; left: var(--ph-bar-x); right: auto; width: var(--ph-tabs-w); height: var(--ph-bar-h);
-    padding: 3px; gap: 2px; background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+    top: var(--ph-top); bottom: auto; left: var(--ph-left); right: auto; width: var(--ph-tabs-w); height: var(--ph-bar-h);
+    padding: 3px; gap: 2px;
     transform: translateY(calc(var(--ph-off, 0) * -1px)); opacity: calc(1 - var(--ph-off, 0) / 60);
   }
   body[data-phone] .ph-tabs .ph-tab { height: 32px; }
   body[data-phone] .ph-tabs .ph-tab svg { width: 20px; height: 20px; }
   body[data-phone] .ph-tabs .ph-tab-avatar { width: 22px; height: 22px; }
-  body[data-phone] .ph-nav {
-    top: var(--ph-top); left: calc(var(--ph-bar-x) + var(--ph-tabs-w)); right: auto; width: calc(var(--ph-bar-w) - var(--ph-tabs-w)); height: var(--ph-bar-h);
-    gap: 4px; padding-right: 3px;
-  }
-  body[data-phone] .ph-nav .ph-glass { height: 32px; background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-  body[data-phone] .ph-nav .ph-btn { height: 32px; min-width: 38px; }
-  body[data-phone] .ph-nav .ph-where, body[data-phone] .ph-nav .ph-title { font-size: 15px; padding: 0 10px; }
+  /* The controls span the width, so the middle one is in the middle of the
+     screen; the first starts after the tabs. */
+  body[data-phone] .ph-nav { top: var(--ph-top); left: var(--ph-left); right: var(--ph-right); height: var(--ph-bar-h); }
+  body[data-phone] .ph-nav > :first-child { margin-inline-start: calc(var(--ph-tabs-w) + 8px); }
+  body[data-phone][data-phone-view="page"] .ph-tabs { transform: none; opacity: 1; }
   body[data-phone] .ph-big { display: none !important; }
-  /* A page's name stands in the bar, where the reading has its place. */
+  /* A page's name in the middle of the top, as a system's own title. */
   body[data-phone] .ph-root-title:not(:empty) {
-    top: var(--ph-top); left: calc(var(--ph-bar-x) + var(--ph-tabs-w)); right: auto; width: calc(var(--ph-bar-w) - var(--ph-tabs-w) * 2); height: var(--ph-bar-h);
-    margin: 0; padding: 0; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 650; letter-spacing: 0;
-    background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; opacity: calc(1 - var(--ph-off, 0) / 60);
-    transform: translateY(calc(var(--ph-off, 0) * -1px));
+    top: var(--ph-top); left: calc(var(--ph-left) + var(--ph-tabs-w) + 8px); right: calc(var(--ph-right) + var(--ph-tabs-w) + 8px); height: var(--ph-bar-h);
+    margin: 0; padding: 0; display: flex; align-items: center; justify-content: center; font-size: 17px; font-weight: 700; letter-spacing: 0;
+    opacity: calc(1 - var(--ph-off, 0) / 60); transform: translateY(calc(var(--ph-off, 0) * -1px));
   }
   /* Where the reader is, once the bar has gone. */
   body[data-phone] .ph-place {
-    display: block; position: fixed; z-index: 43; top: calc(4px + env(safe-area-inset-top, 0px)); left: 0; right: 0; text-align: center;
+    display: block; position: fixed; z-index: 43; top: calc(2px + var(--ph-safe-top)); left: 0; right: 0; text-align: center;
     padding: 0 0 12px; background: linear-gradient(var(--bg-primary) 55%, transparent);
     font: 600 11.5px var(--font-ui); letter-spacing: .02em; color: var(--text-faint, var(--text-muted)); pointer-events: none;
     opacity: calc(var(--ph-off, 0) / 96); transition: opacity .2s ease;
@@ -493,7 +494,7 @@ body[data-phone].ph-tracking .ph-nav { transition: none; }
   body[data-phone] .panes { padding-left: var(--ph-left); padding-right: var(--ph-right); }
   body[data-phone] .panes > .leaf[data-pane] .note { max-width: 36em; margin-inline: auto; padding-inline: 20px; }
   body[data-phone] .panes > .leaf[data-pane]:not(:only-of-type) .note { padding-inline: 14px; }
-  body[data-phone] .leaf-divider { width: .5px; margin: calc(var(--ph-bar-h) + 18px) 0 0; background: var(--border); }
+  body[data-phone] .leaf-divider { width: .5px; margin: calc(var(--ph-top) + var(--ph-bar-h) + 12px) 0 0; background: var(--border); }
   /* Two translations: each names itself over its column (its chapter
      heading, which carries the translation's short name). */
   body[data-phone] .leaf-scroll, body[data-phone] .leaf-pane > .pane-view > .pane-body { padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)); }
@@ -501,8 +502,10 @@ body[data-phone].ph-tracking .ph-nav { transition: none; }
   body[data-phone][data-phone-view="page"] .leaf-scroll,
   body[data-phone][data-phone-view="page"] .leaf-pane > .pane-view > .pane-body,
   body[data-phone][data-phone-view="root"] .leaf-scroll,
-  body[data-phone][data-phone-view="root"] .leaf-pane > .pane-view > .pane-body { padding-top: calc(var(--ph-bar-h) + 14px + env(safe-area-inset-top, 0px)); }
-  body[data-phone] .ph-screen { padding: calc(var(--ph-bar-h) + 18px + env(safe-area-inset-top, 0px)) var(--ph-right) 28px var(--ph-left); }
+  body[data-phone][data-phone-view="root"] .leaf-pane > .pane-view > .pane-body { padding-top: calc(var(--ph-top) + var(--ph-bar-h) + 8px); }
+  body[data-phone] .ph-screen { padding: calc(var(--ph-top) + var(--ph-bar-h) + 14px) var(--ph-right) 28px var(--ph-left); }
+  body[data-phone] #app::before { height: calc(var(--ph-top) + var(--ph-bar-h) + 6px); }
+  body[data-phone] .doc-full { padding-top: calc(var(--ph-top) + var(--ph-bar-h) + 8px); }
   body[data-phone] #app::after { display: none; }
   body[data-phone] .toasts { bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
 
@@ -520,7 +523,7 @@ body[data-phone].ph-tracking .ph-nav { transition: none; }
   body[data-phone] .search-pane .search-field { position: static; transform: none; }
 
   /* A sheet stands in the middle, as wide as it is upright. */
-  body[data-phone] .ph-sheet { left: max(var(--ph-left), calc(50% - 230px)); right: max(var(--ph-right), calc(50% - 230px)); max-height: calc(100% - 12px - env(safe-area-inset-top, 0px)); }
+  body[data-phone] .ph-sheet { left: max(var(--ph-left), calc(50% - 230px)); right: max(var(--ph-right), calc(50% - 230px)); max-height: calc(100% - 12px - var(--ph-safe-top)); }
 }
 
 /* ---- the second translation's sheet (upright) ---------------------------------
@@ -534,14 +537,15 @@ html[data-theme="light"] body[data-phone] { --ph-ps: color-mix(in srgb, var(--bg
 html[data-theme="dark"] body[data-phone] { --ph-ps: color-mix(in srgb, var(--base-20, #262626) 70%, #3a3a42); }
 .ph-ps { display: none; }
 body[data-phone][data-phone-view="read"] .ph-ps {
-  display: grid; grid-template-columns: 56px 1fr 56px; grid-template-rows: var(--ph-ps-head); align-items: center; position: fixed; z-index: 44;
+  display: grid; grid-template-columns: 52px 44px 1fr 44px 52px; grid-template-rows: var(--ph-ps-head); align-items: center; position: fixed; z-index: 44;
   left: 0; right: 0; bottom: var(--ph-row, 0px);
   /* Put away, the sheet runs on under the tab bar to the bottom edge. */
   padding: 6px 4px max(0px, calc(var(--ph-tabzone) - var(--ph-row, 0px))) 4px;
   border-radius: 26px 26px 0 0; border: .5px solid var(--border); border-bottom: 0;
   background: color-mix(in srgb, var(--ph-ps) 62%, transparent);
   -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6);
-  box-shadow: 0 -6px 24px rgba(10, 8, 20, calc(.06 + .06 * var(--ph-open, 0)));
+  /* Its own edge against the page it rises over: a shadow that deepens as it comes up. */
+  box-shadow: 0 -.5px 0 rgba(10, 8, 20, .08), 0 -10px 30px rgba(10, 8, 20, calc(.13 + .12 * var(--ph-open, 0)));
   touch-action: none; -webkit-user-select: none; user-select: none;
   transform: translateY(calc(var(--ph-off, 0) * 1.6px * (1 - var(--ph-open, 0))));
   transition: bottom .42s cubic-bezier(.32, .72, 0, 1), padding .42s cubic-bezier(.32, .72, 0, 1), transform .34s cubic-bezier(.32, .72, 0, 1), box-shadow .3s;
@@ -561,6 +565,12 @@ body.ph-row-drag .ph-ps-grip { background: var(--text-muted); }
 .ph-ps-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ph-ps-name svg { width: 12px; height: 12px; color: var(--text-muted); transform: rotate(90deg); flex: 0 0 auto; }
 .ph-ps-name:active { background: var(--bg-hover); }
+html[data-theme="dark"] body[data-phone][data-phone-view="read"] .ph-ps { box-shadow: 0 -.5px 0 rgba(255, 255, 255, .06), 0 -10px 30px rgba(0, 0, 0, calc(.35 + .2 * var(--ph-open, 0))); }
+/* Scrolling together: only with the second translation up, lit while on. */
+.ph-ps-b.is-sync { width: 40px; color: var(--text-faint); opacity: 0; visibility: hidden; transition: opacity .2s ease, visibility 0s .2s; }
+.ph-ps-b.is-sync svg { width: 18px; height: 18px; }
+.ph-ps.is-up .ph-ps-b.is-sync { opacity: 1; visibility: visible; transition: opacity .2s ease; }
+.ph-ps-b.is-sync[aria-pressed="true"] { color: var(--text-normal); background: var(--bg-hover); }
 @media (orientation: landscape) { body[data-phone] .ph-ps { display: none !important; } }
 /* Room under the last verse for the strip and the tab bar. */
 body[data-phone][data-phone-view="read"] .leaf-scroll { padding-bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
