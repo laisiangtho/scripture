@@ -108,10 +108,26 @@ pub fn open_external<R: Runtime>(app: AppHandle<R>, url: String) -> Result<(), S
 /// array of numbers), preceded by the content type: a u32 (big-endian) giving
 /// the type's length in bytes, the type in UTF-8, then the body. platform.js
 /// takes it apart.
+/// A client for the shell's requests. On Android it trusts Mozilla's roots
+/// (webpki-root-certs) rather than the system's: reqwest's way to the
+/// system's, the platform verifier, must be handed the JVM when the app
+/// starts and needs a Java component in the APK, and without both every
+/// https request fails, the downloads and the account alike.
+fn http() -> reqwest::ClientBuilder {
+    let builder = reqwest::Client::builder();
+    #[cfg(target_os = "android")]
+    let builder = builder.tls_certs_only(
+        webpki_root_certs::TLS_SERVER_ROOT_CERTS
+            .iter()
+            .filter_map(|der| reqwest::Certificate::from_der(der).ok()),
+    );
+    builder
+}
+
 #[tauri::command]
 pub async fn fetch_bytes(url: String) -> Result<Response, String> {
     let url = policy::require_https(&url, "fetch-bytes")?;
-    let client = reqwest::Client::builder()
+    let client = http()
         .user_agent(format!("Lai Siangtho/{VERSION}"))
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.url().scheme() != "https" {
@@ -186,7 +202,7 @@ pub async fn site_request(url: String, method: String, token: Option<String>, bo
     let app = policy::app_header(std::env::consts::OS, VERSION)
         .ok_or_else(|| format!("site-request: no name for this app on {} at {VERSION}", std::env::consts::OS))?;
     let wait = Duration::from_secs(policy::IDLE_SECONDS);
-    let client = reqwest::Client::builder()
+    let client = http()
         .user_agent(format!("Lai Siangtho/{VERSION}"))
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(wait)

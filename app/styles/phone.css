@@ -221,14 +221,10 @@ body[data-phone] .ph-sheet.is-drag { transition: none; }
   -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), transparent); mask-image: linear-gradient(#000 calc(100% - 26px), transparent);
 }
 .ph-sheet.is-scrolled .ph-sheet-top::before { opacity: 1; }
-.ph-sheet-h { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 8px; padding: 0 12px 8px; touch-action: none; }
+.ph-sheet-h { display: grid; grid-template-columns: minmax(56px, 1fr) minmax(0, auto) minmax(56px, 1fr); align-items: center; gap: 8px; padding: 0 12px 8px; touch-action: none; }
 .ph-sheet-h h2 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -.01em; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ph-done {
-  justify-self: end; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--text-muted);
-  background: color-mix(in srgb, var(--text-normal) 7%, transparent); border: .5px solid color-mix(in srgb, var(--border) 70%, transparent);
-}
-.ph-done svg { width: 16px; height: 16px; stroke-width: 2.2; }
-.ph-done:active { background: color-mix(in srgb, var(--text-normal) 14%, transparent); }
+.ph-done { justify-self: end; min-height: 44px; padding: 0 4px; font-size: 17px; font-weight: 600; color: var(--text-normal); white-space: nowrap; }
+.ph-done:active { opacity: .45; }
 /* What the sheet holds runs to the very foot of the screen; the home bar's
    room is kept at the end of it, not under it. */
 .ph-sheet-b { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 60px 10px calc(22px + env(safe-area-inset-bottom, 0px)); }
@@ -279,7 +275,7 @@ body[data-phone] .ph-root-title:not(:empty) {
 }
 /* The large title is the top of the page, and leaves with it, fading as it
    goes under the bar, where its name takes its place (.ph-titled). */
-body[data-phone] .ph-root-title:not(:empty) { transform: translateY(calc(var(--ph-y, 0) * -1px)); opacity: calc(1 - var(--ph-y, 0) / 44); z-index: 43; }
+body[data-phone] .ph-root-title:not(:empty) { transform: translateY(calc(var(--ph-y, 0) * -1px)); opacity: calc(1 - var(--ph-y, 0) / 44); z-index: 45; }
 /* A page's large title stands under its Back, left-aligned with its content. */
 body[data-phone][data-phone-view="page"] .ph-root-title:not(:empty) { top: calc(var(--ph-top) + 38px + 8px); font-size: 30px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -820,3 +816,121 @@ body[data-phone] .workspace .ws-empty svg { width: 34px; height: 34px; margin-bo
 /* Cards: the phone's grouped rows, no outline. */
 body[data-phone] .workspace .card { border: 0; border-radius: 14px; background: var(--bg-primary); padding: 14px 16px; box-shadow: none; }
 body[data-phone] .workspace .ol-filter { min-height: 44px; border-radius: 12px; font-size: 16px; padding: 0 14px; border-color: transparent; background: var(--bg-primary); }
+
+
+/* ---- a phone's own back ---------------------------------------------------------
+   Back is the system's chevron, drawn a little to its leading side in its
+   round glass, as the eye expects it there. */
+body[data-phone] .ph-nav .ph-back svg { width: 22px; height: 22px; transform: translateX(-1px); }
+body[data-phone] .ph-nav { z-index: 46; }
+
+/* ---- what does nothing here says so ---------------------------------------------- */
+body[data-phone] :is(button, [role="button"], .btn):is(:disabled, [aria-disabled="true"]) { opacity: .32; pointer-events: none; }
+
+/* ---- segmented choices: the thumb (shell/phone.js) -------------------------------- */
+body[data-phone] :is(.rp-seg, .ol-scope, .rf-tabs, .lib-seg).has-thumb { position: relative; }
+body[data-phone] :is(.rp-seg, .ol-scope, .rf-tabs, .lib-seg).has-thumb > :is(button, [role="tab"]) { position: relative; z-index: 1; background: none !important; box-shadow: none !important; }
+body[data-phone] .ph-thumb {
+  position: absolute; top: 0; left: 0; z-index: 0; pointer-events: none; border-radius: 8px;
+  background: var(--bg-primary); box-shadow: 0 2px 6px rgba(10, 8, 20, .12), 0 0 0 .5px rgba(10, 8, 20, .05);
+  transition: transform .34s cubic-bezier(.32, .72, 0, 1), width .34s cubic-bezier(.32, .72, 0, 1);
+}
+body[data-phone] .ph-thumb.is-instant { transition: none; }
+body[data-phone] .ph-thumb.is-held { box-shadow: 0 4px 14px rgba(10, 8, 20, .18), 0 0 0 .5px rgba(10, 8, 20, .05); }
+html[data-theme="dark"] body[data-phone] .ph-thumb { background: color-mix(in srgb, var(--text-normal) 22%, var(--bg-primary)); }
+@media (prefers-reduced-motion: reduce) { body[data-phone] .ph-thumb { transition: none; } }
+/* A setting that is a choice of a few: the choice under its name, the width of the row. */
+body[data-phone] .set-row:has(> .rp-seg) { flex-wrap: wrap; }
+body[data-phone] .set-row > .rp-seg { flex: 1 0 100%; margin: 8px 0 0; }
+
+/* ---- a Strong's number: the word, then what it means ------------------------------ */
+body[data-phone] .ph-sheet .in-sheet:not(.rpanel):not(.menu) { padding-inline: 8px !important; font-size: 16px; }
+body[data-phone] .ph-sheet .in-sheet .pv-word { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 2px 0 14px; padding-bottom: 14px; border-bottom: .5px solid var(--border); }
+body[data-phone] .ph-sheet .in-sheet .pv-word-t { font-family: var(--font-text); font-size: 22px; line-height: 1.35; color: var(--text-normal); }
+body[data-phone] .ph-sheet .in-sheet .pv-word-at { font-size: 14px; color: var(--text-muted); }
+body[data-phone] .ph-sheet .in-sheet .pv-code { font-size: 14px; }
+body[data-phone] .ph-sheet .in-sheet .pv-codes { gap: 8px; margin-bottom: 10px; }
+body[data-phone] .ph-sheet .in-sheet .pv-codes .pv-pick { min-height: 36px; padding: 0 14px; border-radius: 99px; font-size: 15px; }
+body[data-phone] .ph-sheet .in-sheet .pv-lemma { font-size: 32px; line-height: 1.3; margin-top: 6px; }
+body[data-phone] .ph-sheet .in-sheet :is(.pv-say, .pv-part) { font-size: 15px; margin-top: 6px; }
+body[data-phone] .ph-sheet .in-sheet .pv-tr { font-size: 17px; line-height: 1.5; margin-top: 10px; color: var(--text-normal); font-style: normal; }
+body[data-phone] .ph-sheet .in-sheet .pv-kjv { font-size: 15px; line-height: 1.55; margin-top: 12px; padding-top: 12px; }
+body[data-phone] .ph-sheet .in-sheet .pv-foot { margin-top: 16px; padding-top: 14px; }
+body[data-phone] .ph-sheet .in-sheet :is(.pv-get, .pv-study) { width: 100%; height: 48px; justify-content: center; font-size: 16px; border-radius: 14px; }
+.pv-word { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-bottom: 6px; }
+.pv-word-t { font-family: var(--font-text); font-size: 16px; color: var(--text-normal); }
+.pv-word-at { font-size: var(--fs-ui-s); color: var(--text-faint); }
+
+/* ---- Search, as a phone's own ------------------------------------------------------
+   The field is the system's search field: filled, not outlined, with its
+   magnifier and its words; what it searches is a chip under it that opens a
+   sheet; the results are the phone's grouped rows; with nothing asked yet,
+   the page says what can be asked, in the middle. */
+body[data-phone] .search-pane { padding-inline: 16px; }
+body[data-phone] .search-pane .search-field {
+  height: 44px; min-height: 44px; margin: 0 0 10px; padding: 0 8px 0 12px; border: 0; border-radius: 12px;
+  background: color-mix(in srgb, var(--text-normal) 7%, var(--ph-ground)); box-shadow: none;
+}
+body[data-phone] .search-pane .search-field svg { width: 18px; height: 18px; color: var(--text-muted); }
+body[data-phone] .search-pane .search-field input { font-size: 17px; }
+body[data-phone] .search-pane .search-flags { opacity: 1; gap: 2px; }
+body[data-phone] .search-pane .sm-btn { min-width: 34px; height: 32px; border-radius: 8px; font-size: 13px; color: var(--text-muted); }
+body[data-phone] .search-pane .sm-btn[aria-pressed="true"] { background: var(--bg-primary); color: var(--text-normal); box-shadow: 0 1px 3px rgba(10, 8, 20, .12); }
+body[data-phone] .search-pane .sf-toggle {
+  display: inline-flex; width: auto; max-width: 100%; height: 34px; margin: 0 0 6px; padding: 0 12px; gap: 6px;
+  border: 0; border-radius: 99px; background: var(--bg-primary); color: var(--text-normal); font-size: 14px; font-weight: 500;
+  box-shadow: 0 0 0 .5px var(--border);
+}
+body[data-phone] .search-pane .sf-toggle svg:first-child { display: none; }
+body[data-phone] .search-pane .sf-toggle svg:last-child { transform: rotate(90deg); width: 12px; height: 12px; }
+body[data-phone] .search-pane > .empty-hint { margin-top: 56px; }
+body[data-phone] .search-pane > .empty-hint:not(:has(.sr-time))::before {
+  content: ""; display: block; width: 46px; height: 46px; margin: 0 auto 14px; background: var(--text-faint);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+body[data-phone] .search-results { display: flex; flex-direction: column; gap: 10px; }
+body[data-phone] .search-pane .sr-book { border-radius: 14px; background: var(--bg-primary); overflow: hidden; }
+body[data-phone] .search-pane .sr-head { min-height: 52px; padding: 0 16px; gap: 10px; }
+body[data-phone] .search-pane .sr-head .twisty svg { width: 14px; height: 14px; }
+body[data-phone] .search-pane .sr-n { background: none; padding: 0; font-size: 15px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+/* The filters, lent to a sheet: its own rows. */
+body[data-phone] .ph-sheet .search-filters.in-sheet { display: flex; flex-direction: column; gap: 14px; padding-inline: 0 !important; }
+body[data-phone] .ph-sheet .search-filters .sf-block { margin: 0; padding: 14px 16px; border: 0; border-radius: 14px; background: var(--bg-primary); }
+body[data-phone] .ph-sheet .search-filters .sf-chip { min-height: 34px; padding: 0 14px; border-radius: 99px; font-size: 14.5px; }
+body[data-phone] .ph-sheet .search-filters .sf-chip[aria-pressed="true"] { background: var(--text-normal); color: var(--bg-primary); box-shadow: none; }
+body[data-phone] .ph-sheet .search-filters .sf-row { min-height: 48px; font-size: 16px; }
+
+/* ---- the Library, as a phone's own ---------------------------------------------------
+   Its three pages are a segmented control; where translations come from is a
+   row of filter chips, the chosen one filled with the ink; what a translation
+   has are quiet tags, never coloured like something to press; and what can be
+   pressed is plainly a button: Get, Update and Open as the store's own pills. */
+body[data-phone] .lib-seg { background: color-mix(in srgb, var(--text-normal) 7%, transparent); }
+body[data-phone] .lib-tab { font-size: 14px; font-weight: 500; color: var(--text-normal); }
+body[data-phone] .lib-bar .lib-src, body[data-phone] .lib-bar.is-tight .lib-src:not([aria-selected="true"]) { background: var(--bg-primary); box-shadow: 0 0 0 .5px var(--border); color: var(--text-normal); font-weight: 500; }
+body[data-phone] .lib-bar .lib-src svg { width: 16px; height: 16px; }
+body[data-phone] .lib-bar .lib-src[aria-selected="true"] { background: var(--text-normal); color: var(--bg-primary); box-shadow: none; }
+body[data-phone] .lib-has { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+body[data-phone] .lib-has-i, body[data-phone] .lib-has-i.is-strongs, body[data-phone] .lib-has-i.is-refs {
+  display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 12px; line-height: 1.45; color: var(--text-muted);
+  background: color-mix(in srgb, var(--text-normal) 6%, transparent);
+}
+body[data-phone] .lib-has-i:not(:last-child)::after { content: none; }
+body[data-phone] .library-item .badge { margin-top: 6px; padding: 0; background: none; box-shadow: none; font-size: 12.5px; font-weight: 500; color: var(--c-green, #2e9d55); gap: 4px; }
+body[data-phone] .library-actions .btn[data-short] {
+  width: auto; height: 30px; min-width: 64px; margin: 0; padding: 0 14px; border-radius: 99px; gap: 0; box-shadow: none;
+  background: color-mix(in srgb, var(--accent) 13%, transparent); color: var(--accent-2); font-size: 0;
+}
+body[data-phone] .library-actions .btn[data-short] > :is(svg, .btn-t) { display: none; }
+body[data-phone] .library-actions .btn[data-short]::after { content: attr(data-short); font-size: 15px; font-weight: 700; letter-spacing: .01em; text-transform: uppercase; }
+body[data-phone] .library-actions .lib-act { width: 34px; height: 34px; margin-inline-start: 6px; background: color-mix(in srgb, var(--text-normal) 6%, transparent); color: var(--text-muted); }
+body[data-phone] .library-actions .lib-act svg { width: 18px; height: 18px; }
+
+/* A publisher's edition has no mark of its own: its name says what it is. */
+body[data-phone] .library-item.sd-source > .lib-mark { display: none; }
+body[data-phone] .library-item.sd-source { grid-template-columns: minmax(0, 1fr) auto; }
+body[data-phone] .library-item.sd-source > .library-meta { grid-column: 1; }
+body[data-phone] .library-item.sd-source > .library-actions { grid-column: 2; }
+/* The number named in the sheet's title is not said again under it. */
+body[data-phone] .ph-sheet .in-sheet > .pv-code { display: none; }

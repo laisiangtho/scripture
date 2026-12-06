@@ -2217,6 +2217,7 @@ dependencies = [
  "tauri-plugin-window-state",
  "tokio",
  "url",
+ "webpki-root-certs",
 ]
 
 [[package]]

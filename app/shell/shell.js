@@ -550,8 +550,22 @@ export function createShell(root, ctx) {
         },
       }, icon('study'), L('ws.open')))
       : null);
+    // The word in the reading the number is on, and where: what the reader
+    // pressed, said back to them, so the box is about that word and not a
+    // number alone.
+    const said = anchor instanceof Element
+      ? [...anchor.childNodes].filter((n) => !(n instanceof Element && n.matches('sup'))).map((n) => n.textContent).join('').trim()
+      : '';
+    const at = where?.book && where?.chapter && where?.verse
+      ? `${workspace.bookName(where.book)} ${workspace.number(where.chapter)}:${workspace.number(where.verse)}`
+      : '';
+    const word = () => (said
+      ? h('div', { class: 'pv-word' }, h('span', { class: 'pv-word-t' }, `“${said}”`), at ? h('span', { class: 'pv-word-at' }, at) : null)
+      : null);
     const paint = (...children) => {
-      fill(strongsPopover, header(), ...children, study());
+      // A sheet that holds the box is named by the number it shows.
+      strongsPopover.dataset.sheetTitle = code;
+      fill(strongsPopover, word(), header(), ...children, study());
       place();
     };
     const place = () => {

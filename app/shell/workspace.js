@@ -1236,7 +1236,7 @@ export function createWorkspace(ctx, chrome) {
   }
 
   return {
-    openChapter, openDoc, openPaneTab, closeTab, addPane, closePane, setPaneTranslation, movePane, step, preview, render, openVerse, reveal,
+    openChapter, openDoc, openPaneTab, closeTab, addPane, closePane, setPaneTranslation, movePane, step, adjacent, preview, render, openVerse, reveal,
     newChapterTab, openTabSwitcher,
     detach, adopt, restore, activate,
     floats,

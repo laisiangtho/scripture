@@ -39,6 +39,10 @@ tauri-plugin-window-state = "2.5"
 
 [target.'cfg(target_os = "android")'.dependencies]
 tauri-plugin-lai-speech = { path = "../plugins/speech" }
+# Android: the roots reqwest's TLS trusts (commands.rs, http). Its own default,
+# the platform verifier, needs the JVM handed to it at start-up and a Java
+# component in the APK; without both every https request fails.
+webpki-root-certs = "1"
 
 [target.'cfg(target_os = "ios")'.dependencies]
 tauri-plugin-lai-web-sheet = { path = "../plugins/web-sheet" }

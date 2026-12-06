@@ -87,10 +87,12 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   // The handle is also a button: a sheet that has two heights can be raised
   // and lowered without a drag.
   const grab = h('button', { class: 'ph-grab', 'aria-label': L('mob.expand'), onclick: () => toggleDetent() });
-  // Done is a round glass button with a cross, as a system's own sheets have.
+  // Done is a word, in the sheet's own ink, as a system's sheets have it: a
+  // button no heavier than the title beside it, that says what pressing it
+  // does, and does not stand over what the sheet holds.
   const sheetHead = h('div', { class: 'ph-sheet-h' },
     h('span'), sheetTitle,
-    h('button', { class: 'ph-done', 'aria-label': L('mob.done'), title: L('mob.done'), onclick: () => closeSheet() }, icon('x')));
+    h('button', { class: 'ph-done', type: 'button', onclick: () => closeSheet() }, L('mob.done')));
   // The head floats over what the sheet holds, which scrolls on under it.
   const sheet = h('section', { class: 'ph-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'ph-sheet-title', tabindex: '-1' },
     h('div', { class: 'ph-sheet-top' }, grab, sheetHead), sheetBody);
@@ -307,7 +309,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
       if (reading && tab) paintReadNav();
       else if (named) {
         fill(nav,
-          paged ? glass(navButton(L('mob.back'), icon('arrow-left'), back, 'ph-back')) : h('span', { class: 'ph-slot' }),
+          paged ? glass(navButton(L('mob.back'), icon('chev-back'), back, 'ph-back')) : h('span', { class: 'ph-slot' }),
           h('div', { class: 'ph-title', role: 'heading', 'aria-level': '1' }, named),
           h('span', { class: 'ph-slot ph-acts' }));
       } else fill(nav);
@@ -552,17 +554,24 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   const POPOVERS = '.popover:not(.vbar), .navpop.peek';
   const TITLED = [['rpanel', 'cmd.reading'], ['trinfo', 'cmd.translationInfo']];
   let lent = null;
-  function present(el) {
+  function present(el, { home = null, after = null } = {}) {
     const key = TITLED.find(([name]) => el.classList.contains(name))?.[1];
     lent = el;
     el.classList.add('in-sheet');
-    openSheet(key ? L(key) : el.getAttribute('aria-label') ?? '', [el], {
+    // A box may name itself for the sheet (a Strong's number's box, its number).
+    openSheet(el.dataset.sheetTitle || (key ? L(key) : el.getAttribute('aria-label') ?? ''), [el], {
       tall: el.classList.contains('rpanel'),
       closed: () => {
         lent = null;
         el.classList.remove('in-sheet');
-        el.hidden = true;
-        document.body.append(el);
+        if (home) {
+          // A part of a page, lent: put back where it was, and closed by its own control.
+          home.insertBefore(el, after?.parentNode === home ? after : null);
+          if (!el.hidden) lendBack?.(el);
+        } else {
+          el.hidden = true;
+          document.body.append(el);
+        }
       },
     });
   }
@@ -575,6 +584,28 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
       if (target.parentElement !== document.body && lent !== target) continue;
       if (!target.hidden && lent !== target) present(target);
       else if (target.hidden && lent === target) closeSheet();
+    }
+  }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+  // A box that renames itself while lent (another Strong's number chosen in it).
+  new MutationObserver(() => { if (lent?.dataset.sheetTitle) sheetTitle.textContent = lent.dataset.sheetTitle; })
+    .observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-sheet-title'] });
+
+  // Search's filters are a part of its page that opens under its button: on
+  // a phone they are lent to the sheet as the boxes are, and its button
+  // closes them when the sheet goes.
+  let lendBack = null;
+  new MutationObserver((records) => {
+    if (!on()) return;
+    for (const { target } of records) {
+      if (!(target instanceof HTMLElement) || !target.matches('.search-filters')) continue;
+      if (!target.hidden && lent !== target) {
+        const home = target.parentNode;
+        const after = target.nextSibling;
+        const toggle = home?.querySelector('.sf-toggle');
+        lendBack = () => toggle?.click();
+        present(target, { home, after });
+        sheetTitle.textContent = toggle?.querySelector('.sf-scope')?.textContent ?? '';
+      } else if (target.hidden && lent === target) closeSheet();
     }
   }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
   // A press in the sheet is not a press outside the box it holds: the box's
@@ -970,6 +1001,9 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   function rowsDrawn() {
     paintName();
     paintSync(dockSync);
+    // At either end of the Bible there is no chapter to turn to.
+    dockPrev.disabled = !workspace.adjacent(-1);
+    dockNext.disabled = !workspace.adjacent(1);
     const two = second() || Boolean(state.get().besideLast);
     dockSwap.disabled = !second();
     dockUnder.disabled = !two;
@@ -1234,6 +1268,97 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   for (const type of ['touchstart', 'touchend', 'touchcancel']) {
     screen.addEventListener(type, () => { touching = type === 'touchstart'; if (!touching) { clearTimeout(idle); idle = setTimeout(settle, 140); } }, { passive: true });
   }
+
+  // ---- segmented choices: a thumb that slides ------------------------------------
+  // A choice of a few, all on show (a theme, a sort, the Library's three
+  // pages), is one track with the chosen part lifted out of it as a thumb.
+  // The thumb is one element of its own that moves to whichever part is
+  // chosen, so a change is seen as a slide, not a jump; and it can be taken
+  // by the finger and slid along the track, the part it is let go over being
+  // chosen as a press would choose it.
+  const SEGMENTS = '.rp-seg, .ol-scope, .rf-tabs, .lib-seg';
+  const CHOSEN = ':is([aria-pressed="true"], [aria-selected="true"], .is-on)';
+  const partsOf = (track) => [...track.children].filter((el) => el.tagName === 'BUTTON');
+  function seat(track, { instant = false } = {}) {
+    if (!on() || !track.isConnected || !track.offsetWidth) return;
+    let thumb = track.querySelector(':scope > .ph-thumb');
+    const chosen = partsOf(track).find((b) => b.matches(CHOSEN));
+    if (!chosen) { thumb?.remove(); track.classList.remove('has-thumb'); return; }
+    if (!thumb) {
+      thumb = h('span', { class: 'ph-thumb', 'aria-hidden': 'true' });
+      track.prepend(thumb);
+      instant = true;
+    }
+    track.classList.add('has-thumb');
+    thumb.classList.toggle('is-instant', instant);
+    thumb.style.width = `${chosen.offsetWidth}px`;
+    thumb.style.height = `${chosen.offsetHeight}px`;
+    thumb.style.transform = `translate(${chosen.offsetLeft}px, ${chosen.offsetTop}px)`;
+  }
+  const seatAll = (root = document) => root.querySelectorAll?.(SEGMENTS).forEach((track) => seat(track));
+  let seating = 0;
+  new MutationObserver((records) => {
+    if (!on()) return;
+    const tracks = new Set();
+    for (const r of records) {
+      const el = r.target instanceof Element ? r.target : null;
+      if (!el || el.classList.contains('ph-thumb')) continue;
+      const track = el.matches(SEGMENTS) ? el : el.closest(SEGMENTS);
+      if (track) tracks.add(track);
+      else if (r.type === 'childList') for (const n of r.addedNodes) if (n instanceof Element) n.querySelectorAll(SEGMENTS).forEach((t) => tracks.add(t));
+    }
+    if (!tracks.size) return;
+    cancelAnimationFrame(seating);
+    seating = requestAnimationFrame(() => tracks.forEach((t) => seat(t)));
+  }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-pressed', 'aria-selected', 'class'] });
+  window.addEventListener('resize', () => requestAnimationFrame(() => seatAll()));
+
+  let sliding = null;
+  document.addEventListener('touchstart', (event) => {
+    if (!on() || event.touches.length !== 1) return;
+    const track = event.target instanceof Element ? event.target.closest(SEGMENTS) : null;
+    const thumb = track?.querySelector(':scope > .ph-thumb');
+    if (!thumb) return;
+    const x = event.touches[0].clientX;
+    const rect = thumb.getBoundingClientRect();
+    // Taken only from the thumb itself; a press elsewhere on the track is a press.
+    if (x < rect.left - 4 || x > rect.right + 4) return;
+    sliding = { track, thumb, x, from: thumb.offsetLeft ?? 0, left: new DOMMatrix(getComputedStyle(thumb).transform).m41, moved: false };
+  }, { passive: true, capture: true });
+  document.addEventListener('touchmove', (event) => {
+    if (!sliding) return;
+    const dx = event.touches[0].clientX - sliding.x;
+    if (!sliding.moved && Math.abs(dx) < 5) return;
+    sliding.moved = true;
+    const { track, thumb } = sliding;
+    const max = track.clientWidth - thumb.offsetWidth - 2;
+    const at = Math.max(2, Math.min(max, sliding.left + dx));
+    thumb.classList.add('is-held', 'is-instant');
+    thumb.style.transform = `translate(${at}px, ${new DOMMatrix(getComputedStyle(thumb).transform).m42}px)`;
+    sliding.at = at;
+    if (event.cancelable) event.preventDefault();
+  }, { passive: false, capture: true });
+  const slideEnd = () => {
+    if (!sliding) return;
+    const { track, thumb, moved, at } = sliding;
+    sliding = null;
+    thumb.classList.remove('is-held', 'is-instant');
+    if (!moved) return;
+    const middle = at + thumb.offsetWidth / 2;
+    const parts = partsOf(track);
+    const over = parts.find((b) => middle >= b.offsetLeft && middle < b.offsetLeft + b.offsetWidth) ?? parts.at(-1);
+    // The tap the drag ends in is not a press.
+    const swallow = (e) => { e.preventDefault(); e.stopPropagation(); };
+    track.addEventListener('click', swallow, { capture: true, once: true });
+    setTimeout(() => track.removeEventListener('click', swallow, { capture: true }), 400);
+    if (over && !over.matches(CHOSEN) && !over.disabled) {
+      track.removeEventListener('click', swallow, { capture: true });
+      over.click();
+    }
+    seat(track);
+  };
+  document.addEventListener('touchend', slideEnd, { capture: true });
+  document.addEventListener('touchcancel', slideEnd, { capture: true });
 
   // ---- switches, taken by the thumb ----------------------------------------------
   // A press flips a switch, as it always has. A drag slides its thumb with
