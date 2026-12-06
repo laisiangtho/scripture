@@ -919,7 +919,8 @@ body[data-phone] .lib-has-i, body[data-phone] .lib-has-i.is-strongs, body[data-p
 body[data-phone] .lib-has-i:not(:last-child)::after { content: none; }
 body[data-phone] .library-item .badge { margin-top: 6px; padding: 0; background: none; box-shadow: none; font-size: 12.5px; font-weight: 500; color: var(--c-green, #2e9d55); gap: 4px; }
 body[data-phone] .library-actions .btn[data-short] {
-  width: auto; height: 30px; min-width: 64px; margin: 0; padding: 0 14px; border-radius: 99px; gap: 0; box-shadow: none;
+  /* A 30px pill to the eye in a 36px place for the finger: the clear border is pressable. */
+  width: auto; height: 36px; min-width: 70px; margin: 0; padding: 0 14px; border: 3px solid transparent; background-clip: padding-box; border-radius: 99px; gap: 0; box-shadow: none;
   background: color-mix(in srgb, var(--accent) 13%, transparent); color: var(--accent-2); font-size: 0;
 }
 body[data-phone] .library-actions .btn[data-short] > :is(svg, .btn-t) { display: none; }

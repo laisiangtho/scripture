@@ -1295,22 +1295,20 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     thumb.style.height = `${chosen.offsetHeight}px`;
     thumb.style.transform = `translate(${chosen.offsetLeft}px, ${chosen.offsetTop}px)`;
   }
-  const seatAll = (root = document) => root.querySelectorAll?.(SEGMENTS).forEach((track) => seat(track));
+  // A track shown later (a section opened, a page drawn again) is seated when it takes up room.
+  const sized = typeof ResizeObserver === 'function' ? new ResizeObserver((entries) => {
+    for (const { target } of entries) if (!sliding) seat(target, { instant: true });
+  }) : null;
+  const seatAll = (root = document) => root.querySelectorAll?.(SEGMENTS).forEach((track) => { sized?.observe(track); seat(track); });
+  // Any change to the page may have shown a track, chosen another part of
+  // one or drawn one anew: the few there are are seated again, once a frame.
   let seating = 0;
   new MutationObserver((records) => {
-    if (!on()) return;
-    const tracks = new Set();
-    for (const r of records) {
-      const el = r.target instanceof Element ? r.target : null;
-      if (!el || el.classList.contains('ph-thumb')) continue;
-      const track = el.matches(SEGMENTS) ? el : el.closest(SEGMENTS);
-      if (track) tracks.add(track);
-      else if (r.type === 'childList') for (const n of r.addedNodes) if (n instanceof Element) n.querySelectorAll(SEGMENTS).forEach((t) => tracks.add(t));
-    }
-    if (!tracks.size) return;
-    cancelAnimationFrame(seating);
-    seating = requestAnimationFrame(() => tracks.forEach((t) => seat(t)));
-  }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-pressed', 'aria-selected', 'class'] });
+    if (!on() || seating) return;
+    // The thumb's own moves, and the track marked as having one, are not news.
+    if (records.every((r) => r.target instanceof Element && (r.target.classList.contains('ph-thumb') || (r.type === 'attributes' && r.attributeName === 'class' && r.target.matches(SEGMENTS))))) return;
+    seating = requestAnimationFrame(() => { seating = 0; if (!sliding) seatAll(); });
+  }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-pressed', 'aria-selected', 'class', 'hidden'] });
   window.addEventListener('resize', () => requestAnimationFrame(() => seatAll()));
 
   let sliding = null;
@@ -1600,7 +1598,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     if (!what || event.touches.length !== 1) { swipe = null; return; }
     const touch = event.touches[0];
     // A row that scrolls sideways belongs to itself.
-    const own = event.target instanceof Element && event.target.closest('.xrefs, .interlinear, table, pre, [data-noswipe], input, textarea, select, [contenteditable], .lib-tabs, .seg, [role="tablist"]');
+    const own = event.target instanceof Element && event.target.closest('.xrefs, .interlinear, table, pre, [data-noswipe], input, textarea, select, [contenteditable], .lib-tabs, .seg, [role="tablist"], .rp-seg, .ol-scope, .rf-tabs, .lib-seg, .switch, .lib-srcs');
     swipe = own ? null : { what, x: touch.clientX, y: touch.clientY, lastX: touch.clientX, lastT: event.timeStamp, speed: 0, held: false, at: 0, scroller: event.target.closest?.('.leaf-scroll, .pane-body') ?? null };
   }, { passive: true });
   chrome.panes.addEventListener('touchmove', (event) => {

@@ -124,4 +124,48 @@ test('the phone shell, by the finger', options, async (t) => {
     // Put back as it was found.
     await input.evaluate((el) => el.click());
   });
+
+  await t.test('a choice of a few: the thumb slides to the chosen part, and can be slid', async () => {
+    await page.locator('.ph-tab[data-tab="more"]').tap();
+    await page.locator('.ph-screen .ph-row').filter({ hasText: 'Settings' }).first().tap();
+    await page.locator('.set-nav-item:visible').filter({ hasText: 'Appearance' }).first().tap();
+    // The theme's track, as drawn now (choosing a theme draws the section again).
+    await page.waitForFunction(() => [...document.querySelectorAll('.set-row .rp-seg')].find((el) => el.offsetWidth && /Dark/.test(el.textContent))?.querySelector('.ph-thumb'));
+    const read = async () => { await page.waitForFunction(() => [...document.querySelectorAll('.set-row .rp-seg')].find((el) => el.offsetWidth && /Dark/.test(el.textContent))?.querySelector('.ph-thumb')); return page.evaluate(() => {
+      const el = [...document.querySelectorAll('.set-row .rp-seg')].find((el) => el.offsetWidth && /Dark/.test(el.textContent));
+      const parts = [...el.querySelectorAll('button')];
+      const thumb = el.querySelector('.ph-thumb').getBoundingClientRect();
+      const mid = thumb.left + thumb.width / 2;
+      return {
+        chosen: parts.findIndex((b) => b.getAttribute('aria-pressed') === 'true'),
+        over: parts.findIndex((b) => { const r = b.getBoundingClientRect(); return mid >= r.left && mid < r.right; }),
+        boxes: parts.map((b) => { const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }),
+      };
+    }); };
+    const first = await read();
+    assert.equal(first.over, first.chosen, 'the thumb is over the chosen part');
+    // Slid from where it is to the last part.
+    await drag(first.boxes[first.chosen], first.boxes[2], { steps: 8 });
+    await page.waitForFunction(() => [...document.querySelectorAll('.set-row .rp-seg')].find((el) => el.offsetWidth && /Dark/.test(el.textContent))?.querySelectorAll('button')[2]?.getAttribute('aria-pressed') === 'true');
+    await page.waitForTimeout(500);
+    const slid = await read();
+    assert.equal(slid.over, 2, 'and it settles over the part it was let go on');
+    // A press still chooses, and the thumb goes there.
+    await page.mouse.click(...slid.boxes[first.chosen]);
+    await page.waitForTimeout(500);
+    const pressed = await read();
+    assert.equal(pressed.chosen, first.chosen);
+    assert.equal(pressed.over, first.chosen);
+  });
+
+  await t.test('Search: what it searches opens in a sheet, and closes back into the page', async () => {
+    await page.locator('.ph-tab[data-tab="search"]').tap();
+    await page.locator('.sf-toggle').click();
+    await page.waitForSelector('.ph-sheet.is-on .search-filters');
+    await page.locator('.ph-done').click();
+    await page.waitForFunction(() => !document.querySelector('.ph-sheet.is-on'));
+    assert.equal(await page.locator('.search-pane .search-filters').count(), 1, 'the filters are back in the page');
+    assert.equal(await page.locator('.search-pane .search-filters').evaluate((el) => el.hidden), true, 'and closed');
+    assert.equal(await page.locator('.sf-toggle').getAttribute('aria-expanded'), 'false');
+  });
 });
