@@ -786,6 +786,13 @@ body[data-phone]:not([data-phone-view="read"]) .workspace, body[data-phone] .ph-
 body[data-phone] .workspace .btn, body[data-phone] .ph-sheet .btn { height: 40px; padding: 0 16px; border-radius: 99px; }
 body[data-phone] .workspace .field, body[data-phone] .ph-sheet .field { height: 44px; padding: 0 14px; border-radius: 12px; margin-inline: 0; background: var(--bg-primary); border-color: transparent; }
 body[data-phone] .workspace .field svg, body[data-phone] .ph-sheet .field svg { width: 17px; height: 17px; }
+/* A field gives way to the width it is in (an input asks for 20 characters
+   of its own), and a long address or name in the text breaks rather than
+   pushing the page sideways. */
+body[data-phone] :is(.workspace, .ph-sheet) .field { min-width: 0; max-width: 100%; box-sizing: border-box; }
+body[data-phone] :is(.workspace, .ph-sheet) .field input { min-width: 0; width: 100%; }
+body[data-phone] :is(.nm-tools, .vx-tools) .field { flex: 1 1 100%; }
+body[data-phone] .doc :is(p, li) code { overflow-wrap: anywhere; }
 body[data-phone] :is(.workspace, .ph-sheet) :is(.field input, input[type="text"], input[type="search"], input[type="url"], input[type="email"], input:not([type]), textarea, select) { font-size: 16px; }
 body[data-phone][data-phone-view="page"] .doc:not(.doc-full) { padding-inline: 16px; }
 
@@ -857,9 +864,6 @@ body[data-phone] .ph-sheet .in-sheet .pv-tr { font-size: 17px; line-height: 1.5;
 body[data-phone] .ph-sheet .in-sheet .pv-kjv { font-size: 15px; line-height: 1.55; margin-top: 12px; padding-top: 12px; }
 body[data-phone] .ph-sheet .in-sheet .pv-foot { margin-top: 16px; padding-top: 14px; }
 body[data-phone] .ph-sheet .in-sheet :is(.pv-get, .pv-study) { width: 100%; height: 48px; justify-content: center; font-size: 16px; border-radius: 14px; }
-.pv-word { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-bottom: 6px; }
-.pv-word-t { font-family: var(--font-text); font-size: 16px; color: var(--text-normal); }
-.pv-word-at { font-size: var(--fs-ui-s); color: var(--text-faint); }
 
 /* ---- Search, as a phone's own ------------------------------------------------------
    The field is the system's search field: filled, not outlined, with its

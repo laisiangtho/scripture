@@ -1807,6 +1807,10 @@ body.has-drawer .scrim-mobile{opacity:1;pointer-events:auto}
 /* A Strong's number, explained. The code, then the word, then what it means —
    which the popover could not say until there was a lexicon to ask. */
 .pv-lemma{margin-top:4px;font-family:var(--font-text);font-size:19px;color:var(--text-normal);line-height:1.5}
+/* The word the number stands under, and where it stands. */
+.pv-word { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-bottom: 6px; }
+.pv-word-t { font-family: var(--font-text); font-size: 16px; color: var(--text-normal); }
+.pv-word-at { font-size: var(--fs-ui-s); color: var(--text-faint); }
 .pv-say{margin-top:2px;font-family:var(--font-ui);font-size:var(--fs-ui-s);color:var(--text-faint);font-style:italic}
 .pv-part{margin-top:4px;font-family:var(--font-ui);font-size:var(--fs-ui-s);color:var(--accent-2)}
 .pv-kjv{margin-top:6px;padding-top:6px;border-top:var(--divider);font-family:var(--font-ui);font-size:var(--fs-ui-s);color:var(--text-faint);line-height:1.5}

@@ -13,6 +13,8 @@ import { L } from '../../shell/i18n.js';
 const KEY = 'board';
 const COLOURS = Object.freeze(['#7c3aed', '#e9973f', '#44cf6e', '#53dfdd', '#fa99cd']);
 const CARD = Object.freeze({ w: 220, h: 130 });
+/** A screen touched, with no pointer to hover: told to tap, not to click. */
+const touchOnly = () => window.matchMedia('(hover: none) and (pointer: coarse)').matches;
 
 export default {
   id: 'board',
@@ -42,7 +44,7 @@ export default {
 
         el.append(h('section', { class: 'doc doc-full' },
           h('div', { class: 'ov-bar' },
-            h('span', { class: 'ov-hint' }, L('hint.board')),
+            h('span', { class: 'ov-hint' }, L(touchOnly() ? 'hint.boardTouch' : 'hint.board')),
             h('span', { class: 'spacer' }),
             count,
             h('span', { class: 'ov-sep' }),
@@ -134,7 +136,7 @@ export default {
             context.fillStyle = tone('--text-faint');
             context.textAlign = 'center';
             context.font = '14px system-ui, sans-serif';
-            context.fillText(L('hint.boardEmpty'), width / 2, height / 2);
+            context.fillText(L(touchOnly() ? 'hint.boardEmptyTouch' : 'hint.boardEmpty'), width / 2, height / 2);
           }
           count.textContent = L('lbl.cards', { n: list.length });
         }
@@ -188,17 +190,31 @@ export default {
           drag.card.y = Math.round(p.y - drag.dy);
           draw();
         });
-        canvas.addEventListener('pointerup', () => {
-          if (!drag) return;
-          drag = null;
-          save(list).catch((err) => shell.notify(err.message, 'error'));
-        });
-        canvas.addEventListener('dblclick', (e) => {
+        // Twice on the board adds a card there; twice on a card opens it. A
+        // finger's second tap is taken here, as a pointer's double-click is
+        // below: not every touch screen sends the double-click.
+        function twice(e) {
           const p = pointer(e);
           const card = at(p.x, p.y);
           if (card) { openEditor(card); return; }
           const { book, chapter } = state.get();
           addCard({ title: `${shell.workspace.bookName(book)} ${chapter}`, text: '', x: Math.round(p.x - CARD.w / 2), y: Math.round(p.y - CARD.h / 2) });
+        }
+        let tapped = null;
+        let tappedTwice = 0;
+        canvas.addEventListener('pointerup', (e) => {
+          if (e.pointerType === 'touch') {
+            const near = tapped && e.timeStamp - tapped.t < 350 && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 24;
+            tapped = near ? null : { t: e.timeStamp, x: e.clientX, y: e.clientY };
+            if (near) { drag = null; tappedTwice = e.timeStamp; twice(e); return; }
+          }
+          if (!drag) return;
+          drag = null;
+          save(list).catch((err) => shell.notify(err.message, 'error'));
+        });
+        canvas.addEventListener('dblclick', (e) => {
+          if (e.timeStamp - tappedTwice < 600) return;
+          twice(e);
         });
 
         const onKey = (e) => {

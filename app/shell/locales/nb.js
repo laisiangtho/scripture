@@ -915,6 +915,8 @@ export default {
   'hint.graph': 'Dra et kapittel for å flytte det, dra bakgrunnen for å panorere, klikk for å åpne.',
   'hint.board': 'Dobbeltklikk på tavlen for å legge til et kort, eller på et kort for å redigere det.',
   'hint.boardEmpty': 'Dobbeltklikk hvor som helst for å legge til et kort',
+  'hint.boardTouch': 'Dobbelttrykk på tavlen for å legge til et kort, eller på et kort for å redigere det.',
+  'hint.boardEmptyTouch': 'Dobbelttrykk hvor som helst for å legge til et kort',
   'hint.noLang': 'Denne oversettelsen har ingen språkkode, så ingen stemme kan velges',
   'hint.noVoice': 'Denne enheten har ingen stemme for {lang}. Stemmelisten tilbyr en fra et annet språk.',
 

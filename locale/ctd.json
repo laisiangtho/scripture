@@ -884,6 +884,8 @@
     "hint.graph": "Alian khat suan nadingin kai in, a vekpi suan nadingin a nunglam kai in, hong nadingin mek in.",
     "hint.board": "Card behlap nadingin board nihvei mek in; puah nadingin card nihvei mek in.",
     "hint.boardEmpty": "Card behlap nadingin koi lai peuhah nihvei mek in",
+    "hint.boardTouch": "Card behlap nadingin board nihvei mek in; puah nadingin card nihvei mek in.",
+    "hint.boardEmptyTouch": "Card behlap nadingin koi lai peuhah nihvei mek in",
     "hint.noLang": "Hih teikhiatna in pau code a neih loh manin aw teel thei lo hi",
     "hint.noVoice": "Hih set sungah {lang} adingin aw omlo hi. Aw kigualna-ah pau dang pan khat kilak hi.",
     "err.noSpeech": "Hih browser in laimal a ging in sim thei lo hi",

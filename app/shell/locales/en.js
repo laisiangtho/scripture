@@ -903,6 +903,8 @@ export default {
   'hint.graph': 'Drag a chapter to move it, drag the background to pan, click to open.',
   'hint.board': 'Double-click the board to add a card, or a card to edit it.',
   'hint.boardEmpty': 'Double-click anywhere to add a card',
+  'hint.boardTouch': 'Double-tap the board to add a card, or a card to edit it.',
+  'hint.boardEmptyTouch': 'Double-tap anywhere to add a card',
   'hint.noLang': 'This translation carries no language code, so no voice can be chosen',
   'hint.noVoice': 'This device has no voice for {lang}. The voice list offers one from another language.',
 

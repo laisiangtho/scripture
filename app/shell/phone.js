@@ -41,7 +41,6 @@ const HISTORY_KEY = 'history';
 const HISTORY_CAP = 30;
 /** How far the tab bar travels to be out of sight. */
 const TRAVEL = 96;
-/** The strip at each side left to the system's own gestures, and how long a swipe may take. */
 
 /** What the Study tab lists, in this order, of what the build has. */
 // The Notes pane is the chapter's notes; the list of all of them is the
@@ -262,6 +261,9 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     nav.animate([{ opacity: 0, transform: `translateX(${by}px)` }, { opacity: 1, transform: 'none' }], { duration: 360, easing: 'cubic-bezier(.32, .72, 0, 1)' });
   }
 
+  // A page that is a canvas: drawn edge to edge, not a column of text that
+  // scrolls (the voices are a list, full width, but read like any page).
+  const CANVAS = '.doc-full:not(.vx-doc)';
   function paint() {
     const phone = on();
     if (phone) body.dataset.phone = 'on'; else delete body.dataset.phone;
@@ -311,13 +313,13 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
         fill(nav,
           paged ? glass(navButton(L('mob.back'), icon('chev-back'), back, 'ph-back')) : h('span', { class: 'ph-slot' }),
           h('div', { class: 'ph-title', role: 'heading', 'aria-level': '1' }, named),
-          h('span', { class: 'ph-slot ph-acts' }));
+          h('span', { class: 'ph-slot ph-trail' }));
       } else fill(nav);
     }
     // A page that is a canvas (the link graph, the study board, the cards)
     // does not scroll: it has its name in the bar from the start, and no
     // large title over its tools.
-    const canvas = paged && Boolean(chrome.panes.querySelector('.doc-full'));
+    const canvas = paged && Boolean(chrome.panes.querySelector(CANVAS));
     body.classList.toggle('ph-canvas', canvas);
     // The large title: Search and Library's own, and every page's (a list
     // has its own, in the list).
@@ -1305,8 +1307,17 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   let seating = 0;
   new MutationObserver((records) => {
     if (!on() || seating) return;
-    // The thumb's own moves, and the track marked as having one, are not news.
-    if (records.every((r) => r.target instanceof Element && (r.target.classList.contains('ph-thumb') || (r.type === 'attributes' && r.attributeName === 'class' && r.target.matches(SEGMENTS))))) return;
+    // Only what concerns a track is news (the page's classes change as it
+    // scrolls, and the thumb's own moves are not news either).
+    const news = (r) => {
+      const el = r.target instanceof Element ? r.target : null;
+      if (!el || el.classList.contains('ph-thumb')) return false;
+      if (r.type === 'childList') return [...r.addedNodes].some((n) => n instanceof Element && (n.matches(SEGMENTS) || n.querySelector(SEGMENTS))) || Boolean(el.closest(SEGMENTS));
+      if (r.attributeName === 'hidden') return true;
+      const track = el.closest(SEGMENTS);
+      return Boolean(track) && !(r.attributeName === 'class' && el === track);
+    };
+    if (!records.some(news)) return;
     seating = requestAnimationFrame(() => { seating = 0; if (!sliding) seatAll(); });
   }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-pressed', 'aria-selected', 'class', 'hidden'] });
   window.addEventListener('resize', () => requestAnimationFrame(() => seatAll()));
@@ -1599,7 +1610,11 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     const touch = event.touches[0];
     // A row that scrolls sideways belongs to itself.
     const own = event.target instanceof Element && event.target.closest('.xrefs, .interlinear, table, pre, [data-noswipe], input, textarea, select, [contenteditable], .lib-tabs, .seg, [role="tablist"], .rp-seg, .ol-scope, .rf-tabs, .lib-seg, .switch, .lib-srcs');
-    swipe = own ? null : { what, x: touch.clientX, y: touch.clientY, lastX: touch.clientX, lastT: event.timeStamp, speed: 0, held: false, at: 0, scroller: event.target.closest?.('.leaf-scroll, .pane-body') ?? null };
+    // A canvas page (the board, the graph, the cards) is dragged about by its
+    // own hand: there Back is taken only from the leading edge.
+    const edge = rtlShell() ? touch.clientX > window.innerWidth - 28 : touch.clientX < 28;
+    const canvasOwn = what === 'back' && body.classList.contains('ph-canvas') && !edge;
+    swipe = own || canvasOwn ? null : { what, x: touch.clientX, y: touch.clientY, lastX: touch.clientX, lastT: event.timeStamp, speed: 0, held: false, at: 0, scroller: event.target.closest?.('.leaf-scroll, .pane-body') ?? null };
   }, { passive: true });
   chrome.panes.addEventListener('touchmove', (event) => {
     if (!swipe || event.touches.length !== 1) return;
@@ -1701,6 +1716,10 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     queueMicrotask(() => { queued = false; remember(); paint(); });
   };
   new MutationObserver(later).observe(chrome.panes, { childList: true });
+  // A page drawn after it came (its data read first) may turn out a canvas.
+  new MutationObserver(() => {
+    if (body.dataset.phoneView === 'page' && Boolean(chrome.panes.querySelector(CANVAS)) !== body.classList.contains('ph-canvas')) later();
+  }).observe(chrome.panes, { childList: true, subtree: true });
   state.subscribe(later);
   query.addEventListener('change', () => { list = null; paint(); workspace.render(); });
   // Turned: translations read alongside go from under each verse to side
