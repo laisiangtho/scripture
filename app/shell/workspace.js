@@ -368,19 +368,41 @@ export function createWorkspace(ctx, chrome) {
     return [translation, ...(parallel ?? [])].filter(Boolean);
   }
 
-  function step(delta) {
+  /** The chapter `delta` (one, either way) from the one read, across books; null past either end. */
+  function adjacent(delta) {
     let { book, chapter } = state.get();
     chapter += delta;
     if (chapter < 1) {
-      if (!category.hasBook(book - 1)) return;
+      if (!category.hasBook(book - 1)) return null;
       book -= 1;
       chapter = category.book(book).chapters;
     } else if (chapter > category.book(book).chapters) {
-      if (!category.hasBook(book + 1)) return;
+      if (!category.hasBook(book + 1)) return null;
       book += 1;
       chapter = 1;
     }
-    state.set({ book, chapter });
+    return { book, chapter };
+  }
+
+  function step(delta) {
+    const next = adjacent(delta);
+    if (next) state.set(next);
+  }
+
+  /**
+   * The chapter `delta` away, drawn to be looked at only: the leaves of the
+   * first `count` translations read, as the reading draws them, for a page
+   * turned by the finger to show what it turns to. Null past either end.
+   */
+  async function preview(delta, count = 1) {
+    const at = adjacent(delta);
+    if (!at) return null;
+    const order = panesOf(state.get()).slice(0, Math.max(1, count));
+    const panes = await Promise.all(order.map(async (identify, index) => {
+      const { meta, resolver } = await openTranslation(identify);
+      return { identify, index, meta, resolver, verses: await store.getChapter(identify, at.book, at.chapter, { markup: true }) };
+    }));
+    return { ...at, leaves: panes.map((pane) => buildLeaf(pane, panes, at)) };
   }
 
   // --- rendering ----------------------------------------------------------
@@ -1214,7 +1236,7 @@ export function createWorkspace(ctx, chrome) {
   }
 
   return {
-    openChapter, openDoc, openPaneTab, closeTab, addPane, closePane, setPaneTranslation, movePane, step, render, openVerse, reveal,
+    openChapter, openDoc, openPaneTab, closeTab, addPane, closePane, setPaneTranslation, movePane, step, preview, render, openVerse, reveal,
     newChapterTab, openTabSwitcher,
     detach, adopt, restore, activate,
     floats,

@@ -1,0 +1,127 @@
+/**
+ * The phone shell, taken by the finger: a sheet let go between its heights,
+ * a chapter turned with the next one beside it, a page taken back with its
+ * list underneath, the bar hidden at the top of a chapter, a switch slid.
+ * Touches are sent as a phone sends them (CDP), one step at a time.
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { available, installFromLibrary, launch } from './harness.mjs';
+
+const ready = await available();
+const options = ready.ok ? {} : { skip: `end-to-end: ${ready.why}` };
+
+test('the phone shell, by the finger', options, async (t) => {
+  const app = await launch({ viewport: { width: 390, height: 844 }, phone: true });
+  const { page } = app;
+  t.after(() => app.close());
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  /** A drag from one point to another, in steps, with the finger held at the end. */
+  async function drag([x1, y1], [x2, y2], { steps = 10, end = true } = {}) {
+    await touch('touchStart', x1, y1);
+    for (let i = 1; i <= steps; i++) {
+      await touch('touchMove', x1 + ((x2 - x1) * i) / steps, y1 + ((y2 - y1) * i) / steps);
+      await page.waitForTimeout(20);
+    }
+    if (end) await touch('touchEnd');
+  }
+  const where = () => page.locator('.ph-where span').innerText();
+  const scroller = page.locator('.leaf[data-pane="0"] .leaf-scroll');
+
+  await app.open();
+  await page.waitForSelector('.wl', { timeout: 20000 });
+  await page.locator('.wl .btn.primary').click();
+  await installFromLibrary(page, 'kjv1611');
+  await page.evaluate(() => document.querySelectorAll('.toast').forEach((el) => el.remove()));
+  await page.locator('.ph-tab[data-tab="read"]').tap();
+  await page.waitForSelector('.leaf[data-pane="0"] .verse');
+
+  await t.test('at the top of a chapter, the bar hidden lets the text rise into its room', async () => {
+    await scroller.evaluate((el) => { el.scrollTop = 0; });
+    await page.waitForTimeout(300);
+    await page.locator('.leaf[data-pane="0"] .verse').nth(1).click({ position: { x: 120, y: 8 } });
+    await page.waitForFunction(() => document.body.style.getPropertyValue('--ph-off') === '96');
+    await page.waitForTimeout(700);
+    assert.ok(await scroller.evaluate((el) => el.scrollTop) > 30, 'the text went up into the bar\'s place');
+    await page.locator('.leaf[data-pane="0"] .verse').nth(1).click({ position: { x: 120, y: 8 } });
+    await page.waitForFunction(() => document.body.style.getPropertyValue('--ph-off') === '0');
+    await page.waitForTimeout(700);
+    assert.equal(await scroller.evaluate((el) => Math.round(el.scrollTop)), 0, 'and back down under it');
+  });
+
+  await t.test('a chapter turned from the edge, with the next one beside it', async () => {
+    const before = await where();
+    await drag([386, 520], [170, 524], { steps: 12, end: false });
+    await page.waitForFunction(() => document.querySelector('.ph-beside .verse'));
+    assert.match(await page.locator('.ph-beside .ch-head').first().innerText(), /2/, 'the next chapter is drawn beside the page');
+    await touch('touchEnd');
+    await page.waitForFunction((was) => document.querySelector('.ph-where span')?.textContent !== was, before);
+    await page.waitForFunction(() => !document.querySelector('.ph-beside') && !document.querySelector('.panes').style.transform);
+    // Short of a third, it goes back, and the one beside goes with it.
+    const now = await where();
+    await drag([300, 520], [250, 522], { steps: 5 });
+    await page.waitForTimeout(700);
+    assert.equal(await where(), now);
+    assert.equal(await page.locator('.ph-beside').count(), 0);
+  });
+
+  await t.test('a sheet let go between its heights goes on from there, never back up first', async () => {
+    await page.locator('.ph-nav .ph-where').evaluate((el) => el.click());
+    await page.waitForSelector('.ph-sheet.is-on');
+    await page.locator('.ph-grab').evaluate((el) => el.click());
+    await page.waitForSelector('.ph-sheet.is-full');
+    await page.waitForTimeout(600);
+    const top = await page.locator('.ph-sheet').evaluate((el) => el.getBoundingClientRect().top);
+    await drag([195, top + 30], [195, top + 230], { steps: 10, end: false });
+    await page.waitForTimeout(120);
+    const released = await page.locator('.ph-sheet').evaluate((el) => el.getBoundingClientRect().top);
+    await touch('touchEnd');
+    const tops = [];
+    for (let i = 0; i < 12; i++) { tops.push(await page.locator('.ph-sheet').evaluate((el) => el.getBoundingClientRect().top)); await page.waitForTimeout(40); }
+    assert.ok(tops.every((y) => y >= released - 2), `it never went back up (${Math.round(released)}: ${tops.map(Math.round).join(' ')})`);
+    await page.locator('.ph-done').tap();
+    await page.waitForFunction(() => !document.querySelector('.ph-sheet.is-on'));
+  });
+
+  await t.test('a page taken back by the finger, with its list underneath', async () => {
+    await page.locator('.ph-tab[data-tab="more"]').tap();
+    await page.locator('.ph-screen .ph-row').filter({ hasText: 'Settings' }).first().tap();
+    await page.waitForFunction(() => document.body.dataset.phoneView === 'page');
+    await page.waitForTimeout(500);
+    await drag([100, 450], [260, 452], { steps: 10, end: false });
+    assert.equal(await page.locator('.ph-screen').isVisible(), true, 'the list is under the page');
+    assert.match(await page.locator('.ph-screen').innerText(), /Settings/);
+    await touch('touchEnd');
+    await page.waitForFunction(() => document.body.dataset.phoneView === 'list');
+    await page.waitForTimeout(400);
+    assert.equal(await page.locator('.workspace').evaluate((el) => el.style.transform), '', 'nothing left moved');
+  });
+
+  await t.test('a switch slid by its thumb', async () => {
+    await page.locator('.ph-screen .ph-row').filter({ hasText: 'Settings' }).first().tap();
+    await page.waitForFunction(() => document.body.dataset.phoneView === 'page');
+    await page.locator('.set-nav-item').filter({ hasText: 'Reading' }).first().tap();
+    const sw = page.locator('.switch:visible').first();
+    await sw.scrollIntoViewIfNeeded();
+    const input = sw.locator('input');
+    const was = await input.isChecked();
+    const box = await sw.boundingBox();
+    const [from, to] = was ? [box.x + box.width - 8, box.x + 4] : [box.x + 8, box.x + box.width + 4];
+    await drag([from, box.y + box.height / 2], [to, box.y + box.height / 2], { steps: 6 });
+    await page.waitForTimeout(300);
+    assert.equal(await input.isChecked(), !was, 'slid to the other side, it is flipped');
+    // Slid and brought back, it stays as it was.
+    const now = !was;
+    const [a, b] = now ? [box.x + box.width - 8, box.x + 10] : [box.x + 8, box.x + box.width - 10];
+    const y = box.y + box.height / 2;
+    await touch('touchStart', a, y);
+    for (const x of [a + (b - a) / 3, a + (2 * (b - a)) / 3, b, a + (2 * (b - a)) / 3, a + (b - a) / 3, a]) { await touch('touchMove', x, y); await page.waitForTimeout(20); }
+    await touch('touchEnd');
+    await page.waitForTimeout(300);
+    assert.equal(await input.isChecked(), now, 'brought back, it is not flipped');
+    // Put back as it was found.
+    await input.evaluate((el) => el.click());
+  });
+});

@@ -42,7 +42,6 @@ const HISTORY_CAP = 30;
 /** How far the tab bar travels to be out of sight. */
 const TRAVEL = 96;
 /** The strip at each side left to the system's own gestures, and how long a swipe may take. */
-const EDGE = 24;
 
 /** What the Study tab lists, in this order, of what the build has. */
 // The Notes pane is the chapter's notes; the list of all of them is the
@@ -83,15 +82,18 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   const sheetTitle = h('h2', { id: 'ph-sheet-title' });
   const sheetBody = h('div', { class: 'ph-sheet-b' });
   // Scrolled, the sheet's head shows its edge and the content fades under it.
-  sheetBody.addEventListener('scroll', () => sheet.classList.toggle('is-scrolled', sheetBody.scrollTop > 1), { passive: true });
+  // (A pane held in the sheet scrolls in a box of its own: caught on the way.)
+  sheetBody.addEventListener('scroll', (event) => sheet.classList.toggle('is-scrolled', (event.target.scrollTop ?? 0) > 1), { capture: true, passive: true });
   // The handle is also a button: a sheet that has two heights can be raised
   // and lowered without a drag.
   const grab = h('button', { class: 'ph-grab', 'aria-label': L('mob.expand'), onclick: () => toggleDetent() });
+  // Done is a round glass button with a cross, as a system's own sheets have.
   const sheetHead = h('div', { class: 'ph-sheet-h' },
     h('span'), sheetTitle,
-    h('button', { class: 'ph-done', onclick: () => closeSheet() }, L('mob.done')));
+    h('button', { class: 'ph-done', 'aria-label': L('mob.done'), title: L('mob.done'), onclick: () => closeSheet() }, icon('x')));
+  // The head floats over what the sheet holds, which scrolls on under it.
   const sheet = h('section', { class: 'ph-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'ph-sheet-title', tabindex: '-1' },
-    grab, sheetHead, sheetBody);
+    h('div', { class: 'ph-sheet-top' }, grab, sheetHead), sheetBody);
   sheet.inert = true;
   // The second translation's sheet (the reading, upright): its heading, which
   // waits as a strip over the tab bar, and stands on the row's top edge once
@@ -188,10 +190,16 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
 
   /** A page with places of its own inside it (Settings' sections) takes Back first. */
   let backHook = null;
+  /** Whether Back would stay within the page (a section of Settings): nothing to show under it. */
+  let backWithin = null;
 
+  /** Set by a page taken back by the finger: it has already moved, and Back adds no slide. */
+  let hush = false;
   function back() {
+    const quiet = hush;
+    hush = false;
     if (backHook?.()) return;
-    moving = 'pop';
+    moving = quiet ? null : 'pop';
     const tab = workspace.activeTab;
     const from = tab ? origin.get(tab.id) : null;
     if (tab && from) { origin.delete(tab.id); workspace.closeTab(tab.id); }
@@ -246,7 +254,10 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
       ? [{ transform: `translateX(${from})`, boxShadow: '-12px 0 30px rgba(10, 8, 20, .14)' }, { transform: 'none', boxShadow: '-12px 0 30px rgba(10, 8, 20, 0)' }]
       : [{ transform: `translateX(${from})`, opacity: 0.7 }, { transform: 'none', opacity: 1 }],
     { duration: direction === 'push' ? 460 : 400, easing: 'cubic-bezier(.32, .72, 0, 1)' });
-    nav.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
+    // The controls come with the page they belong to: the new page's name and
+    // Back slide in a little from its side as they fade in.
+    const by = (direction === 'push') !== rtl ? 28 : -28;
+    nav.animate([{ opacity: 0, transform: `translateX(${by}px)` }, { opacity: 1, transform: 'none' }], { duration: 360, easing: 'cubic-bezier(.32, .72, 0, 1)' });
   }
 
   function paint() {
@@ -594,8 +605,12 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     d.dy = y - d.y;
     const span = Math.max(1, d.top - d.resting);
     if (d.dy >= 0) {
-      sheet.style.height = `${d.height}px`;
-      sheet.style.transform = `translateY(${d.dy}px)`;
+      // Down from its tallest it shortens to where it rests first, its foot
+      // on the bottom edge; only past that does it move down whole. Let go in
+      // between, it goes on from there, up or down, and never back first.
+      const shorten = d.full ? Math.min(d.dy, Math.max(0, d.height - d.resting)) : 0;
+      sheet.style.height = `${d.height - shorten}px`;
+      sheet.style.transform = `translateY(${d.dy - shorten}px)`;
       scrim.style.opacity = String(Math.max(0, 1 - d.dy / d.height));
       dim(d.full ? 1 - Math.min(1, d.dy / span) : 0);
       return;
@@ -1183,10 +1198,11 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     if (scroller.closest('.panes.is-rows > .leaf[data-role="compare"]')) return;
     const y = scroller.scrollTop;
     const max = scroller.scrollHeight - scroller.clientHeight;
-    if (performance.now() < rebase) lastY = Math.max(0, Math.min(max, y));
     // How far the page has moved, for what moves away with it (a large
     // title) and what comes to float once it has (a search field).
     mark(y);
+    // A page put back, or moved for the bar: not the reader reading on.
+    if (performance.now() < rebase) { lastY = Math.max(0, Math.min(max, y)); return; }
     // Past either end (the rubber band) is not reading on: the bar stays put.
     const was = off;
     if (y >= 0 && y <= max) setOff(y < 12 ? 0 : off + (y - lastY), true);
@@ -1200,6 +1216,51 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   for (const type of ['touchstart', 'touchend', 'touchcancel']) {
     screen.addEventListener(type, () => { touching = type === 'touchstart'; if (!touching) { clearTimeout(idle); idle = setTimeout(settle, 140); } }, { passive: true });
   }
+
+  // ---- switches, taken by the thumb ----------------------------------------------
+  // A press flips a switch, as it always has. A drag slides its thumb with
+  // the finger, and letting go leaves it on the side it is nearer; if that is
+  // not the side it was on, the switch is flipped by a click, so whatever
+  // listens to it hears it as a press.
+  let held = null;
+  document.addEventListener('touchstart', (event) => {
+    if (!on()) return;
+    const input = event.target instanceof Element ? event.target.closest('.switch')?.querySelector('input') : null;
+    if (!input || input.disabled || event.touches.length !== 1) return;
+    const track = input.nextElementSibling;
+    held = { input, track, x: event.touches[0].clientX, from: input.checked ? 1 : 0, t: input.checked ? 1 : 0, moved: false };
+    track.classList.add('is-held');
+  }, { passive: true, capture: true });
+  document.addEventListener('touchmove', (event) => {
+    if (!held) return;
+    const dx = event.touches[0].clientX - held.x;
+    if (!held.moved && Math.abs(dx) < 4) return;
+    held.moved = true;
+    held.track.classList.add('is-drag');
+    held.t = Math.max(0, Math.min(1, held.from + dx / 20));
+    held.track.style.setProperty('--t', String(held.t));
+    if (event.cancelable) event.preventDefault();
+  }, { passive: false, capture: true });
+  const letGo = () => {
+    if (!held) return;
+    const { input, track, moved, t } = held;
+    held = null;
+    track.classList.remove('is-held', 'is-drag');
+    track.style.removeProperty('--t');
+    if (!moved) return;
+    // The click a drag ends in is not a press; the side it was left on decides.
+    const swallow = (e) => { e.preventDefault(); e.stopPropagation(); };
+    input.addEventListener('click', swallow, { capture: true, once: true });
+    setTimeout(() => input.removeEventListener('click', swallow, { capture: true }), 400);
+    if ((t >= 0.5) !== input.checked) {
+      input.removeEventListener('click', swallow, { capture: true });
+      input.click();
+      input.addEventListener('click', swallow, { capture: true, once: true });
+      setTimeout(() => input.removeEventListener('click', swallow, { capture: true }), 400);
+    }
+  };
+  document.addEventListener('touchend', letGo, { capture: true });
+  document.addEventListener('touchcancel', letGo, { capture: true });
 
   // A bar that has slid away is still reachable by keyboard and by a screen
   // reader; reaching it brings it back.
@@ -1215,57 +1276,189 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     kb();
   }
 
-  // ---- a chapter turned by the finger ---------------------------------------
-  // A sideways drag on the reading takes the page with it; let go past a
-  // third of the width, or with a flick, and it goes, and the next chapter
-  // comes in from the other side. Short of that it goes back. Forward is the
-  // way the text runs: to the left in English, to the right in Hebrew.
+  // ---- the finger sideways: a chapter turned, a page taken back ---------------
+  //
+  // On the reading, a sideways drag takes the page with it, and the chapter
+  // it turns to comes in beside it, drawn from the translation on the device:
+  // let go past a third of the width, or with a flick, and the two go on
+  // together; short of that they go back. Forward is the way the text runs:
+  // to the left in English, to the right in Hebrew. It can start anywhere,
+  // the edges too: on a phone a page is turned from its edge.
+  //
+  // On a page opened from Study or More, a drag towards the trailing edge
+  // takes the page back, with the list it came from underneath, as a
+  // system's own navigation does.
   let swipe = null;
   let turning = false;
+  const ease = 'cubic-bezier(.32, .72, 0, 1)';
   const pageWidth = () => chrome.panes.clientWidth || window.innerWidth;
-  const turnable = () => on() && view() === 'read' && !sheetOpen() && !turning;
+  const rtlPage = () => (workspace.primaryDirection?.() ?? 'ltr') === 'rtl';
+  const rtlShell = () => document.documentElement.dir === 'rtl';
+  /** What the finger may take: the reading to turn, or a page to take back. */
+  const kind = () => {
+    if (!on() || sheetOpen() || turning) return null;
+    const now = view();
+    if (now === 'read') return 'turn';
+    return body.dataset.phoneView === 'page' ? 'back' : null;
+  };
   function pageAt(dx) {
     chrome.panes.style.transform = dx ? `translateX(${dx}px)` : '';
-    chrome.panes.style.opacity = dx ? String(1 - Math.min(0.35, Math.abs(dx) / pageWidth() * 0.5)) : '';
   }
   /** Waits for the reading to be drawn again (a new chapter), or gives up. */
   const drawn = () => new Promise((done) => {
     const watch = new MutationObserver(() => { watch.disconnect(); clearTimeout(late); requestAnimationFrame(() => done(true)); });
     const late = setTimeout(() => { watch.disconnect(); done(false); }, 1500);
-    watch.observe(chrome.panes, { childList: true, subtree: true });
+    watch.observe(chrome.panes, { childList: true });
   });
-  async function turn(dx, direction) {
+
+  // -- the chapter beside the page ---------------------------------------------
+  /** The next chapter's page, beside the reading while the finger turns it. */
+  let beside = null;
+  function besideFor(direction) {
+    if (beside?.direction === direction) return beside;
+    beside?.el.remove();
+    const el = h('div', { class: `${chrome.panes.className} ph-beside`, 'aria-hidden': 'true' });
+    el.style.cssText = chrome.panes.style.cssText;
+    beside = { direction, el, ready: false, none: false };
+    const count = chrome.panes.querySelectorAll(':scope > .leaf').length;
+    const mine = beside;
+    workspace.preview(direction, count).then((next) => {
+      if (beside !== mine) return;
+      if (!next) { mine.none = true; return; }
+      el.replaceChildren(...next.leaves.flatMap((leaf, i) => (i ? [h('div', { class: 'leaf-divider' }), leaf] : [leaf])));
+      mine.ready = true;
+      placeBeside(swipe?.at ?? 0);
+    }).catch(() => { mine.none = true; });
+    const rect = chrome.panes.getBoundingClientRect();
+    Object.assign(el.style, { position: 'fixed', top: `${rect.top}px`, left: `${rect.left}px`, width: `${rect.width}px`, height: `${rect.height}px`, transform: 'none' });
+    chrome.panes.after(el);
+    return beside;
+  }
+  /** Where the next page stands for a turn of `dx`: just past the reading's edge. */
+  function placeBeside(dx) {
+    if (!beside) return;
+    const width = pageWidth();
+    const side = dx < 0 ? width : -width;
+    beside.el.style.transform = `translateX(${side + dx}px)`;
+    beside.el.style.visibility = beside.ready ? '' : 'hidden';
+  }
+  function dropBeside() { beside?.el.remove(); beside = null; }
+
+  async function turn(dx, direction, side) {
     turning = true;
     const width = pageWidth();
     const out = dx < 0 ? -width : width;
-    const ease = 'cubic-bezier(.32, .72, 0, 1)';
     const moving = !still.matches;
-    if (moving) await chrome.panes.animate([{ transform: `translateX(${dx}px)`, opacity: chrome.panes.style.opacity || 1 }, { transform: `translateX(${out}px)`, opacity: 0.4 }], { duration: 200, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {});
+    const next = side?.ready ? side : null;
+    const ms = Math.round(Math.max(180, Math.min(320, (width - Math.abs(dx)) / 1.6)));
+    if (moving) {
+      await Promise.all([
+        chrome.panes.animate([{ transform: `translateX(${dx}px)` }, { transform: `translateX(${out}px)` }], { duration: ms, easing: ease, fill: 'forwards' }).finished,
+        next?.el.animate([{ transform: `translateX(${(dx < 0 ? width : -width) + dx}px)` }, { transform: 'translateX(0)' }], { duration: ms, easing: ease, fill: 'forwards' }).finished,
+      ].filter(Boolean)).catch(() => {});
+    }
     const { book, chapter } = state.get();
     const arrived = drawn();
     workspace.step(direction);
     const went = state.get().book !== book || state.get().chapter !== chapter;
     if (went) await arrived;
-    pageAt(0);
     chrome.panes.getAnimations().forEach((a) => a.cancel());
-    // The next chapter comes in from the side the finger came from; at the
-    // end of the book there is none, and the page comes back.
-    if (moving) await chrome.panes.animate(went
-      ? [{ transform: `translateX(${-out * 0.35}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }]
-      : [{ transform: `translateX(${out}px)`, opacity: 0.4 }, { transform: 'none', opacity: 1 }],
-    { duration: went ? 320 : 360, easing: ease }).finished.catch(() => {});
+    pageAt(0);
+    dropBeside();
+    // With nothing beside it (the end of the book, or not yet drawn), the
+    // new page comes in from the side, or the page comes back.
+    if (moving && !next) {
+      await chrome.panes.animate(went
+        ? [{ transform: `translateX(${-out * 0.35}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }]
+        : [{ transform: `translateX(${out}px)` }, { transform: 'none' }],
+      { duration: 320, easing: ease }).finished.catch(() => {});
+    }
     if (went) showBar();
     turning = false;
   }
+
+  // -- the page taken back -------------------------------------------------------
+  /** The list a page goes back to, drawn underneath it while the finger takes it. */
+  let under = null;
+  function underFor() {
+    if (under) return under;
+    // Back within the page has no list to show underneath: the page alone moves.
+    if (backWithin?.()) { under = { from: null }; return under; }
+    const tab = workspace.activeTab;
+    const from = (tab && origin.get(tab.id)) ?? 'more';
+    const was = list;
+    list = from;
+    paintList();
+    list = was;
+    screen.hidden = false;
+    body.classList.add('ph-backing');
+    under = { from };
+    return under;
+  }
+  /** The page as a whole (its ground too), which moves off the list under it. */
+  const wholePage = () => chrome.panes.closest('.workspace') ?? chrome.panes;
+  function backAt(dx) {
+    const width = pageWidth();
+    const p = Math.max(0, Math.min(1, Math.abs(dx) / width));
+    wholePage().style.transform = dx ? `translateX(${dx}px)` : '';
+    wholePage().style.boxShadow = dx ? `${rtlShell() ? 12 : -12}px 0 30px rgba(10, 8, 20, ${0.16 * (1 - p)})` : '';
+    screen.style.transform = dx ? `translateX(${(rtlShell() ? 1 : -1) * 30 * (1 - p)}%)` : '';
+    screen.style.setProperty('--ph-shade', String(0.12 * (1 - p)));
+    nav.style.opacity = dx ? String(1 - p * 1.4) : '';
+    nav.style.transform = dx ? `translateX(${dx}px)` : '';
+  }
+  function dropUnder() {
+    under = null;
+    body.classList.remove('ph-backing');
+    screen.style.transform = '';
+    screen.style.removeProperty('--ph-shade');
+    wholePage().style.boxShadow = '';
+    wholePage().style.transform = '';
+    nav.style.opacity = '';
+    nav.style.transform = '';
+    if (!list) screen.hidden = true;
+  }
+  async function takeBack(dx, goes) {
+    turning = true;
+    const width = pageWidth();
+    const to = goes ? (dx < 0 ? -width : width) : 0;
+    const ms = Math.round(Math.max(200, Math.min(360, Math.abs(to - dx) / 1.4)));
+    if (!still.matches) {
+      const start = performance.now();
+      await new Promise((done) => {
+        const frame = (now) => {
+          const t = Math.min(1, (now - start) / ms);
+          const k = 1 - (1 - t) ** 3;
+          backAt(dx + (to - dx) * k);
+          if (t < 1) requestAnimationFrame(frame); else done();
+        };
+        requestAnimationFrame(frame);
+      });
+    }
+    if (goes) {
+      // Gone: the list is in front, as Back leaves it, with no slide of its
+      // own; back within the page, what it goes back to comes in behind.
+      const inner = !under?.from;
+      backAt(0);
+      dropUnder();
+      hush = true;
+      back();
+      if (inner && !still.matches) wholePage().animate([{ transform: `translateX(${rtlShell() ? 30 : -30}%)`, opacity: 0.7 }, { transform: 'none', opacity: 1 }], { duration: 360, easing: ease });
+    } else {
+      backAt(0);
+      dropUnder();
+    }
+    turning = false;
+  }
+
   chrome.panes.addEventListener('touchstart', (event) => {
     touching = true;
-    if (!turnable() || event.touches.length !== 1) { swipe = null; return; }
+    const what = kind();
+    if (!what || event.touches.length !== 1) { swipe = null; return; }
     const touch = event.touches[0];
-    // The screen's edges belong to the system (its own back gesture), and a
-    // row that scrolls sideways belongs to itself.
-    const edge = touch.clientX < EDGE || touch.clientX > window.innerWidth - EDGE;
-    const own = event.target instanceof Element && event.target.closest('.xrefs, .interlinear, table, pre, [data-noswipe], input, textarea, [contenteditable]');
-    swipe = !edge && !own ? { x: touch.clientX, y: touch.clientY, lastX: touch.clientX, lastT: event.timeStamp, speed: 0, held: false, scroller: event.target.closest?.('.leaf-scroll') ?? null } : null;
+    // A row that scrolls sideways belongs to itself.
+    const own = event.target instanceof Element && event.target.closest('.xrefs, .interlinear, table, pre, [data-noswipe], input, textarea, select, [contenteditable], .lib-tabs, .seg, [role="tablist"]');
+    swipe = own ? null : { what, x: touch.clientX, y: touch.clientY, lastX: touch.clientX, lastT: event.timeStamp, speed: 0, held: false, at: 0, scroller: event.target.closest?.('.leaf-scroll, .pane-body') ?? null };
   }, { passive: true });
   chrome.panes.addEventListener('touchmove', (event) => {
     if (!swipe || event.touches.length !== 1) return;
@@ -1276,18 +1469,35 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
       // Taken only when it is plainly sideways; anything else is a scroll, a
       // selection or a sheet, and the drag is left to it.
       if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { swipe = null; return; }
-      if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.8 || window.getSelection()?.toString()) return;
+      if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.6 || window.getSelection()?.toString()) return;
+      // Back goes one way only: towards the trailing edge.
+      if (swipe.what === 'back' && (rtlShell() ? dx > 0 : dx < 0)) { swipe = null; return; }
       swipe.held = true;
-      swipe.x = touch.clientX - Math.sign(dx) * 12;
+      swipe.x = touch.clientX - Math.sign(dx) * 10;
       if (swipe.scroller) swipe.scroller.style.overflowY = 'hidden';
+      if (swipe.what === 'back') underFor();
     }
     if (event.cancelable) event.preventDefault();
-    const at = touch.clientX - swipe.x;
+    let at = touch.clientX - swipe.x;
     const dt = Math.max(1, event.timeStamp - swipe.lastT);
     swipe.speed = swipe.speed * 0.6 + ((touch.clientX - swipe.lastX) / dt) * 0.4;
     swipe.lastX = touch.clientX;
     swipe.lastT = event.timeStamp;
+    if (swipe.what === 'back') {
+      at = rtlShell() ? Math.min(0, at) : Math.max(0, at);
+      swipe.at = at;
+      backAt(at);
+      return;
+    }
+    if (at) {
+      const forward = rtlPage() ? at > 0 : at < 0;
+      const side = besideFor(forward ? 1 : -1);
+      // Past either end of the book there is nothing to turn to: it gives.
+      if (side.none) at *= 0.3;
+    }
+    swipe.at = at;
     pageAt(at);
+    placeBeside(at);
   }, { passive: false });
   for (const type of ['touchend', 'touchcancel']) {
     chrome.panes.addEventListener(type, () => {
@@ -1298,26 +1508,45 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
       swipe = null;
       if (!start?.held) return;
       if (start.scroller) start.scroller.style.overflowY = '';
-      const dx = start.lastX - start.x;
+      const dx = start.at;
       const width = pageWidth();
       const fling = Math.abs(start.speed) > FLICK && Math.sign(start.speed) === Math.sign(dx);
-      if (type === 'touchend' && (Math.abs(dx) > width / 3 || fling) && Math.abs(dx) > 24) {
-        const forward = (workspace.primaryDirection?.() ?? 'ltr') === 'rtl' ? dx > 0 : dx < 0;
-        turn(dx, forward ? 1 : -1);
+      const far = (Math.abs(dx) > width / 3 || fling) && Math.abs(dx) > 24;
+      if (start.what === 'back') { takeBack(dx, type === 'touchend' && far); return; }
+      const side = beside;
+      if (type === 'touchend' && far && !side?.none) {
+        const forward = rtlPage() ? dx > 0 : dx < 0;
+        turn(dx, forward ? 1 : -1, side);
         return;
       }
-      // Not far enough: it goes back.
-      const from = chrome.panes.style.transform;
+      // Not far enough: the two go back.
       pageAt(0);
-      if (!still.matches && from) chrome.panes.animate([{ transform: from }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.32, .72, 0, 1)' });
+      if (!still.matches && dx) {
+        chrome.panes.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 300, easing: ease });
+        const width2 = pageWidth();
+        side?.el.animate([{ transform: `translateX(${(dx < 0 ? width2 : -width2) + dx}px)` }, { transform: `translateX(${dx < 0 ? width2 : -width2}px)` }], { duration: 300, easing: ease, fill: 'forwards' })
+          .finished.then(dropBeside, dropBeside);
+      } else dropBeside();
     }, { passive: true });
   }
+
   // A press on the text itself, not on anything in it, shows or hides the bar.
   chrome.panes.addEventListener('click', (event) => {
     if (!on() || view() !== 'read' || window.getSelection()?.toString()) return;
     if (event.target.closest('button, a, summary, label, select, [role="button"], [role="link"], [tabindex], .strongs, .ilw, .xrefs, .note-mark, input, textarea, [contenteditable]')) return;
     if (!event.target.closest('.leaf[data-pane="0"] .note')) return;
-    setOff(off > TRAVEL / 2 ? 0 : TRAVEL);
+    const hide = off <= TRAVEL / 2;
+    // At the top of a chapter the bar stands over nothing but its own room:
+    // hidden, it would leave that room empty, so the text rises into it; and
+    // comes back down under the bar when the bar comes back.
+    const page = chrome.panes.querySelector('.leaf[data-pane="0"] .leaf-scroll');
+    const lift = nav.offsetHeight + 6;
+    if (page) {
+      const behavior = still.matches ? 'instant' : 'smooth';
+      if (hide && page.scrollTop < lift) { rebase = performance.now() + 700; page.scrollTo({ top: lift, behavior }); }
+      else if (!hide && page.scrollTop <= lift + 2) { rebase = performance.now() + 700; page.scrollTo({ top: 0, behavior }); }
+    }
+    setOff(hide ? TRAVEL : 0);
   });
 
   // --- keeping up ---------------------------------------------------------------------------
@@ -1361,7 +1590,8 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
      * A page with places inside it takes the Back button first.
      * @param {(() => boolean)|null} fn  true when it went back itself
      */
-    onBack(fn) { backHook = fn; },
+    /** `fn` takes Back first (true when it did); `within` says, before, whether it would. */
+    onBack(fn, within = null) { backHook = fn; backWithin = fn ? within : null; },
     /** The verse bar is the desktop's; on a phone its job is a sheet's. */
     verseBar: { show: (anchor, passage, options) => (on() ? openVerse(passage) : verseBar.show(anchor, passage, options)) },
   };

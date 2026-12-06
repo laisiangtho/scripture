@@ -367,7 +367,7 @@ export default {
           if (!opened || !el.isConnected || !shell.phone.on) return false;
           openSection(null);
           return true;
-        });
+        }, () => Boolean(opened && el.isConnected));
         const deskOnly = (row) => { row?.classList?.add('desk-only'); return row; };
 
         // What the catalog repository offers besides the built-in languages,
