@@ -44,7 +44,7 @@ body[data-phone] .panes { margin: 0; border-radius: 0; }
    outrank the rule that gives a canvas page (.doc-full) no padding. */
 body[data-phone] .leaf-scroll, body[data-phone] .leaf-pane > .pane-view > .pane-body { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 body[data-phone][data-phone-view="read"] .leaf-scroll { padding-top: calc(46px + env(safe-area-inset-top, 0px)); }
-body[data-phone][data-phone-view="page"] .leaf-scroll, body[data-phone][data-phone-view="page"] .leaf-pane > .pane-view > .pane-body { padding-top: calc(54px + env(safe-area-inset-top, 0px)); }
+body[data-phone][data-phone-view="page"] .leaf-scroll, body[data-phone][data-phone-view="page"] .leaf-pane > .pane-view > .pane-body { padding-top: calc(var(--ph-top) + 38px + 58px); }
 body[data-phone][data-phone-view="root"] .leaf-scroll, body[data-phone][data-phone-view="root"] .leaf-pane > .pane-view > .pane-body { padding-top: calc(64px + env(safe-area-inset-top, 0px)); }
 body[data-phone]:not([data-phone-view="read"]) .panes, body[data-phone]:not([data-phone-view="read"]) .leaf,
 body[data-phone]:not([data-phone-view="read"]) .leaf-scroll, body[data-phone]:not([data-phone-view="read"]) .leaf-pane { background: var(--ph-ground); }
@@ -189,6 +189,8 @@ body[data-phone] .ph-sheet {
   bottom: var(--ph-kb, 0px); max-height: calc(94% - var(--ph-kb, 0px));
   background: var(--ph-ground); color: var(--text-normal); font-family: var(--font-ui);
   border: .5px solid var(--border); border-bottom: 0; border-radius: 28px 28px 0 0; box-shadow: 0 -8px 30px rgba(10, 8, 20, .22);
+  /* What it holds stays inside its round top, however far it is pulled. */
+  overflow: hidden;
   transform: translateY(calc(100% + 24px));
   /* Put away a little quicker than it comes up, and neither in a hurry: the
      pace of a system's own sheets. A drag sets its own time (shell/phone.js). */
@@ -275,8 +277,27 @@ body[data-phone] .ph-root-title:not(:empty) {
   top: calc(14px + env(safe-area-inset-top, 0px));
   font-family: var(--font-ui); font-size: 32px; font-weight: 800; letter-spacing: -.02em; color: var(--text-normal);
 }
-/* The large title is the top of the page, and leaves with it. */
-body[data-phone] .ph-root-title:not(:empty) { transform: translateY(calc(var(--ph-y, 0) * -1px)); z-index: 45; }
+/* The large title is the top of the page, and leaves with it, fading as it
+   goes under the bar, where its name takes its place (.ph-titled). */
+body[data-phone] .ph-root-title:not(:empty) { transform: translateY(calc(var(--ph-y, 0) * -1px)); opacity: calc(1 - var(--ph-y, 0) / 44); z-index: 43; }
+/* A page's large title stands under its Back, left-aligned with its content. */
+body[data-phone][data-phone-view="page"] .ph-root-title:not(:empty) { top: calc(var(--ph-top) + 38px + 8px); font-size: 30px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The bar of every place but the reading: a place either side the width of a
+   button, and the name between them, in the middle of the screen whatever
+   is beside it; a long name ends in an ellipsis before it reaches either. */
+body[data-phone]:not([data-phone-view="read"]) .ph-nav { grid-template-columns: minmax(38px, 1fr) minmax(0, max-content) minmax(38px, 1fr); transform: none; opacity: 1; pointer-events: none; }
+body[data-phone]:not([data-phone-view="read"]) .ph-nav > * { pointer-events: auto; }
+body[data-phone] .ph-nav .ph-slot { width: 38px; height: 38px; justify-self: end; }
+body[data-phone] .ph-nav > .ph-slot:first-child { justify-self: start; }
+body[data-phone]:not([data-phone-view="read"]) .ph-nav > .ph-title {
+  justify-self: center; max-width: 100%; min-width: 0; padding: 0 4px; display: block;
+  font-size: 17px; font-weight: 650; letter-spacing: -.01em; line-height: 38px;
+  opacity: 0; transform: translateY(6px); transition: opacity .2s ease, transform .25s cubic-bezier(.2, .8, .2, 1);
+}
+body[data-phone].ph-titled .ph-nav > .ph-title, body[data-phone].ph-canvas .ph-nav > .ph-title { opacity: 1; transform: none; }
+/* Under the bar, the fade that lets its name be read over the page. */
+body[data-phone]:is([data-phone-view="list"], [data-phone-view="root"]).ph-titled #app::before { opacity: 1; height: var(--ph-fade-full); }
 
 /* What only a desktop has is not offered on a phone. */
 body[data-phone] .desk-only { display: none !important; }
@@ -443,7 +464,7 @@ body[data-phone].ph-scrolled .search-pane .search-field {
    capsule, and its place in the heading is kept so the list does not jump. */
 body[data-phone] .lib-bar:has(.lib-find:not([hidden])) { grid-template-rows: auto auto 44px; }
 body[data-phone].ph-deep[data-phone-view="root"] .lib-bar .lib-find {
-  position: fixed; z-index: 46; top: var(--ph-top); left: 22px; right: 22px; margin: 0;
+  position: fixed; z-index: 46; top: calc(var(--ph-top) + 44px); left: 22px; right: 22px; margin: 0;
   min-height: 46px; border-radius: 99px; border-color: transparent;
   background: var(--ph-glass); -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6);
   box-shadow: 0 6px 22px rgba(10, 8, 20, .16), inset 0 0 0 .5px var(--border);
@@ -581,6 +602,10 @@ body[data-phone] .workspace { background: var(--ph-under); }
   body[data-phone] .ph-nav > :first-child { margin-inline-start: calc(var(--ph-tabs-w) + 8px); }
   body[data-phone] .ph-nav .ph-pill { max-width: 16vw; }
   body[data-phone][data-phone-view="page"] .ph-tabs { transform: none; opacity: 1; }
+  /* On its side there is no room for a large title: the name is in the bar. */
+  body[data-phone]:not([data-phone-view="read"]) .ph-nav > .ph-title { opacity: 1; transform: none; }
+  body[data-phone][data-phone-view="page"] .ph-root-title,
+  body[data-phone][data-phone-view="root"]:has(.ph-nav > .ph-title) .ph-root-title { display: none !important; }
   body[data-phone] .ph-nav .ph-group .ph-sync { display: grid; margin-inline: 2px 4px; }
   body[data-phone] .ph-big { display: none !important; }
   /* A page's name in the middle of the top, as a system's own title. */
@@ -750,3 +775,48 @@ body[data-phone] .switch input:checked + .switch-track::after { transform: trans
 body[data-phone] .switch:active .switch-track, body[data-phone] .switch-track.is-held { --grow: 6px; }
 body[data-phone] .switch:active .switch-track::after, body[data-phone] .switch-track.is-held::after { width: 33px; }
 body[data-phone] .switch-track.is-drag::after { transition: width .2s ease; }
+
+/* ---- a page on a phone: a phone's sizes ---------------------------------------
+   The desktop's pages are drawn for a pointer and a reader a hand's breadth
+   further from the screen. On a phone the same pages take the phone's own
+   sizes: the interface ramp a step up (from the reader's own UI size, so it
+   still answers that setting), fields and buttons a finger's height, a
+   field's words at 16px (smaller, and iOS zooms the page on focus), and the
+   page's own margins those of a phone's lists. */
+body[data-phone]:not([data-phone-view="read"]) .workspace, body[data-phone] .ph-sheet {
+  --fs-ui-s: calc(var(--ui-size) + 1px); --fs-ui-m: calc(var(--ui-size) + 2px); --fs-ui-l: calc(var(--ui-size) + 3px);
+  --tab-h: calc(var(--ui-size) + 25px);
+}
+body[data-phone] .workspace .btn, body[data-phone] .ph-sheet .btn { height: 40px; padding: 0 16px; border-radius: 99px; }
+body[data-phone] .workspace .field, body[data-phone] .ph-sheet .field { height: 44px; padding: 0 14px; border-radius: 12px; margin-inline: 0; background: var(--bg-primary); border-color: transparent; }
+body[data-phone] .workspace .field svg, body[data-phone] .ph-sheet .field svg { width: 17px; height: 17px; }
+body[data-phone] :is(.workspace, .ph-sheet) :is(.field input, input[type="text"], input[type="search"], input[type="url"], input[type="email"], input:not([type]), textarea, select) { font-size: 16px; }
+body[data-phone][data-phone-view="page"] .doc:not(.doc-full) { padding-inline: 16px; }
+
+/* A choice of two to four: a phone's segmented control, one track with the
+   chosen one lifted out of it, each part a finger's height. */
+body[data-phone] :is(.workspace, .ph-sheet) :is(.rp-seg, .ol-scope, .rf-tabs) {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 2px; margin: 0 0 12px;
+  border: 0; border-radius: 10px; background: color-mix(in srgb, var(--text-normal) 7%, transparent); box-shadow: none;
+}
+body[data-phone] :is(.workspace, .ph-sheet) :is(.rp-seg button, .ol-tab, .rf-tab) {
+  min-height: 32px; padding: 0 8px; border-radius: 8px; border: 0; box-shadow: none; background: none;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; font-weight: 500; color: var(--text-normal);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+body[data-phone] :is(.workspace, .ph-sheet) :is(.rp-seg button[aria-pressed="true"], .ol-tab.is-on, .rf-tab[aria-selected="true"]) {
+  background: var(--bg-primary); box-shadow: 0 1px 3px rgba(10, 8, 20, .12), 0 0 0 .5px rgba(10, 8, 20, .04);
+}
+body[data-phone] .nm-tools .rp-seg { overflow: visible; }
+/* The notes' table head is a desktop's: a phone's list is its rows. */
+body[data-phone] .nm-head { display: none; }
+/* Keys to press belong to a keyboard. */
+body[data-phone] .workspace kbd, body[data-phone] .workspace .kbd { display: none; }
+/* A page with nothing in it yet says so in the middle, a size that is read. */
+body[data-phone] .workspace :is(.empty-hint, .ws-empty) {
+  max-width: 30ch; margin: 40px auto; padding: 0 12px; text-align: center; font-size: 15px; line-height: 1.5; color: var(--text-muted);
+}
+body[data-phone] .workspace .ws-empty svg { width: 34px; height: 34px; margin-bottom: 10px; }
+/* Cards: the phone's grouped rows, no outline. */
+body[data-phone] .workspace .card { border: 0; border-radius: 14px; background: var(--bg-primary); padding: 14px 16px; box-shadow: none; }
+body[data-phone] .workspace .ol-filter { min-height: 44px; border-radius: 12px; font-size: 16px; padding: 0 14px; border-color: transparent; background: var(--bg-primary); }

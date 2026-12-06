@@ -264,7 +264,12 @@ test('the phone shell', options, async (t) => {
     assert.ok(moved > 150, `a short screen, so the list scrolls (${moved}px)`);
     await page.waitForTimeout(500);
     assert.equal(await position(), 'fixed', 'the filter floats');
-    assert.ok(await page.evaluate(() => document.querySelector('.lib-find').getBoundingClientRect().top < 20));
+    // Just under the bar, where the page's name has come to stand.
+    assert.ok(await page.evaluate(() => {
+      const top = document.querySelector('.lib-find').getBoundingClientRect().top;
+      const bar = document.querySelector('.ph-nav').getBoundingClientRect().bottom;
+      return top >= bar && top < bar + 16;
+    }), 'the filter floats under the bar');
     assert.equal(await page.evaluate(() => document.querySelector('.library-item').getBoundingClientRect().top), first - moved, 'and the list has not jumped for it');
     await page.evaluate(() => { document.querySelector('.leaf-scroll').scrollTop = 0; });
     await page.waitForTimeout(500);

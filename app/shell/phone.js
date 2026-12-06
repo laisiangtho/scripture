@@ -291,20 +291,35 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
       ? (tab.kind.startsWith('pane:') ? registry.panes().find((pane) => pane.id === tab.kind.slice(5)) : registry.getDoc(tab.kind))
       : null;
     const { book, chapter } = state.get();
+    // Every place but the reading and Search has a large title at the top
+    // of the page, and the same name small in the middle of the bar once
+    // the large one has scrolled under it. The bar has a place either side
+    // of the name, the same width: Back (or nothing) on the leading side,
+    // the page's own buttons (or nothing) on the trailing one, so the name
+    // stands in the middle whatever is beside it.
+    const named = list ? L(list === 'study' ? 'mob.study' : 'mob.more')
+      : doc ? doc.title
+        : !reading && now !== 'search' ? TABS.find((t) => t.id === now)?.name() ?? '' : '';
     const drawn = reading && tab ? `read|${workspace.primaryName()}|${workspace.bookName(book)}|${workspace.number(chapter)}|${workspace.lang()}|${second() ? 2 : 1}|${state.get().syncScroll ? 'linked' : ''}`
-      : doc ? `page|${doc.title}` : '';
+      : named ? `${paged ? 'page' : 'top'}|${named}` : '';
     if (drawn !== nav.dataset.drawn) {
       nav.dataset.drawn = drawn;
       if (reading && tab) paintReadNav();
-      else if (doc) {
+      else if (named) {
         fill(nav,
-          glass(navButton(L('mob.back'), icon('arrow-left'), back, 'ph-back')),
-          h('div', { class: 'ph-glass ph-title' }, doc.title),
-          h('span'));
+          paged ? glass(navButton(L('mob.back'), icon('arrow-left'), back, 'ph-back')) : h('span', { class: 'ph-slot' }),
+          h('div', { class: 'ph-title', role: 'heading', 'aria-level': '1' }, named),
+          h('span', { class: 'ph-slot ph-acts' }));
       } else fill(nav);
     }
-    // Search and Library have no controls over them: a large title instead.
-    rootTitle.textContent = !list && !reading && !paged ? TABS.find((t) => t.id === now)?.name() ?? '' : '';
+    // A page that is a canvas (the link graph, the study board, the cards)
+    // does not scroll: it has its name in the bar from the start, and no
+    // large title over its tools.
+    const canvas = paged && Boolean(chrome.panes.querySelector('.doc-full'));
+    body.classList.toggle('ph-canvas', canvas);
+    // The large title: Search and Library's own, and every page's (a list
+    // has its own, in the list).
+    rootTitle.textContent = !list && !reading && !canvas ? (paged ? named : TABS.find((t) => t.id === now)?.name() ?? '') : '';
 
     screen.hidden = !list;
     if (list) paintList();
@@ -1167,8 +1182,11 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   const pageScroller = (target) => (target instanceof Element && target.matches(SCROLLERS) ? target : null);
   /** Past the top of a page by more than its own heading: what floats there is on its own. */
   const DEEP = 150;
+  /** How far the large title goes before it has gone under the bar, and its name is in the bar. */
+  const NAMED_AT = 34;
   const mark = (y) => {
     body.classList.toggle('ph-scrolled', y > 8);
+    body.classList.toggle('ph-titled', y > NAMED_AT);
     body.classList.toggle('ph-deep', y > DEEP);
     body.style.setProperty('--ph-y', String(Math.max(0, Math.round(y))));
   };
