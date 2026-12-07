@@ -190,6 +190,10 @@ export function phoneSearch(host) {
     if (event.cancelable) event.preventDefault();
     ready();
     input.focus();
+    // Focused by hand, the caret goes where a search field's does: after
+    // what is in it, ready to add to it.
+    const n = input.value.length;
+    input.setSelectionRange(n, n);
   });
   field.addEventListener('mousedown', () => ready());
 

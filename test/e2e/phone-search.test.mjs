@@ -94,14 +94,22 @@ test('Search, as a phone has it', options, async (t) => {
     const scrolled = await page.locator('.leaf-pane > .pane-view > .pane-body').evaluate((el) => { el.scrollTop = 200; return el.scrollTop; });
     assert.ok(scrolled > 100, 'the results scrolled');
     await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => document.body.classList.contains('ph-scrolled')), true, 'the field docked as a capsule');
     await page.evaluate(() => {
       const input = document.querySelector('.search-pane input[type="search"]');
-      input.addEventListener('focus', () => { window.atFocus = { top: document.querySelector('.leaf-pane > .pane-view > .pane-body').scrollTop, phase: document.querySelector('.search-pane').dataset.phase }; }, { once: true });
+      input.addEventListener('focus', () => {
+        const r = input.getBoundingClientRect();
+        window.atFocus = { top: document.querySelector('.leaf-pane > .pane-view > .pane-body').scrollTop, phase: document.querySelector('.search-pane').dataset.phase, box: [r.left, r.top, r.width, r.height] };
+      }, { once: true });
     });
     await field.tap();
     const at = await page.evaluate(() => window.atFocus);
     assert.equal(at.top, 0, 'scrolled to the top before the focus, not after');
     assert.notEqual(at.phase, 'results', 'and already in its focused shape');
+    // Nothing eases the field into place after it is focused: the caret is placed at the focus.
+    await page.waitForTimeout(600);
+    const now = await field.evaluate((el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; });
+    assert.deepEqual(now.map(Math.round), at.box.map(Math.round), 'the field where it was when focused');
     await page.locator('.sp-cancel').tap();
   });
 

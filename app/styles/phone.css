@@ -1152,7 +1152,15 @@ body[data-phone] .sp-star[aria-pressed="true"] svg { fill: currentColor; }
 body[data-phone] .sp-star:active { transform: scale(.9); }
 body[data-phone] .search-pane:is([data-phase="focus"], [data-phase="typing"]) .sp-cancel { display: block; }
 body[data-phone] .search-pane[data-phase="results"] .sp-star { display: grid; }
-body[data-phone] .search-pane:is([data-phase="focus"], [data-phase="typing"]) .search-field { box-shadow: none; outline: none; }
+/* Taken, the field is the same size and in the same place whatever the page
+   was doing a moment before: the docked capsule's inset and height (left on
+   while the scroll back to the top is told) and every easing are off. The
+   caret is placed as the field is focused, and a field still easing in for
+   a quarter of a second afterwards left it a few pixels from its text. */
+body[data-phone] .search-pane:is([data-phase="focus"], [data-phase="typing"]) .search-field,
+body[data-phone].ph-scrolled .search-pane:is([data-phase="focus"], [data-phase="typing"]) .search-field {
+  transition: none; margin-inline: 0; min-height: 44px; height: 44px; box-shadow: none; outline: none;
+}
 
 /* The field taken: the page rises to the top, the large title and the tabs step aside. */
 body[data-phone][data-phone-view="root"]:has(.search-pane:is([data-phase="focus"], [data-phase="typing"])) .leaf-pane > .pane-view > .pane-body { padding-top: max(12px, calc(var(--ph-safe-top) + 6px)); }
@@ -1256,11 +1264,11 @@ body[data-phone] .sp-goto-mark svg { width: 17px; height: 17px; }
 body[data-phone] .sp-goto-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 body[data-phone] .sp-goto-ref { font-size: 17px; font-weight: 600; }
 body[data-phone] .sp-goto-tr { font-size: 13px; color: var(--text-muted); }
-body[data-phone] .sp-goto-text { font-family: var(--font-text); font-size: 16px; line-height: 1.5; }
+body[data-phone] .sp-goto-text { font-family: var(--font-read, var(--font-text)); font-size: var(--fs-text, 16px); line-height: var(--lh-text, 1.5); }
 body[data-phone] .sp-peek-v { display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 10px 14px; border: 0; background: none; text-align: start; color: var(--text-normal); }
 body[data-phone] .sp-peek-v + .sp-peek-v { box-shadow: inset 0 .5px 0 var(--border); }
 body[data-phone] .sp-peek-ref { font-size: 13px; font-weight: 600; color: var(--accent-2); }
-body[data-phone] .sp-peek-t { font-family: var(--font-text); font-size: 15.5px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+body[data-phone] .sp-peek-t { font-family: var(--font-read, var(--font-text)); font-size: calc(var(--fs-text, 16px) * .9); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 body[data-phone] :is(.sp-peek-t, .sp-v-t) mark { background: color-mix(in srgb, var(--accent) 17%, transparent); color: inherit; font-weight: 600; border-radius: 3px; padding: 0 1px; }
 body[data-phone] .sp-all { display: inline-flex; align-items: center; gap: 4px; margin: 10px 4px 0; padding: 4px 0; border: 0; background: none; font-size: 15px; font-weight: 500; color: var(--accent-2); }
 body[data-phone] .sp-all svg { width: 12px; height: 12px; }
@@ -1283,7 +1291,9 @@ body[data-phone] .sp-book.is-open .sp-book-h > svg { transform: rotate(90deg); }
 body[data-phone] .sp-v { display: flex; gap: 12px; width: 100%; padding: 11px 14px; border: 0; background: none; text-align: start; color: var(--text-normal); }
 body[data-phone] .sp-v + .sp-v { box-shadow: inset 0 .5px 0 var(--border); }
 body[data-phone] .sp-v-ref { flex: 0 0 44px; padding-top: 2px; font-size: 13px; font-weight: 600; color: var(--accent-2); font-variant-numeric: tabular-nums; }
-body[data-phone] .sp-v-t { font-family: var(--font-text); font-size: 16px; line-height: 1.5; }
+/* The verses found are read as the chapter is: its typeface, its size (the
+   reading panel's, or pinched), its leading. */
+body[data-phone] .sp-v-t { font-family: var(--font-read, var(--font-text)); font-size: var(--fs-text, 16px); line-height: var(--lh-text, 1.5); }
 body[data-phone] .sp-v-tr { margin-inline-end: 6px; padding: 1px 5px; border-radius: 5px; background: color-mix(in srgb, var(--text-normal) 7%, transparent); font: 600 11px var(--font-ui); color: var(--text-muted); }
 body[data-phone] .sp-loading { margin: 0; padding: 14px; color: var(--text-muted); }
 
@@ -1321,6 +1331,8 @@ body[data-phone] .ph-sheet .sp-reset { align-self: center; margin: 4px 0 8px; pa
   body[data-phone] .sp-star { width: var(--ph-bar-h); height: var(--ph-bar-h); }
   body[data-phone]:has(.search-pane:is([data-phase="focus"], [data-phase="typing"])) .ph-tabs { transform: translateY(-160%); }
   body[data-phone]:has(.search-pane:is([data-phase="focus"], [data-phase="typing"])) .search-pane .search-top { margin-inline-start: 0; }
+  body[data-phone] .search-pane:is([data-phase="focus"], [data-phase="typing"]) .search-field,
+  body[data-phone].ph-scrolled .search-pane:is([data-phase="focus"], [data-phase="typing"]) .search-field { min-height: var(--ph-bar-h); height: var(--ph-bar-h); }
   body[data-phone][data-phone-view="root"]:has(.search-pane:is([data-phase="focus"], [data-phase="typing"])) .leaf-pane > .pane-view > .pane-body { padding-top: var(--ph-top); }
   /* Asked: the books as an index at the side, the verses beside them. */
   body[data-phone] .search-pane[data-phase="results"] .sp-results { display: grid; grid-template-columns: minmax(200px, 30%) minmax(0, 1fr); column-gap: 18px; align-items: start; }
