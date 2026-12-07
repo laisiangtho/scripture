@@ -851,8 +851,11 @@ body[data-measure="full"] .note{max-width:none}
 .chapter:not(.flow) .verse:hover{background:var(--bg-hover)}
 .verse.is-marked{background:var(--mark-bg);box-shadow:inset 2px 0 0 var(--mark-line)}
 .verse.is-hit{background:rgba(124,58,237,.18)}
+/* The number grows with the text, but slower: 11px beside the default 18px,
+   still legible beside 10px, and a quiet 28px beside 96px rather than a
+   headline. */
 .vnum{
-  font-family:var(--font-ui);font-size:11px;font-weight:600;color:var(--accent-2);
+  font-family:var(--font-ui);font-size:calc(7px + .22em);font-weight:600;color:var(--accent-2);
   vertical-align:.38em;margin-inline-end:.4em;-webkit-user-select:none;user-select:none;cursor:pointer;
   font-variant-numeric:tabular-nums;
 }

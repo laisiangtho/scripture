@@ -14,7 +14,7 @@
 
 import { resolveConfig } from './config.js';
 import { parseCategory } from './core/category.js';
-import { defaultSettings } from './core/settings.js';
+import { defaultSettings, READING } from './core/settings.js';
 import { checkFeatures, createRegistry, createState } from './registry.js';
 import { loadAliases } from './services/aliases.js';
 import { createAccount, tokenStore } from './services/account.js';
@@ -29,6 +29,7 @@ import { createSearch } from './services/search.js';
 import { createSettings } from './services/settings.js';
 import { openStore, resetStore } from './services/store.js';
 import { createShell } from './shell/shell.js';
+import { systemReadingSize } from './shell/systemsize.js';
 import { h } from './shell/dom.js';
 import { addLocale, BUILT_IN, currentLocale, hasLocale, L, resolveLocale, setLocale } from './shell/i18n.js';
 import { createLocales } from './services/locales.js';
@@ -68,7 +69,7 @@ async function boot({ root, platform, features, config: overrides }) {
   const library = createLibrary({ store, categoryRaw, config });
   await library.load();
 
-  const settings = await createSettings({ store, category });
+  const settings = await createSettings({ store, category, firstReadingSize: systemReadingSize(READING.size) });
   // The interface languages fetched on an earlier day are read from the
   // device, so a start needs no network to be in the reader's language.
   const fetched = createLocales({ store, config });

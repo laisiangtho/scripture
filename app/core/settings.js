@@ -18,9 +18,23 @@ export const SCHEMA = 1;
 export const VERSE_LAYOUTS = Object.freeze(['paragraph', 'list', 'continuous']);
 export const THEMES = Object.freeze(['system', 'dark', 'light']);
 
+/**
+ * The sizes the text's slider stops at: one pixel apart where a pixel is seen
+ * (the sizes most read at), two apart above that, four apart at the sizes a
+ * reader with low vision wants, where a pixel more is not seen at all. Any
+ * whole size between the ends can still be typed or pinched to.
+ */
+const SIZE_STOPS = Object.freeze([
+  ...Array.from({ length: 15 }, (_, i) => 10 + i),          // 10 … 24
+  ...Array.from({ length: 8 }, (_, i) => 26 + i * 2),       // 26 … 40
+  ...Array.from({ length: 14 }, (_, i) => 44 + i * 4),      // 44 … 96
+]);
+
 /** Reading typography: the limits the reading panel offers. */
 export const READING = Object.freeze({
-  size: { min: 14, max: 26, step: 1, default: 18 },        // px
+  // Wide enough for a reader who needs very large type, and never so small
+  // that the page is lost: below 10px nothing on a phone is legible.
+  size: Object.freeze({ min: 10, max: 96, step: 1, default: 18, stops: SIZE_STOPS }), // px
   leading: { min: 1.3, max: 2.2, step: 0.02, default: 1.66 },
   measure: { min: 24, max: 60, step: 1, default: 34 },      // characters, 0 = full width
   // The interface's own size, which is not the text's: a reader who wants

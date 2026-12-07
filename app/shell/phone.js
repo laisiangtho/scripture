@@ -1809,7 +1809,9 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     if (event.cancelable) event.preventDefault();
     const [a, b] = event.touches;
     const wanted = pinch.size * (spread(a, b) / pinch.from);
-    const to = Math.max(SIZE.min, Math.min(SIZE.max, Math.round(wanted / SIZE.step) * SIZE.step));
+    // To the nearest of the slider's own stops, so the two agree.
+    const clamped = Math.max(SIZE.min, Math.min(SIZE.max, wanted));
+    const to = SIZE.stops.reduce((best, s) => (Math.abs(s - clamped) < Math.abs(best - clamped) ? s : best), SIZE.stops[0]);
     // Past either end it gives a little, and no more.
     const over = wanted > SIZE.max ? SIZE.max + (wanted - SIZE.max) * 0.15 : wanted < SIZE.min ? SIZE.min - (SIZE.min - wanted) * 0.15 : wanted;
     chrome.panes.style.scale = String(over / pinch.size);

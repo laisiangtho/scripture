@@ -24,6 +24,14 @@ import { h } from './dom.js';
  */
 export function numberRow({ label, spec, unit = '', decimals = 0, value, onChange, onCommit = null }) {
   const clamp = (next) => Math.min(Math.max(Number(Number(next).toFixed(3)), spec.min), spec.max);
+  // A spec with stops is walked stop by stop: the slider runs over their
+  // places, the steppers go to the next one, and a typed value stays as typed.
+  const stops = Array.isArray(spec.stops) && spec.stops.length > 1 ? spec.stops : null;
+  const placeOf = (n) => stops.reduce((best, s, i) => (Math.abs(s - n) < Math.abs(stops[best] - n) ? i : best), 0);
+  const nextStop = (n, delta) => {
+    if (delta > 0) return stops.find((s) => s > n + 1e-9) ?? stops[stops.length - 1];
+    return [...stops].reverse().find((s) => s < n - 1e-9) ?? stops[0];
+  };
 
   /**
    * What the control is showing. It is held here rather than read back from the
@@ -35,11 +43,12 @@ export function numberRow({ label, spec, unit = '', decimals = 0, value, onChang
   let held = clamp(value());
   const show = (next, except = null) => {
     held = next;
-    if (except !== slider) slider.value = String(next);
+    if (except !== slider) slider.value = String(stops ? placeOf(next) : next);
     if (except !== readout) readout.value = decimals ? next.toFixed(decimals) : String(Math.round(next));
   };
-  const set = (next, except = null) => { const n = clamp(next); show(n, except); onChange(n); };
-  const done = (next, except = null) => { const n = clamp(next); show(n, except); (onCommit ?? onChange)(n); };
+  const whole = (n) => (spec.step >= 1 ? Math.round(n / spec.step) * spec.step : n);
+  const set = (next, except = null) => { const n = clamp(whole(Number(next))); show(n, except); onChange(n); };
+  const done = (next, except = null) => { const n = clamp(whole(Number(next))); show(n, except); (onCommit ?? onChange)(n); };
 
   // Typing is committed on `change` — Enter or leaving the field — and not on
   // every keystroke, because clamping a half-typed "10" of "108" to the minimum
@@ -49,19 +58,27 @@ export function numberRow({ label, spec, unit = '', decimals = 0, value, onChang
     onchange: (e) => done(e.target.value),
     onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } },
   });
+  const fromSlider = (v) => (stops ? stops[Math.round(Number(v))] : v);
   const slider = h('input', {
-    type: 'range', min: spec.min, max: spec.max, step: spec.step, 'aria-label': label,
-    oninput: (e) => set(e.target.value, slider),
+    type: 'range', 'aria-label': label,
+    ...(stops ? { min: 0, max: stops.length - 1, step: 1 } : { min: spec.min, max: spec.max, step: spec.step }),
+    oninput: (e) => set(fromSlider(e.target.value), slider),
     // A range input fires `change` when the pointer is let go.
-    onchange: (e) => done(e.target.value, slider),
+    onchange: (e) => done(fromSlider(e.target.value), slider),
   });
+  // Said as the size, not as the place on the slider.
+  if (stops) {
+    const say = () => slider.setAttribute('aria-valuetext', `${Math.round(held)}${unit ? ` ${unit}` : ''}`);
+    slider.addEventListener('input', say);
+    queueMicrotask(say);
+  }
   // The sprite has no minus glyph, so the steppers are set in type; the letter
   // sizes double as the hint for what they change.
   const stepper = (delta) => h('button', {
     class: `rp-step rp-a${delta > 0 ? '' : ' small'}`,
     'aria-label': `${label} ${delta > 0 ? '+' : '−'}`,
     title: `${label} ${delta > 0 ? '+' : '−'}`,
-    onclick: () => done(held + delta * spec.step),
+    onclick: () => done(stops ? nextStop(held, delta) : held + delta * spec.step),
   }, delta > 0 ? 'A' : 'a');
 
   const element = h('div', { class: 'rp-row' },
