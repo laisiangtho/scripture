@@ -166,6 +166,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   }
 
   async function go(id) {
+    if (backing) await backing;
     closeSheet();
     closeListed();
     if (id === 'study' || id === 'more') { list = id; paint(); return; }
@@ -179,8 +180,46 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     paint();
   }
 
+  /**
+   * A tab pressed again, one step at a time, as a phone's own tabs go: back
+   * from a page to the list it was opened from; at the list, up to its top;
+   * at the top already, a shake to say there is nowhere further.
+   */
+  function tapTab(id, button) {
+    if (id !== view()) { go(id); return; }
+    if (sheetOpen()) closeSheet();
+    if (body.dataset.phoneView === 'page') { tapBack(); return; }
+    const scroller = list ? screen : chrome.panes.querySelector(SCROLLERS);
+    if (scroller && scroller.scrollTop > 2) {
+      scroller.scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' });
+      showBar();
+      return;
+    }
+    if (!still.matches) {
+      button.animate([{ transform: 'none' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(-3px)' }, { transform: 'translateX(3px)' }, { transform: 'none' }],
+        { duration: 380, easing: 'ease-in-out' });
+    }
+  }
+
+  /**
+   * Back from the button over the page: the page goes off to the trailing
+   * side with what it goes back to coming in from behind, as when it is
+   * taken back by the finger.
+   */
+  function tapBack() {
+    if (turning) return;
+    if (still.matches || body.dataset.phoneView !== 'page') { back(); return; }
+    underFor();
+    backing = takeBack(rtlShell() ? -0.001 : 0.001, true).finally(() => { backing = null; });
+  }
+  /** A Back on its way: anywhere else asked for meanwhile waits for it to land. */
+  let backing = null;
+
   /** Open something from a list, remembering the list for the way back. */
+  /** Where each list was scrolled to when a page was opened from it: Back comes back there. */
+  const listTops = new Map();
   async function openFrom(from, open) {
+    listTops.set(from, screen.scrollTop);
     moving = 'push';
     list = null;
     await open();
@@ -307,7 +346,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     // focus or a screen reader's cursor is a control taken away.
     if (!tabs.childElementCount) {
       fill(tabs, ...TABS.filter((t) => t.id !== 'search' || hasPane('search')).map((t) => h('button', {
-        class: 'ph-tab', dataset: { tab: t.id }, 'aria-label': t.name(), title: t.name(), onclick: () => go(t.id),
+        class: 'ph-tab', dataset: { tab: t.id }, 'aria-label': t.name(), title: t.name(), onclick: (event) => tapTab(t.id, event.currentTarget),
       }, icon(t.glyph))));
     }
     for (const button of tabs.children) {
@@ -336,7 +375,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
       if (reading && tab) paintReadNav();
       else if (named) {
         fill(nav,
-          paged ? glass(navButton(L('mob.back'), icon('chev-back'), back, 'ph-back')) : h('span', { class: 'ph-slot' }),
+          paged ? glass(navButton(L('mob.back'), icon('chev-back'), tapBack, 'ph-back')) : h('span', { class: 'ph-slot' }),
           h('div', { class: 'ph-title', role: 'heading', 'aria-level': '1' }, named),
           h('span', { class: 'ph-slot ph-trail' }));
       } else fill(nav);
@@ -351,8 +390,13 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     // has its own, in the list).
     rootTitle.textContent = !list && !reading && !canvas ? (paged ? named : TABS.find((t) => t.id === now)?.name() ?? '') : '';
 
+    const listWas = !screen.hidden;
     screen.hidden = !list;
-    if (list) paintList();
+    if (list) {
+      paintList();
+      // Come back to a list where it was left, not to its top.
+      if (!listWas) screen.scrollTop = listTops.get(list) ?? 0;
+    }
     const direction = moving;
     moving = null;
     // A page that has just come to the front starts with its controls in
@@ -572,6 +616,18 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     if (back?.isConnected && on()) back.focus({ preventScroll: true });
   }
   window.addEventListener('keydown', (event) => { if (event.key === 'Escape' && sheetOpen()) { event.stopPropagation(); closeSheet(); } }, true);
+  // A phone turned: the heights were the other screen's. An open sheet takes
+  // its step again at the new size; one whose box was put away meanwhile (a
+  // popover closed by the turn) is put away with it, not left empty.
+  window.addEventListener('resize', () => {
+    if (!sheetOpen()) { sheet.style.height = ''; return; }
+    requestAnimationFrame(() => {
+      if (!sheetOpen() || drag) return;
+      const empty = lent ? (lent.hidden || !sheetBody.contains(lent)) : !sheetBody.childElementCount;
+      if (empty) { closeSheet(); return; }
+      setDetent(detent);
+    });
+  });
 
   // ---- the desktop's popovers, as sheets -------------------------------------
   // A box that points at its button (the text settings, a translation's
@@ -1569,6 +1625,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     paintList();
     list = was;
     screen.hidden = false;
+    screen.scrollTop = listTops.get(from) ?? 0;
     body.classList.add('ph-backing');
     under = { from };
     return under;

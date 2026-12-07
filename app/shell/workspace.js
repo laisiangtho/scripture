@@ -1124,7 +1124,9 @@ export function createWorkspace(ctx, chrome) {
    */
   function alignRows(loaded, leaves) {
     if (leaves.length < 2 || !state.get().alignRows || state.get().mode === 'source') return;
-    const rows = alignChapter(loaded.map((p) => ({ id: p.identify, verses: p.verses })));
+    // Columns by place, not by translation: the same translation may stand in
+    // two panes (chosen for both), and is still two columns to level.
+    const rows = alignChapter(loaded.map((p, i) => ({ id: String(i), verses: p.verses })));
     const measure = () => {
       for (const leaf of leaves) {
         for (const el of leaf.querySelectorAll('.vblock')) el.style.minHeight = '';
@@ -1147,7 +1149,7 @@ export function createWorkspace(ctx, chrome) {
         });
       }
       for (const row of rows) {
-        const blocks = loaded.map((p, i) => row.cells[p.identify].map((key) => leaves[i].querySelector(`.vblock[data-verse="${key}"]`)).filter(Boolean));
+        const blocks = loaded.map((p, i) => row.cells[String(i)].map((key) => leaves[i].querySelector(`.vblock[data-verse="${key}"]`)).filter(Boolean));
         const heights = blocks.map((group) => group.reduce((sum, el) => sum + el.getBoundingClientRect().height, 0));
         const tallest = Math.max(...heights);
         blocks.forEach((group, i) => {

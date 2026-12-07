@@ -180,8 +180,10 @@ test('the phone shell', options, async (t) => {
     assert.equal(await page.locator('.ph-nav .ph-title').innerText(), 'Bookmarks');
     assert.equal(await tab('study').getAttribute('aria-current'), 'page', 'still under Study');
     await page.locator('.ph-nav .ph-btn').first().tap();
+    await page.waitForFunction(() => document.body.dataset.phoneView === 'list');
     assert.equal(await page.locator('.ph-big').innerText(), 'Study', 'back to the list');
     await tab('more').tap();
+    await page.waitForFunction(() => document.querySelector('.ph-big')?.textContent === 'More');
     const more = await page.locator('.ph-screen .ph-row-t').allInnerTexts();
     assert.ok(more.includes('Settings') && more.includes('Guide') && more.includes('About'), more.join(', '));
     assert.ok(!more.includes('Shortcuts'), 'nothing about a keyboard');
@@ -292,6 +294,8 @@ test('the phone shell', options, async (t) => {
     assert.equal(await page.evaluate(() => document.activeElement?.className), 'settings-h', 'focus is on the section opened');
     assert.equal(await page.locator('.ph-nav .ph-back').count(), 1, 'one Back button, the page\'s');
     await page.locator('.ph-nav .ph-back').tap();
+    await page.waitForFunction(() => !document.querySelector('.set-section.is-open'));
+    await page.waitForTimeout(400);
     assert.ok(await page.locator('.set-nav').isVisible(), 'back to the list of sections first');
     assert.equal(await page.locator('.set-section.is-open').count(), 0);
     await page.locator('.ph-nav .ph-back').tap();

@@ -198,7 +198,10 @@ body[data-phone] .ph-sheet {
   transition: transform .52s cubic-bezier(.36, .66, .04, 1), height .48s cubic-bezier(.32, .72, 0, 1);
   will-change: transform;
 }
-body[data-phone] .ph-sheet.is-on { transform: translateY(0); transition: transform .5s cubic-bezier(.32, .72, 0, 1), height .48s cubic-bezier(.32, .72, 0, 1); }
+/* Put away, it is gone, not only moved down: a turned phone's other heights
+   (and the keyboard) can otherwise leave its top in sight. */
+body[data-phone] .ph-sheet:not(.is-on) { visibility: hidden; transition: transform .52s cubic-bezier(.36, .66, .04, 1), height .48s cubic-bezier(.32, .72, 0, 1), visibility 0s linear .52s; }
+body[data-phone] .ph-sheet.is-on { visibility: visible; transform: translateY(0); transition: transform .5s cubic-bezier(.32, .72, 0, 1), height .48s cubic-bezier(.32, .72, 0, 1); }
 body[data-phone] .ph-sheet.is-drag { transition: none; }
 /* A sheet stands on the bottom edge of the screen, and is round only at the
    top; at full height it is the same, taller. */
@@ -1156,7 +1159,6 @@ body[data-phone][data-phone-view="root"]:has(.search-pane:is([data-phase="focus"
 body[data-phone]:has(.search-pane:is([data-phase="focus"], [data-phase="typing"])) .ph-root-title { opacity: 0 !important; visibility: hidden; }
 body[data-phone]:has(.search-pane:is([data-phase="focus"], [data-phase="typing"])) .ph-tabs { transform: translateY(140%); opacity: 0; pointer-events: none; }
 body[data-phone]:has(.search-pane:is([data-phase="focus"], [data-phase="typing"])) .search-pane .search-top { position: relative; top: 0; }
-body[data-phone] .leaf-pane > .pane-view > .pane-body { transition: padding-top .3s cubic-bezier(.32, .72, 0, 1); }
 
 /* What is searched, as chips. */
 body[data-phone] .search-pane:is([data-phase="home"], [data-phase="results"]) .sp-chips { display: flex; gap: 6px; margin: 2px 0 6px; overflow-x: auto; scrollbar-width: none; }
@@ -1327,3 +1329,28 @@ body[data-phone] .ph-sheet .sp-reset { align-self: center; margin: 4px 0 8px; pa
   body[data-phone] .sp-index-b:active { background: color-mix(in srgb, var(--accent) 13%, transparent); }
   body[data-phone] .sp-list > .sp-book:first-child { margin-top: 0; }
 }
+
+/* ---- a passing message, as a phone says it ---------------------------------
+   One line of glass over the tab bar: what happened, and what can be done
+   about it as a word to press (Undo). No close button: it goes on its own,
+   and a swipe of the page does not wait for it. */
+body[data-phone] .toasts { left: 16px; right: 16px; transform: none; align-items: center; }
+body[data-phone] .toast {
+  display: flex; align-items: center; flex-wrap: nowrap; gap: 10px; max-width: 100%; min-height: 46px; box-sizing: border-box;
+  padding: 6px 18px 6px 14px; border-radius: 23px; border: .5px solid var(--border);
+  background: var(--ph-glass); -webkit-backdrop-filter: blur(24px) saturate(1.7); backdrop-filter: blur(24px) saturate(1.7);
+  box-shadow: 0 10px 30px rgba(10, 8, 20, .18); font: 500 15px/1.3 var(--font-ui); color: var(--text-normal);
+  animation: ph-toast-in .42s cubic-bezier(.32, .72, 0, 1);
+}
+body[data-phone] .toast > svg { width: 18px; height: 18px; }
+body[data-phone] .toast.has-acts { flex-wrap: nowrap; padding-inline-end: 6px; }
+body[data-phone] .toast .toast-msg { flex: 1 1 auto; min-width: 0; }
+body[data-phone] .toast-acts { margin: 0; gap: 4px; flex-wrap: nowrap; }
+body[data-phone] .toast-act {
+  height: 34px; padding: 0 14px; border: 0; border-radius: 99px; white-space: nowrap;
+  background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-2); font: 600 15px var(--font-ui);
+}
+body[data-phone] .toast-act:active { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+body[data-phone] .toast-x { display: none; }
+@keyframes ph-toast-in { from { opacity: 0; transform: translateY(14px) scale(.96); } }
+@media (prefers-reduced-motion: reduce) { body[data-phone] .toast { animation: none; } }

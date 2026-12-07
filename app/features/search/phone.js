@@ -169,6 +169,13 @@ export function phoneSearch(host) {
     // not where a new question starts.
     pane.closest('.pane-body, .leaf-scroll')?.scrollTo({ top: 0 });
     phase();
+    // The field has moved (up to the top, the tabs aside) after the system
+    // placed its caret where the field was: WebKit leaves the caret drawn at
+    // the old place until it is set again, so it is set again once the field
+    // has settled.
+    const end = () => { if (document.activeElement === input) { const n = input.value.length; input.setSelectionRange(n, n); } };
+    requestAnimationFrame(() => requestAnimationFrame(end));
+    setTimeout(end, 350);
   });
   input.addEventListener('blur', () => {
     if (!on()) return;

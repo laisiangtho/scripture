@@ -28,6 +28,13 @@ test('the phone shell, by the finger', options, async (t) => {
     if (end) await touch('touchEnd');
   }
   const where = () => page.locator('.ph-where span').innerText();
+  /** To the More list: pressed again, the tab goes back a step at a time (out of a section, then out of its page). */
+  async function toMore() {
+    for (let i = 0; i < 4 && await page.evaluate(() => document.body.dataset.phoneView !== 'list'); i++) {
+      await page.locator('.ph-tab[data-tab="more"]').tap();
+      await page.waitForTimeout(500);
+    }
+  }
   const scroller = page.locator('.leaf[data-pane="0"] .leaf-scroll');
 
   await app.open();
@@ -126,7 +133,7 @@ test('the phone shell, by the finger', options, async (t) => {
   });
 
   await t.test('a choice of a few: the thumb slides to the chosen part, and can be slid', async () => {
-    await page.locator('.ph-tab[data-tab="more"]').tap();
+    await toMore();
     await page.locator('.ph-screen .ph-row').filter({ hasText: 'Settings' }).first().tap();
     await page.locator('.set-nav-item:visible').filter({ hasText: 'Appearance' }).first().tap();
     // The theme's track, as drawn now (choosing a theme draws the section again).
@@ -156,6 +163,40 @@ test('the phone shell, by the finger', options, async (t) => {
     const pressed = await read();
     assert.equal(pressed.chosen, first.chosen);
     assert.equal(pressed.over, first.chosen);
+  });
+
+  await t.test('Back from the button slides the page away, and the list is where it was left', async () => {
+    await page.setViewportSize({ width: 390, height: 600 });
+    await toMore();
+    await page.locator('.ph-screen').evaluate((el) => { el.scrollTop = 120; });
+    const left = await page.locator('.ph-screen').evaluate((el) => el.scrollTop);
+    assert.ok(left > 60, 'the list scrolls');
+    await page.locator('.ph-screen .ph-row').filter({ hasText: 'Settings' }).first().tap();
+    await page.waitForFunction(() => document.body.dataset.phoneView === 'page');
+    await page.waitForTimeout(600);
+    await page.locator('.ph-back').tap();
+    await page.waitForTimeout(90);
+    const moving = await page.locator('.workspace').evaluate((el) => el.style.transform);
+    assert.match(moving, /translateX\(\d/, `the page goes off to the side (${moving})`);
+    await page.waitForFunction(() => document.body.dataset.phoneView === 'list');
+    await page.waitForTimeout(200);
+    assert.ok(Math.abs(await page.locator('.ph-screen').evaluate((el) => el.scrollTop) - left) < 2, 'the list where it was');
+  });
+
+  await t.test('a tab pressed again: back, then up to the top, then a shake', async () => {
+    await page.locator('.ph-screen .ph-row').filter({ hasText: 'Settings' }).first().tap();
+    await page.waitForFunction(() => document.body.dataset.phoneView === 'page');
+    await page.waitForTimeout(500);
+    const more = page.locator('.ph-tab[data-tab="more"]');
+    await more.tap();
+    await page.waitForFunction(() => document.body.dataset.phoneView === 'list');
+    await page.waitForTimeout(300);
+    assert.ok(await page.locator('.ph-screen').evaluate((el) => el.scrollTop) > 60, 'back to the list, where it was');
+    await more.tap();
+    await page.waitForFunction(() => document.querySelector('.ph-screen').scrollTop < 2);
+    await more.tap();
+    assert.ok(await more.evaluate((el) => el.getAnimations().length > 0), 'nowhere further: a shake');
+    await page.setViewportSize({ width: 390, height: 844 });
   });
 
   await t.test('Search: what it searches opens in a sheet, and closes back into the page', async () => {

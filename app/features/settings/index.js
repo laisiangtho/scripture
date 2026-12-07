@@ -353,11 +353,15 @@ export default {
          * or back to the row it was opened from, so a keyboard and a screen
          * reader are where the eye is.
          */
+        /** Where the list of sections was scrolled to, to come back to there. */
+        let listTop = 0;
         function openSection(id) {
           const from = opened;
+          const scroller = el.closest('.leaf-scroll, .pane-body') ?? el;
+          if (!from) listTop = scroller.scrollTop;
           opened = id;
           showSection();
-          el.scrollTop = 0;
+          scroller.scrollTop = id ? 0 : listTop;
           const to = id ? el.querySelector(`#set-${id} .settings-h`) : el.querySelector(`.set-nav-item[href="#set-${from}"]`);
           to?.focus({ preventScroll: true });
         }
