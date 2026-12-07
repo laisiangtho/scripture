@@ -1405,3 +1405,21 @@ body[data-phone] .ph-tabs .ph-tab.is-under { color: var(--accent-2); }
 body[data-phone] .ph-tabs .ph-tab svg { transition: scale .25s cubic-bezier(.34, 1.4, .5, 1); }
 body[data-phone] .ph-tabs .ph-tab.is-under svg { scale: 1.12; }
 @media (prefers-reduced-motion: reduce) { body[data-phone] .ph-tab-lens { transition: none; } }
+
+/* ---- the text's size, pinched (shell/phone.js) ----------------------------
+   A lens of glass in the middle of the screen saying the size the text will
+   be let go at, a small A and a large one either side of it. */
+.ph-zoom {
+  position: fixed; z-index: 80; left: 50%; top: 42%; translate: -50% -50%; scale: .92;
+  display: flex; align-items: baseline; gap: 8px; padding: 10px 20px; border-radius: 99px; pointer-events: none;
+  background: var(--ph-glass); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8);
+  border: .5px solid var(--border); box-shadow: 0 12px 34px rgba(10, 8, 20, .2);
+  font-family: var(--font-ui); color: var(--text-normal); font-variant-numeric: tabular-nums;
+  opacity: 0; transition: opacity .18s ease, scale .25s cubic-bezier(.34, 1.4, .5, 1);
+}
+.ph-zoom.is-on { opacity: 1; scale: 1; }
+.ph-zoom b { font-size: 28px; font-weight: 700; letter-spacing: -.01em; }
+.ph-zoom-u { font-size: 14px; color: var(--text-muted); margin-inline-start: -4px; }
+.ph-zoom-a { font: 600 14px var(--font-text); color: var(--text-muted); }
+.ph-zoom-A { font: 600 22px var(--font-text); color: var(--text-muted); }
+body:not([data-phone]) .ph-zoom { display: none; }

@@ -10,6 +10,14 @@
 // as iOS does for an app of its own: the window's controller (Tao's) answers
 // "show it" whatever the orientation, which costs a landscape screen a band
 // of its least plentiful room. See load.
+//
+// And it keeps the web view itself from being scrolled. The page scrolls in
+// boxes of its own and never as a whole; but when a field is focused and the
+// keyboard comes up, iOS scrolls the web view to bring the field into what is
+// left of the screen. On a phone on its side that is little, so it always
+// does, and the field (held in place by the page) and the caret (drawn where
+// the scrolled page would have it) part company: the caret is drawn under the
+// field. Held at the top, the web view never moves, and the two stay together.
 import AuthenticationServices
 import ObjectiveC
 import Tauri
@@ -23,9 +31,40 @@ class OpenArgs: Decodable {
 
 class WebSheetPlugin: Plugin, ASWebAuthenticationPresentationContextProviding {
     private var session: ASWebAuthenticationSession?
+    private var offsetWatch: NSKeyValueObservation?
+    private var keyboardWatch: [NSObjectProtocol] = []
 
     override func load(webview: WKWebView) {
-        DispatchQueue.main.async { self.statusBarFollowsHeight(webview) }
+        DispatchQueue.main.async {
+            self.statusBarFollowsHeight(webview)
+            self.holdAtTop(webview)
+        }
+    }
+
+    /// The web view's own scroll held at zero: no bounce, no inset of its
+    /// own, and any offset iOS gives it (a focused field brought into view)
+    /// taken back at once, as the keyboard comes and as it goes.
+    private func holdAtTop(_ webview: WKWebView) {
+        let scroll = webview.scrollView
+        scroll.isScrollEnabled = false
+        scroll.bounces = false
+        scroll.contentInsetAdjustmentBehavior = .never
+        offsetWatch = scroll.observe(\.contentOffset, options: [.new]) { view, _ in
+            if view.contentOffset != .zero { view.setContentOffset(.zero, animated: false) }
+        }
+        let center = NotificationCenter.default
+        let names: [Notification.Name] = [
+            UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification,
+            UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidHideNotification,
+        ]
+        keyboardWatch = names.map { name in
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak scroll] _ in
+                guard let scroll = scroll else { return }
+                scroll.setContentOffset(.zero, animated: false)
+                // iOS may scroll once more after the keyboard has settled.
+                DispatchQueue.main.async { scroll.setContentOffset(.zero, animated: false) }
+            }
+        }
     }
 
     /// The status bar hidden while the height is compact (a phone on its

@@ -28,6 +28,7 @@
  */
 
 import { COLOURS } from '../core/annotations.js';
+import { READING } from '../core/settings.js';
 import { avatar } from './avatar.js';
 import { providerLinks } from './signin.js';
 import { fill, h } from './dom.js';
@@ -1766,6 +1767,81 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
       dropUnder();
     }
     turning = false;
+  }
+
+  // ---- two fingers on the reading: the size of the text -------------------
+  //
+  // Pinched, the text grows or shrinks under the fingers as a picture would,
+  // and lets go at the size it was shown at: the same size as the reading
+  // panel's slider, in its steps and within its ends, said in a lens of
+  // glass while the fingers are down. While pinching, the page is only
+  // scaled (laid out again on every move, a long chapter would stutter); let
+  // go, it is laid out once at the new size, and the verse that was under the
+  // fingers is put back under them.
+  const lensSize = h('div', { class: 'ph-zoom', 'aria-hidden': 'true' });
+  document.body.append(lensSize);
+  let pinch = null;
+  const spread = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  const SIZE = READING.size;
+  function pinchStart(event) {
+    if (body.dataset.phoneView !== 'read' || event.touches.length !== 2 || sheetOpen()) return;
+    // A turn or a Back that had started with one finger is let go of.
+    if (swipe?.held) {
+      if (swipe.scroller) swipe.scroller.style.overflowY = '';
+      if (swipe.what === 'back') { backAt(0); dropUnder(); } else { pageAt(0); placeBeside(0); }
+    }
+    swipe = null;
+    const [a, b] = event.touches;
+    const cx = (a.clientX + b.clientX) / 2;
+    const cy = (a.clientY + b.clientY) / 2;
+    const scroller = document.elementFromPoint(cx, cy)?.closest('.leaf-scroll') ?? chrome.panes.querySelector('.leaf-scroll');
+    const anchor = document.elementFromPoint(cx, cy)?.closest('.vblock, .verse, [data-verse]') ?? null;
+    const box = chrome.panes.getBoundingClientRect();
+    pinch = {
+      from: spread(a, b), size: Number(state.get().readingSize) || SIZE.default, to: null,
+      scroller, anchor, anchorTop: anchor?.getBoundingClientRect().top ?? 0,
+    };
+    chrome.panes.style.transformOrigin = `${cx - box.left}px ${cy - box.top}px`;
+    body.classList.add('ph-pinching');
+  }
+  function pinchMove(event) {
+    if (!pinch || event.touches.length !== 2) return;
+    if (event.cancelable) event.preventDefault();
+    const [a, b] = event.touches;
+    const wanted = pinch.size * (spread(a, b) / pinch.from);
+    const to = Math.max(SIZE.min, Math.min(SIZE.max, Math.round(wanted / SIZE.step) * SIZE.step));
+    // Past either end it gives a little, and no more.
+    const over = wanted > SIZE.max ? SIZE.max + (wanted - SIZE.max) * 0.15 : wanted < SIZE.min ? SIZE.min - (SIZE.min - wanted) * 0.15 : wanted;
+    chrome.panes.style.scale = String(over / pinch.size);
+    if (to !== pinch.to) {
+      pinch.to = to;
+      fill(lensSize, h('span', { class: 'ph-zoom-a' }, 'A'), h('b', {}, `${to}`), h('span', { class: 'ph-zoom-u' }, 'px'), h('span', { class: 'ph-zoom-A' }, 'A'));
+      lensSize.classList.add('is-on');
+      navigator.vibrate?.(4);
+    }
+  }
+  function pinchEnd(event) {
+    if (!pinch || event.touches.length >= 2) return;
+    const { to, size, scroller, anchor, anchorTop } = pinch;
+    pinch = null;
+    lensSize.classList.remove('is-on');
+    body.classList.remove('ph-pinching');
+    chrome.panes.style.scale = '';
+    chrome.panes.style.transformOrigin = '';
+    if (!to || to === size) return;
+    state.set({ readingSize: to });
+    // Laid out again at the new size: the verse under the fingers back under them.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (anchor?.isConnected && scroller) scroller.scrollTop += anchor.getBoundingClientRect().top - anchorTop;
+    }));
+  }
+  chrome.panes.addEventListener('touchstart', pinchStart, { passive: true });
+  chrome.panes.addEventListener('touchmove', pinchMove, { passive: false });
+  chrome.panes.addEventListener('touchend', pinchEnd);
+  chrome.panes.addEventListener('touchcancel', pinchEnd);
+  // WebKit's own pinch over the page is not the reading's.
+  for (const type of ['gesturestart', 'gesturechange']) {
+    document.addEventListener(type, (event) => { if (body.dataset.phoneView === 'read' || pinch) event.preventDefault(); }, { passive: false });
   }
 
   chrome.panes.addEventListener('touchstart', (event) => {

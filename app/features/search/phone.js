@@ -169,22 +169,36 @@ export function phoneSearch(host) {
     // not where a new question starts.
     pane.closest('.pane-body, .leaf-scroll')?.scrollTo({ top: 0 });
     phase();
-    // The field has moved (up to the top, the tabs aside) after the system
-    // placed its caret where the field was: WebKit leaves the caret drawn at
-    // the old place until it is set again, so it is set again once the field
-    // has settled.
-    // Setting the selection alone does not always move it (on its side it
-    // stayed under the field): the text laid out again does, as a key
-    // pressed would.
-    const end = () => {
-      if (document.activeElement !== input) return;
-      const value = input.value;
-      input.value = `${value}\u200b`;
-      input.value = value;
-      input.setSelectionRange(value.length, value.length);
-    };
-    requestAnimationFrame(() => requestAnimationFrame(end));
-    setTimeout(end, 350);
+    // The caret is placed by the system as the field is taken, before the
+    // page has settled: the field moving up, the keyboard arriving, iOS
+    // scrolling the view to show the field (on its side, always). Each time
+    // the visible part of the page moves while the field is held, the page
+    // is put back at the top and the caret placed again: by laying its text
+    // out again, as a key pressed would (setting the selection alone left it
+    // where it was). The iOS shell holds the view at the top as well.
+    seatCaret();
+    requestAnimationFrame(() => requestAnimationFrame(seatCaret));
+    viewport?.addEventListener('resize', settle);
+    viewport?.addEventListener('scroll', settle);
+  });
+  const viewport = window.visualViewport;
+  let settling = 0;
+  function seatCaret() {
+    if (document.activeElement !== input) return;
+    if (window.scrollY || document.documentElement.scrollTop || document.body.scrollTop) window.scrollTo(0, 0);
+    const value = input.value;
+    const at = input.selectionEnd ?? value.length;
+    input.value = `${value}\u200b`;
+    input.value = value;
+    input.setSelectionRange(at, at);
+  }
+  function settle() {
+    cancelAnimationFrame(settling);
+    settling = requestAnimationFrame(seatCaret);
+  }
+  input.addEventListener('blur', () => {
+    viewport?.removeEventListener('resize', settle);
+    viewport?.removeEventListener('scroll', settle);
   });
   input.addEventListener('blur', () => {
     if (!on()) return;

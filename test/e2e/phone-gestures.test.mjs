@@ -58,6 +58,31 @@ test('the phone shell, by the finger', options, async (t) => {
     assert.equal(await scroller.evaluate((el) => Math.round(el.scrollTop)), 0, 'and back down under it');
   });
 
+  await t.test('two fingers on the reading: the text grows, in the slider\'s steps, and stays', async () => {
+    const size = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--reading-size').trim());
+    const before = await size();
+    const two = (type, gap) => cdp.send('Input.dispatchTouchEvent', {
+      type, touchPoints: type === 'touchEnd' ? [] : [{ x: 195 - gap, y: 420, id: 1 }, { x: 195 + gap, y: 420, id: 2 }],
+    });
+    await two('touchStart', 40);
+    for (let i = 1; i <= 8; i++) { await two('touchMove', 40 + i * 8); await page.waitForTimeout(20); }
+    assert.equal(await page.locator('.ph-zoom').evaluate((el) => el.classList.contains('is-on')), true, 'the size is shown while pinching');
+    assert.match(await page.locator('.ph-zoom b').innerText(), /^\d+$/);
+    assert.notEqual(await page.locator('.panes').evaluate((el) => el.style.scale), '', 'the page is scaled under the fingers');
+    await two('touchEnd');
+    await page.waitForFunction((was) => getComputedStyle(document.documentElement).getPropertyValue('--reading-size').trim() !== was, before);
+    const after = parseFloat(await size());
+    assert.ok(after > parseFloat(before) && after <= 26 && Number.isInteger(after), `grown, within the slider (${before} → ${after})`);
+    assert.equal(await page.locator('.panes').evaluate((el) => el.style.scale), '', 'laid out, not scaled');
+    assert.equal(await page.locator('.ph-where span').count(), 1, 'still reading');
+    // Back as it was.
+    await two('touchStart', 120);
+    for (let i = 1; i <= 8; i++) { await two('touchMove', 120 - i * 10); await page.waitForTimeout(20); }
+    await two('touchEnd');
+    await page.waitForTimeout(300);
+    assert.ok(parseFloat(await size()) < after, 'and shrinks');
+  });
+
   await t.test('a chapter turned from the edge, with the next one beside it', async () => {
     const before = await where();
     await drag([386, 520], [170, 524], { steps: 12, end: false });
