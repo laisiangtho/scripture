@@ -168,10 +168,14 @@ test('the phone shell, by the finger', options, async (t) => {
   await t.test('Back from the button slides the page away, and the list is where it was left', async () => {
     await page.setViewportSize({ width: 390, height: 600 });
     await toMore();
-    await page.locator('.ph-screen').evaluate((el) => { el.scrollTop = 120; });
+    // The row is brought into sight first (the press would), and the list
+    // is where it then stands.
+    const settings = page.locator('.ph-screen .ph-row').filter({ hasText: 'Settings' }).first();
+    await settings.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
     const left = await page.locator('.ph-screen').evaluate((el) => el.scrollTop);
     assert.ok(left > 60, 'the list scrolls');
-    await page.locator('.ph-screen .ph-row').filter({ hasText: 'Settings' }).first().tap();
+    await settings.tap();
     await page.waitForFunction(() => document.body.dataset.phoneView === 'page');
     await page.waitForTimeout(600);
     await page.locator('.ph-back').tap();
@@ -180,7 +184,8 @@ test('the phone shell, by the finger', options, async (t) => {
     assert.match(moving, /translateX\(\d/, `the page goes off to the side (${moving})`);
     await page.waitForFunction(() => document.body.dataset.phoneView === 'list');
     await page.waitForTimeout(200);
-    assert.ok(Math.abs(await page.locator('.ph-screen').evaluate((el) => el.scrollTop) - left) < 2, 'the list where it was');
+    const back = await page.locator('.ph-screen').evaluate((el) => el.scrollTop);
+    assert.ok(Math.abs(back - left) < 2, `the list where it was (${left} → ${back})`);
   });
 
   await t.test('a tab pressed again: back, then up to the top, then a shake', async () => {
@@ -197,6 +202,28 @@ test('the phone shell, by the finger', options, async (t) => {
     await more.tap();
     assert.ok(await more.evaluate((el) => el.getAnimations().length > 0), 'nowhere further: a shake');
     await page.setViewportSize({ width: 390, height: 844 });
+  });
+
+  await t.test('the tab bar\'s lens sits under the chosen tab, and is drawn along to choose another', async () => {
+    await toMore();
+    const seated = () => page.evaluate(() => {
+      const lens = document.querySelector('.ph-tab-lens');
+      const chosen = document.querySelector('.ph-tab[aria-current="page"]');
+      return Math.abs(parseFloat(lens.style.getPropertyValue('--x')) - chosen.offsetLeft) < 1;
+    });
+    assert.ok(await seated(), 'under More');
+    const bar = await page.locator('.ph-tabs').boundingBox();
+    const study = await page.locator('.ph-tab[data-tab="study"]').boundingBox();
+    const y = bar.y + bar.height / 2;
+    const from = bar.x + bar.width - 30;
+    const to = study.x + study.width / 2;
+    await touch('touchStart', from, y);
+    for (let i = 1; i <= 8; i++) { await touch('touchMove', from + ((to - from) * i) / 8, y); await page.waitForTimeout(20); }
+    assert.equal(await page.locator('.ph-tabs').evaluate((el) => el.classList.contains('is-lifted')), true, 'lifted while held');
+    await touch('touchEnd');
+    await page.waitForFunction(() => document.querySelector('.ph-tab[data-tab="study"]').getAttribute('aria-current') === 'page');
+    await page.waitForTimeout(600);
+    assert.ok(await seated(), 'and settles under Study');
   });
 
   await t.test('Search: what it searches opens in a sheet, and closes back into the page', async () => {

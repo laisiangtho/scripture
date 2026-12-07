@@ -108,6 +108,13 @@ test('Search, as a phone has it', options, async (t) => {
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('lai.search.recent')).length), 0);
     await page.locator('.sp-cancel').tap();
 
+    // Edit stands every saved one open on its Remove.
+    await page.locator('.sp-home .sp-link', { hasText: 'Edit' }).tap();
+    await page.waitForTimeout(450);
+    assert.ok((await page.locator('.sp-row-del').first().boundingBox()).x < 390);
+    assert.ok((await page.locator('.sp-row-face').first().boundingBox()).x < 0, 'the row moved aside');
+    await page.locator('.sp-home .sp-link', { hasText: 'Done' }).tap();
+    await page.waitForTimeout(450);
     const face = await page.locator('.sp-row-face').first().boundingBox();
     const cdp = await page.context().newCDPSession(page);
     const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });

@@ -173,7 +173,16 @@ export function phoneSearch(host) {
     // placed its caret where the field was: WebKit leaves the caret drawn at
     // the old place until it is set again, so it is set again once the field
     // has settled.
-    const end = () => { if (document.activeElement === input) { const n = input.value.length; input.setSelectionRange(n, n); } };
+    // Setting the selection alone does not always move it (on its side it
+    // stayed under the field): the text laid out again does, as a key
+    // pressed would.
+    const end = () => {
+      if (document.activeElement !== input) return;
+      const value = input.value;
+      input.value = `${value}\u200b`;
+      input.value = value;
+      input.setSelectionRange(value.length, value.length);
+    };
     requestAnimationFrame(() => requestAnimationFrame(end));
     setTimeout(end, 350);
   });
@@ -287,13 +296,12 @@ export function phoneSearch(host) {
     const mark = strongsQuery(one.q)
       ? h('span', { class: 'sp-mark is-code' }, one.q.trim()[0].toUpperCase())
       : h('span', { class: 'sp-mark' }, icon('star-fill'));
-    const face = h('button', { class: 'sp-row-face', type: 'button', onclick: () => { if (!slid) ask(one); } },
+    const face = h('button', { class: 'sp-row-face', type: 'button', onclick: () => { if (!slid && !editing) ask(one); } },
       mark,
       h('span', { class: 'sp-row-t' }, h('span', { class: 'sp-row-q', dir: 'auto' }, one.q), h('span', { class: 'sp-row-s' }, scopeLine(one))),
       icon('chev'));
     const remove = h('button', { class: 'sp-row-del', type: 'button', onclick: () => unsave(one) }, icon('trash'), L('srch.remove'));
-    const minus = h('button', { class: 'sp-row-minus', type: 'button', 'aria-label': `${L('srch.remove')} — ${one.q}`, onclick: () => unsave(one) }, icon('x'));
-    const row = h('div', { class: 'sp-row is-saved' }, remove, minus, face);
+    const row = h('div', { class: 'sp-row is-saved' }, remove, face);
     let slid = false;
     swipe(row, face, (open) => { slid = open; });
     return row;
@@ -307,7 +315,10 @@ export function phoneSearch(host) {
       keep.length ? h('section', { class: 'sp-sec' },
         h('div', { class: 'sp-sec-h' },
           h('h2', {}, L('srch.savedH')),
-          h('button', { class: 'sp-link', type: 'button', onclick: () => { editing = !editing; home.classList.toggle('is-editing', editing); } }, editing ? L('cmd.done') : L('cmd.edit'))),
+          h('button', {
+            class: 'sp-link', type: 'button',
+            onclick: (e) => { editing = !editing; home.classList.toggle('is-editing', editing); e.currentTarget.textContent = editing ? L('cmd.done') : L('cmd.edit'); },
+          }, editing ? L('cmd.done') : L('cmd.edit'))),
         h('div', { class: 'sp-card' }, keep.map(savedRow)),
         h('p', { class: 'sp-note' }, L('srch.deviceOnly'))) : null,
       lately.length ? h('section', { class: 'sp-sec' },

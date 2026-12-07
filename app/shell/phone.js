@@ -47,7 +47,24 @@ const TRAVEL = 96;
 // document of the same name, which is the one a list should lead to.
 const STUDY_PANES = ['marks', 'tags', 'plan', 'links', 'outline', 'project', 'study', 'reference'];
 const STUDY_DOCS = ['notes-manager', 'memory', 'projects'];
-const STUDY_FIRST = ['marks', 'notes-manager'];
+/**
+ * Study and More in groups of a kind, each a card with a line under it
+ * saying what the group is for, as a phone's own settings are. Anything
+ * not named here (a feature added later) lands in the last group of its
+ * list, so nothing is lost for want of a place.
+ */
+const STUDY_GROUPS = [
+  { id: 'keep', items: ['marks', 'notes-manager', 'tags', 'memory'] },
+  { id: 'follow', items: ['plan', 'outline'] },
+  { id: 'deeper', items: ['study', 'reference', 'links'] },
+  { id: 'make', items: ['project', 'projects'] },
+];
+const MORE_GROUPS = [
+  { id: 'see', items: ['graph', 'board', 'cards'] },
+  { id: 'text', items: ['report', 'formats', 'voices'] },
+  { id: 'learn', items: ['guide', 'help', 'welcome'] },
+  { id: 'app', items: ['settings', 'about'] },
+];
 /** What More leaves out: its own tabs, and pages that are about a keyboard. */
 const NOT_IN_MORE = new Set(['library', 'shortcuts', 'account', ...STUDY_DOCS]);
 /** Panes that come up over the reading as a sheet, when asked for by name. */
@@ -76,6 +93,62 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   // Navigation between places, not a tab widget: a landmark of plain buttons,
   // the one in front marked as the current page.
   const tabs = h('nav', { class: 'ph-tabs ph-glass', 'aria-label': L('mob.nav') });
+  /**
+   * The chosen tab's lens: a drop of glass that slides, with a little
+   * spring, to the tab chosen. Held and moved, it lifts and follows the
+   * finger across the bar, and is let go on the tab it is over.
+   */
+  const lens = h('span', { class: 'ph-tab-lens', 'aria-hidden': 'true' });
+  function seatLens(x = null) {
+    const chosen = tabs.querySelector('.ph-tab[aria-current="page"]');
+    if (!chosen) { lens.hidden = true; return; }
+    lens.hidden = false;
+    const width = chosen.offsetWidth;
+    const left = x === null ? chosen.offsetLeft
+      : Math.max(tabs.clientLeft + 2, Math.min(tabs.clientWidth - width - 2, x - width / 2));
+    lens.style.setProperty('--x', `${left}px`);
+    lens.style.setProperty('--y', `${chosen.offsetTop}px`);
+    lens.style.setProperty('--w', `${width}px`);
+    lens.style.setProperty('--h', `${chosen.offsetHeight}px`);
+  }
+  new ResizeObserver(() => { if (!tabs.classList.contains('is-lifted')) seatLens(); }).observe(tabs);
+  {
+    let held = null;
+    const under = (x) => [...tabs.querySelectorAll('.ph-tab')].find((b) => { const r = b.getBoundingClientRect(); return x >= r.left && x < r.right; });
+    tabs.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) { held = null; return; }
+      const t = e.touches[0];
+      held = { x: t.clientX, y: t.clientY, moving: false };
+    }, { passive: true });
+    tabs.addEventListener('touchmove', (e) => {
+      if (!held) return;
+      const t = e.touches[0];
+      if (!held.moving) {
+        if (Math.abs(t.clientX - held.x) < 8 || Math.abs(t.clientY - held.y) > Math.abs(t.clientX - held.x)) return;
+        held.moving = true;
+        tabs.classList.add('is-lifted');
+      }
+      e.preventDefault();
+      const box = tabs.getBoundingClientRect();
+      seatLens(t.clientX - box.left);
+      const over = under(t.clientX);
+      for (const b of tabs.querySelectorAll('.ph-tab')) b.classList.toggle('is-under', b === over);
+    }, { passive: false });
+    const drop = (e) => {
+      if (!held?.moving) { held = null; return; }
+      const over = under(e.changedTouches[0].clientX);
+      held = null;
+      tabs.classList.remove('is-lifted');
+      for (const b of tabs.querySelectorAll('.ph-tab')) b.classList.remove('is-under');
+      // The click the browser may still send for this touch is not a second choice.
+      const swallow = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+      tabs.addEventListener('click', swallow, { capture: true, once: true });
+      setTimeout(() => tabs.removeEventListener('click', swallow, true), 400);
+      if (over && over.dataset.tab !== view()) go(over.dataset.tab); else seatLens();
+    };
+    tabs.addEventListener('touchend', drop);
+    tabs.addEventListener('touchcancel', () => { held = null; tabs.classList.remove('is-lifted'); seatLens(); });
+  }
   const screen = h('section', { class: 'ph-screen', hidden: true });
   const scrim = h('div', { class: 'ph-scrim', onclick: () => closeSheet() });
   const sheetTitle = h('h2', { id: 'ph-sheet-title' });
@@ -131,6 +204,18 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     value ? h('span', { class: 'ph-row-v' }, value) : null,
     check ? h('span', { class: 'ph-row-check' }, icon('check')) : chevron ? h('span', { class: 'ph-row-chev' }, icon('chev')) : null);
   const group = (title, rows) => (rows.length ? [title ? h('div', { class: 'ph-group-h' }, title) : null, h('div', { class: 'ph-list' }, rows)] : []);
+  /** A group as a card: its name over it, what it is for under it. */
+  const section = (title, rows, foot) => (rows.length ? [h('section', { class: 'ph-sec' },
+    title ? h('h2', { class: 'ph-group-h' }, title) : null,
+    h('div', { class: 'ph-list' }, rows),
+    foot ? h('p', { class: 'ph-group-f' }, foot) : null)] : []);
+  /** Rows by id into their groups; those no group names go into the last. */
+  function sorted(groups, rows, prefix) {
+    const left = new Map(rows);
+    const out = groups.map((g) => ({ g, rows: g.items.filter((id) => left.has(id)).map((id) => { const el = left.get(id); left.delete(id); return el; }) }));
+    out[out.length - 1].rows.push(...left.values());
+    return out.flatMap(({ g, rows: list }) => section(L(`${prefix}.${g.id}`), list, L(`${prefix}.${g.id}Note`)));
+  }
 
   // --- where the reader is ------------------------------------------------------
 
@@ -344,15 +429,16 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
 
     // Built once and updated in place: a control rebuilt under a finger, a
     // focus or a screen reader's cursor is a control taken away.
-    if (!tabs.childElementCount) {
-      fill(tabs, ...TABS.filter((t) => t.id !== 'search' || hasPane('search')).map((t) => h('button', {
+    if (!tabs.querySelector('.ph-tab')) {
+      fill(tabs, lens, ...TABS.filter((t) => t.id !== 'search' || hasPane('search')).map((t) => h('button', {
         class: 'ph-tab', dataset: { tab: t.id }, 'aria-label': t.name(), title: t.name(), onclick: (event) => tapTab(t.id, event.currentTarget),
       }, icon(t.glyph))));
     }
-    for (const button of tabs.children) {
+    for (const button of tabs.querySelectorAll('.ph-tab')) {
       if (button.dataset.tab === now) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     }
+    seatLens();
     paintMoreTab();
 
     const doc = paged && tab
@@ -443,21 +529,17 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
         h('h1', { class: 'ph-big' }, L('mob.study')),
         // In one column upright; on its side, two (phone.css).
         h('div', { class: 'ph-cols' },
-          ...group('', [...panes.map((pane) => [pane.id, paneRow(pane)]), ...docs.map((doc) => [doc.id, docRow(doc)])]
-            .sort(([a], [b]) => (STUDY_FIRST.includes(b) ? 1 : 0) - (STUDY_FIRST.includes(a) ? 1 : 0)).map(([, el]) => el)),
-          ...group(L('mob.history'), historyRows(8))));
+          ...sorted(STUDY_GROUPS, [...panes.map((pane) => [pane.id, paneRow(pane)]), ...docs.map((doc) => [doc.id, docRow(doc)])], 'mob.g'),
+          ...section(L('mob.history'), historyRows(8), L('mob.g.historyNote'))));
       return;
     }
     const guide = registry.panes().find((pane) => pane.id === 'guide');
     const docs = registry.docs().filter((doc) => !NOT_IN_MORE.has(doc.id));
-    const first = ['settings', 'help', 'welcome', 'about'];
-    const tools = docs.filter((doc) => !first.includes(doc.id));
     fill(screen,
       h('h1', { class: 'ph-big' }, L('mob.more')),
       h('div', { class: 'ph-cols' },
-        ...(accountOn() && !ctx.account.member ? [accountRow()] : group('', [accountRow()].filter(Boolean))),
-        ...group('', [guide ? paneRow(guide) : null, ...tools.map(docRow)].filter(Boolean)),
-        ...group(L('app.name'), first.map((id) => registry.getDoc(id)).filter(Boolean).map(docRow))));
+        ...(accountOn() && !ctx.account.member ? [accountRow()] : section('', [accountRow()].filter(Boolean))),
+        ...sorted(MORE_GROUPS, [...(guide ? [['guide', paneRow(guide)]] : []), ...docs.map((doc) => [doc.id, docRow(doc)])], 'mob.m')));
   }
 
   // --- the account ------------------------------------------------------------------
@@ -1692,7 +1774,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     if (!what || event.touches.length !== 1) { swipe = null; return; }
     const touch = event.touches[0];
     // A row that scrolls sideways belongs to itself.
-    const own = event.target instanceof Element && event.target.closest('.xrefs, .interlinear, table, pre, [data-noswipe], input, textarea, select, [contenteditable], .lib-tabs, .seg, [role="tablist"], .rp-seg, .ol-scope, .rf-tabs, .lib-seg, .switch, .lib-srcs');
+    const own = event.target instanceof Element && event.target.closest('.xrefs, .interlinear, table, pre, [data-noswipe], input, textarea, select, [contenteditable], .lib-tabs, .seg, [role="tablist"], .rp-seg, .ol-scope, .rf-tabs, .lib-seg, .switch, .lib-srcs, .ph-tabs, .ph-nav, .sp-row');
     // A canvas page (the board, the graph, the cards) is dragged about by its
     // own hand: there Back is taken only from the leading edge.
     const edge = rtlShell() ? touch.clientX > window.innerWidth - 28 : touch.clientX < 28;

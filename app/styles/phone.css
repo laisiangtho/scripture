@@ -1152,13 +1152,18 @@ body[data-phone] .sp-star[aria-pressed="true"] svg { fill: currentColor; }
 body[data-phone] .sp-star:active { transform: scale(.9); }
 body[data-phone] .search-pane:is([data-phase="focus"], [data-phase="typing"]) .sp-cancel { display: block; }
 body[data-phone] .search-pane[data-phase="results"] .sp-star { display: grid; }
-body[data-phone] .search-pane:is([data-phase="focus"], [data-phase="typing"]) .search-field { box-shadow: inset 0 0 0 2px var(--accent); }
+body[data-phone] .search-pane:is([data-phase="focus"], [data-phase="typing"]) .search-field { box-shadow: none; outline: none; }
 
 /* The field taken: the page rises to the top, the large title and the tabs step aside. */
 body[data-phone][data-phone-view="root"]:has(.search-pane:is([data-phase="focus"], [data-phase="typing"])) .leaf-pane > .pane-view > .pane-body { padding-top: max(12px, calc(var(--ph-safe-top) + 6px)); }
 body[data-phone]:has(.search-pane:is([data-phase="focus"], [data-phase="typing"])) .ph-root-title { opacity: 0 !important; visibility: hidden; }
 body[data-phone]:has(.search-pane:is([data-phase="focus"], [data-phase="typing"])) .ph-tabs { transform: translateY(140%); opacity: 0; pointer-events: none; }
-body[data-phone]:has(.search-pane:is([data-phase="focus"], [data-phase="typing"])) .search-pane .search-top { position: relative; top: 0; }
+/* Taken, the field stays where it is while what is under it scrolls: the
+   page's ground carried up behind it to the top of the screen. */
+body[data-phone]:has(.search-pane:is([data-phase="focus"], [data-phase="typing"])) .search-pane .search-top {
+  position: sticky; top: 0; padding-block: 6px; margin-block: -6px 4px;
+  background: var(--ph-ground); box-shadow: 0 -60px 0 var(--ph-ground), 0 8px 10px -6px var(--ph-ground);
+}
 
 /* What is searched, as chips. */
 body[data-phone] .search-pane:is([data-phase="home"], [data-phase="results"]) .sp-chips { display: flex; gap: 6px; margin: 2px 0 6px; overflow-x: auto; scrollbar-width: none; }
@@ -1205,13 +1210,10 @@ body[data-phone] .sp-row-del {
   border: 0; background: var(--c-red, #e5484d); color: #fff; font-size: 13px; font-weight: 600;
 }
 body[data-phone] .sp-row-del svg { width: 19px; height: 19px; }
-body[data-phone] .sp-row-minus { display: none; }
-body[data-phone] .sp-home.is-editing .sp-row-minus {
-  display: grid; place-items: center; position: absolute; z-index: 2; inset-inline-end: 12px; top: 50%; translate: 0 -50%;
-  width: 26px; height: 26px; border-radius: 99px; border: 0; background: var(--c-red, #e5484d); color: #fff;
-}
-body[data-phone] .sp-home.is-editing .sp-row-minus svg { width: 12px; height: 12px; stroke-width: 3; }
-body[data-phone] .sp-home.is-editing .sp-row-face > svg:last-child { visibility: hidden; }
+/* With Edit, every row stands open on its Remove, as one slid aside does. */
+body[data-phone] .sp-row-face { transition: translate .32s cubic-bezier(.2, .8, .2, 1); }
+body[data-phone] .sp-home.is-editing .sp-row-face { translate: -92px 0; }
+[dir="rtl"] body[data-phone] .sp-home.is-editing .sp-row-face { translate: 92px 0; }
 
 body[data-phone] .sp-pills { display: flex; flex-wrap: wrap; gap: 8px; }
 body[data-phone] .sp-pill {
@@ -1231,7 +1233,7 @@ body[data-phone] .sp-where { margin: 4px 0 0; }
 body[data-phone] .sp-line { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 6px 0 14px; color: var(--text-normal); }
 body[data-phone] .sp-card > .sp-line + .sp-line { box-shadow: inset 0 .5px 0 var(--border); }
 body[data-phone] .sp-line > svg { flex: 0 0 auto; width: 17px; height: 17px; color: var(--text-muted); }
-body[data-phone] .sp-line-q { flex: 1; min-width: 0; padding: 12px 0; border: 0; background: none; text-align: start; font-size: 16px; color: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body[data-phone] .sp-line-q { flex: 1; min-width: 0; padding: 12px 0; border: 0; background: none; text-align: start; font-size: 17px; color: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body[data-phone] .sp-line-q b { font-weight: 600; }
 body[data-phone] .sp-line-x { flex: 0 0 auto; width: 38px; height: 38px; display: grid; place-items: center; border: 0; background: none; border-radius: 99px; color: var(--text-muted); }
 body[data-phone] .sp-line-x svg { width: 13px; height: 13px; stroke-width: 2.6; }
@@ -1354,3 +1356,52 @@ body[data-phone] .toast-act:active { background: color-mix(in srgb, var(--accent
 body[data-phone] .toast-x { display: none; }
 @keyframes ph-toast-in { from { opacity: 0; transform: translateY(14px) scale(.96); } }
 @media (prefers-reduced-motion: reduce) { body[data-phone] .toast { animation: none; } }
+
+/* ---- Study and More: groups of a kind, each a card with its use under it ---- */
+body[data-phone] .ph-sec { margin-top: 22px; }
+body[data-phone] .ph-sec:first-child { margin-top: 4px; }
+body[data-phone] .ph-sec > .ph-group-h { margin: 0 16px 7px; }
+body[data-phone] .ph-group-f { margin: 7px 16px 0; font-size: 13px; line-height: 1.4; color: var(--text-muted); }
+@media (orientation: landscape) {
+  body[data-phone] .ph-screen > .ph-cols > .ph-sec { margin: 0 0 22px; }
+}
+
+/* ---- the hand on the glass ------------------------------------------------
+   A double tap does not zoom the app: what is pressed is pressed (a pinch
+   still zooms where the page allows it). Words are chosen only where there
+   are words to keep: the scripture, notes, what was written; the app's own
+   names and labels are not text to select. */
+:where(body[data-phone], body[data-phone] *) { touch-action: manipulation; }
+body[data-phone] { -webkit-touch-callout: none; }
+body[data-phone] :is(.doc, .about, .tri-body) { -webkit-user-select: none; user-select: none; }
+body[data-phone] :is(.md, .md-body, .note, .tri-body .md, .cf-p, .pj-v, .gd-verse, .ws, .sp-v-t, .sp-goto-text, .pv-say, .pv-kjv, .pv-tr, input, textarea, [contenteditable="true"]) {
+  -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
+}
+
+/* ---- the tab bar's lens -----------------------------------------------------
+   The chosen tab sits under a drop of glass that slides to the next one
+   chosen with a little spring. Held and drawn along the bar it lifts, swells
+   and follows the finger, and settles on the tab it is let go over. */
+body[data-phone] .ph-tabs .ph-tab { position: relative; z-index: 1; background: none; }
+body[data-phone] .ph-tab-lens {
+  position: absolute; z-index: 0; left: 0; top: 0; width: var(--w, 0); height: var(--h, 0); border-radius: 99px; pointer-events: none;
+  transform: translate(var(--x, 0), var(--y, 0));
+  background: color-mix(in srgb, var(--text-normal) 8%, transparent);
+  box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .55), inset 0 1px 1.5px rgba(255, 255, 255, .6), 0 1px 3px rgba(10, 8, 20, .06);
+  transition: transform .5s cubic-bezier(.34, 1.4, .5, 1), width .5s cubic-bezier(.34, 1.4, .5, 1), scale .28s cubic-bezier(.34, 1.4, .5, 1), background-color .2s ease, box-shadow .2s ease;
+}
+body[data-phone] .ph-tab-lens[hidden] { display: none; }
+html[data-theme="dark"] body[data-phone] .ph-tab-lens {
+  background: rgba(255, 255, 255, .11);
+  box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .14), inset 0 1px 1px rgba(255, 255, 255, .12);
+}
+body[data-phone] .ph-tabs.is-lifted .ph-tab-lens {
+  scale: 1.16 1.1; transition: scale .28s cubic-bezier(.34, 1.4, .5, 1), background-color .2s ease, box-shadow .2s ease;
+  background: rgba(255, 255, 255, .28); -webkit-backdrop-filter: blur(3px) saturate(1.9) brightness(1.06); backdrop-filter: blur(3px) saturate(1.9) brightness(1.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .7), inset 0 2px 3px rgba(255, 255, 255, .55), 0 10px 26px rgba(10, 8, 20, .16);
+}
+html[data-theme="dark"] body[data-phone] .ph-tabs.is-lifted .ph-tab-lens { background: rgba(255, 255, 255, .16); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22), 0 10px 26px rgba(0, 0, 0, .4); }
+body[data-phone] .ph-tabs .ph-tab.is-under { color: var(--accent-2); }
+body[data-phone] .ph-tabs .ph-tab svg { transition: scale .25s cubic-bezier(.34, 1.4, .5, 1); }
+body[data-phone] .ph-tabs .ph-tab.is-under svg { scale: 1.12; }
+@media (prefers-reduced-motion: reduce) { body[data-phone] .ph-tab-lens { transition: none; } }
