@@ -88,6 +88,23 @@ test('Search, as a phone has it', options, async (t) => {
     await page.waitForFunction(() => document.querySelector('.sp-star').getAttribute('aria-pressed') === 'true');
   });
 
+  await t.test('the page is at its top before the field is taken (iOS places the caret as it is focused)', async () => {
+    await page.locator('.sp-book:not(.is-open) .sp-book-h').first().tap();
+    await page.waitForSelector('.sp-v');
+    const scrolled = await page.locator('.leaf-pane > .pane-view > .pane-body').evaluate((el) => { el.scrollTop = 200; return el.scrollTop; });
+    assert.ok(scrolled > 100, 'the results scrolled');
+    await page.waitForTimeout(300);
+    await page.evaluate(() => {
+      const input = document.querySelector('.search-pane input[type="search"]');
+      input.addEventListener('focus', () => { window.atFocus = { top: document.querySelector('.leaf-pane > .pane-view > .pane-body').scrollTop, phase: document.querySelector('.search-pane').dataset.phase }; }, { once: true });
+    });
+    await field.tap();
+    const at = await page.evaluate(() => window.atFocus);
+    assert.equal(at.top, 0, 'scrolled to the top before the focus, not after');
+    assert.notEqual(at.phase, 'results', 'and already in its focused shape');
+    await page.locator('.sp-cancel').tap();
+  });
+
   await t.test('Cancel from results puts the results back', async () => {
     await field.tap();
     await field.fill('somethingelse');

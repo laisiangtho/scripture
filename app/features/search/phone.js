@@ -146,7 +146,7 @@ export function phoneSearch(host) {
 
   /** Which state the page is in, from the field and from what was last asked. */
   function phase() {
-    const focused = document.activeElement === input;
+    const focused = document.activeElement === input || taking;
     const typed = input.value.trim();
     const next = focused ? (typed ? 'typing' : 'focus') : host.ran() ? 'results' : 'home';
     const was = pane.dataset.phase;
@@ -161,13 +161,43 @@ export function phoneSearch(host) {
     paintStar();
   }
 
-  input.addEventListener('focus', () => {
-    if (!on()) return;
+  /**
+   * The page made ready for the field before the field is taken: at its top,
+   * in its focused shape (the tabs aside, the field where it will stay).
+   *
+   * The order matters on iOS. The system places the caret as the field is
+   * focused and then moves it with the content of the box that scrolls; the
+   * field itself is held in place (sticky), so a scroll after the focus left
+   * the caret below the field, by as far as the page had been scrolled.
+   * Ready first, focused after, the caret is placed where it stays.
+   */
+  const scroller = () => pane.closest('.pane-body, .leaf-scroll');
+  let taking = false;
+  function ready() {
+    if (!on() || document.activeElement === input) return;
     before = host.ran();
     cancelling = false;
-    // The page comes to the top with the field: what was scrolled to is
-    // not where a new question starts.
-    pane.closest('.pane-body, .leaf-scroll')?.scrollTo({ top: 0 });
+    taking = true;
+    const box = scroller();
+    if (box && box.scrollTop) box.scrollTop = 0;
+    phase();
+    void pane.offsetHeight; // laid out now, before the focus
+  }
+  // A press on the field: made ready as the finger lifts, then focused by
+  // hand (a focus the browser makes itself comes before the page is ready).
+  field.addEventListener('touchend', (event) => {
+    if (!on() || document.activeElement === input || event.target.closest('.sp-clear, button')) return;
+    if (event.cancelable) event.preventDefault();
+    ready();
+    input.focus();
+  });
+  field.addEventListener('mousedown', () => ready());
+
+  input.addEventListener('focus', () => {
+    if (!on()) return;
+    // Focused some other way (a key, a screen reader, the code): made ready now.
+    if (!taking) ready();
+    taking = false;
     phase();
     // The caret is placed by the system as the field is taken, before the
     // page has settled: the field moving up, the keyboard arriving, iOS
@@ -180,15 +210,20 @@ export function phoneSearch(host) {
     requestAnimationFrame(() => requestAnimationFrame(seatCaret));
     viewport?.addEventListener('resize', settle);
     viewport?.addEventListener('scroll', settle);
+    // The box under the field scrolled while it is held (the list of
+    // suggestions moved by the finger): the caret is placed again.
+    scroller()?.addEventListener('scroll', settle, { passive: true });
   });
   const viewport = window.visualViewport;
   let settling = 0;
   function seatCaret() {
     if (document.activeElement !== input) return;
     if (window.scrollY || document.documentElement.scrollTop || document.body.scrollTop) window.scrollTo(0, 0);
+    // Moved away and back, so the system hears of a change and draws it anew.
     const value = input.value;
     const at = input.selectionEnd ?? value.length;
     input.value = `${value}\u200b`;
+    input.setSelectionRange(value.length + 1, value.length + 1);
     input.value = value;
     input.setSelectionRange(at, at);
   }
@@ -197,8 +232,10 @@ export function phoneSearch(host) {
     settling = requestAnimationFrame(seatCaret);
   }
   input.addEventListener('blur', () => {
+    taking = false;
     viewport?.removeEventListener('resize', settle);
     viewport?.removeEventListener('scroll', settle);
+    scroller()?.removeEventListener('scroll', settle);
   });
   input.addEventListener('blur', () => {
     if (!on()) return;
