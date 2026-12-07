@@ -422,15 +422,9 @@ body[data-phone] .sr-n { font-size: 14px; }
    again under them, only pushes the page down. */
 body[data-phone][data-phone-view="page"] h1.inline-title,
 body[data-phone][data-phone-view="page"] .pj-bar-title { display: none; }
-body[data-phone] .pj-bar { justify-content: flex-end; background: none; border-bottom: 0; }
-/* A canvas (the link graph, the study board) does not scroll, so its tools
-   start below the controls; the canvas itself still runs to the foot. */
-body[data-phone] .doc-full { padding-top: calc(54px + env(safe-area-inset-top, 0px)); }
-body[data-phone] .leaf-scroll:has(> .doc-full) { padding-top: 0; padding-bottom: 0; }
 /* One of many, as a full row to press: the platform's own list opens. */
 body[data-phone] .set-row:has(> .set-select) { flex-wrap: wrap; }
 body[data-phone] .set-select { flex: 1 1 100%; width: 100%; max-width: none; height: auto; min-height: 44px; margin-top: 8px; padding-inline: 12px; border-radius: 12px; font-size: 16px; }
-body[data-phone] .doc-full.projects, body[data-phone] .doc-full.cards { padding-bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
 /* The scroller keeps the room for the controls; the page inside it need not keep it twice. */
 body[data-phone] .doc:not(.doc-full) { padding-top: 8px; padding-bottom: 24px; }
 
@@ -633,7 +627,6 @@ body[data-phone] .workspace { background: var(--ph-under); }
   body[data-phone][data-phone-view="root"] .leaf-pane > .pane-view > .pane-body { padding-top: calc(var(--ph-top) + var(--ph-bar-h) + 8px); }
   body[data-phone] .ph-screen { padding: calc(var(--ph-top) + var(--ph-bar-h) + 14px) var(--ph-right) 28px var(--ph-left); }
   body[data-phone] { --ph-fade-full: calc(var(--ph-top) + var(--ph-bar-h) + 12px); --ph-fade-rest: calc(var(--ph-safe-top) + 4px); }
-  body[data-phone] .doc-full { padding-top: calc(var(--ph-top) + var(--ph-bar-h) + 8px); }
   body[data-phone] #app::after { display: none; }
   body[data-phone] .toasts { bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
 
@@ -939,3 +932,186 @@ body[data-phone] .library-item.sd-source > .library-meta { grid-column: 1; }
 body[data-phone] .library-item.sd-source > .library-actions { grid-column: 2; }
 /* The number named in the sheet's title is not said again under it. */
 body[data-phone] .ph-sheet .in-sheet > .pv-code { display: none; }
+
+/* ---- a page that is a place to work: the board, the graph, the card, a project
+
+   The work has the whole screen, edge to edge, under the floating controls.
+   Its tools are one capsule of glass, icons alone: upright it floats over
+   the tab bar, where the thumb is; on its side it stands at the end of the
+   top row, beside the page's name, and the height is left to the work. What
+   a desktop says in a line of text (keys to press, a count, how to drag)
+   goes; a warning stays. */
+body[data-phone] {
+  /* The capsule, upright: its foot, its height, and where the work above it stops. */
+  --ph-tool-y: calc(var(--ph-bottom) + 72px);
+  --ph-tool-h: 50px;
+  --ph-work-top: calc(var(--ph-top) + 38px + 10px);
+  --ph-work-foot: calc(var(--ph-tool-y) + var(--ph-tool-h) + 10px);
+}
+body[data-phone][data-phone-view] .leaf-scroll:has(> .doc-full) { padding: 0; overflow: hidden; }
+body[data-phone].ph-canvas .panes { padding-inline: 0; }
+body[data-phone] .doc-full { position: relative; padding: 0; }
+body[data-phone] :is(.ov-hint, .ov-bar > .spacer, .cd-readout, .pj-bar > .spacer, .pj-bar .pj-name, .pj-bar-sep, .pj-progress) { display: none; }
+body[data-phone] .cd-hint:not([data-warn="true"]) { display: none; }
+
+body[data-phone] :is(.ov-bar, .cd-bar, .pj-bar) {
+  /* Over the fade at the top of the screen, as the controls beside it are. */
+  position: absolute; z-index: 46; left: 50%; right: auto; top: auto; bottom: var(--ph-tool-y);
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 2px;
+  width: auto; max-width: calc(100% - 32px); height: var(--ph-tool-h); margin: 0; padding: 0 5px; box-sizing: border-box;
+  background: var(--ph-glass); -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6);
+  border: .5px solid var(--border); border-radius: 99px; box-shadow: 0 8px 28px rgba(20, 16, 34, .16);
+  font-family: var(--font-ui); color: var(--text-normal);
+  /* Out of the way with the tab bar when a project's page is read down. */
+  transform: translateX(-50%) translateY(calc(var(--ph-off, 0) * 1.2px));
+  transition: transform .34s cubic-bezier(.32, .72, 0, 1);
+}
+html[data-theme="dark"] body[data-phone] :is(.ov-bar, .cd-bar, .pj-bar) { box-shadow: 0 0 0 .5px rgba(255, 255, 255, .06), 0 10px 30px rgba(0, 0, 0, .5); }
+[dir="rtl"] body[data-phone] :is(.ov-bar, .cd-bar, .pj-bar) { transform: translateX(50%) translateY(calc(var(--ph-off, 0) * 1.2px)); left: auto; right: 50%; }
+/* Each tool a round place for the finger; its words stay for a screen reader. */
+body[data-phone] :is(.ov-bar .ov-act, .cd-bar .cd-tool, .pj-bar .pj-tool) {
+  display: grid; place-items: center; flex: 0 0 auto; width: 42px; height: 42px; padding: 0; margin: 0; gap: 0;
+  border: 0; border-radius: 99px; background: none; color: var(--text-normal); font-size: 0;
+  -webkit-tap-highlight-color: transparent; transition: background-color .15s ease, transform .15s ease;
+}
+body[data-phone] :is(.ov-bar .ov-act, .cd-bar .cd-tool, .pj-bar .pj-tool)[hidden] { display: none; }
+body[data-phone] :is(.ov-bar .ov-act, .cd-bar .cd-tool, .pj-bar .pj-tool) svg { width: 22px; height: 22px; }
+body[data-phone] :is(.ov-bar .ov-act, .cd-bar .cd-tool, .pj-bar .pj-tool):active { background: color-mix(in srgb, var(--text-normal) 9%, transparent); transform: scale(.94); }
+body[data-phone] :is(.ov-bar .ov-act, .cd-bar .cd-tool, .pj-bar .pj-tool):is([aria-pressed="true"], [aria-expanded="true"], .is-active) { background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent-2); }
+body[data-phone] .pj-bar .pj-tool.danger, body[data-phone] .ov-bar .ov-act:has(> svg use[href="#i-trash"]) { color: var(--c-red, #e5484d); }
+body[data-phone] :is(.ov-sep, .cd-bar-sep) { display: block; width: .5px; height: 24px; margin: 0 5px; background: var(--border); flex: 0 0 auto; }
+body[data-phone] .ov-count {
+  margin: 0 6px 0 10px; padding: 0; background: none; box-shadow: none; border: 0;
+  font-size: 13px; font-weight: 500; color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+/* Which project, and how many: the files glyph and a number. */
+body[data-phone] .pj-bar .pj-switch { width: auto; padding: 0 12px 0 10px; gap: 5px; display: inline-flex; font-size: 14px; font-weight: 600; color: var(--text-normal); }
+body[data-phone] .pj-bar .pj-switch-n { font-size: 14px; }
+body[data-phone] .pj-bar .pj-switch + * { margin-inline-start: 2px; }
+
+/* The graph's sliders: a row of their own over its tools, brought out by
+   their button and put away by it. */
+body[data-phone] .ov-tune { display: grid; }
+body[data-phone] .ov-bar label { display: none; }
+body[data-phone] .is-tuning > .ov-bar {
+  flex-wrap: wrap; width: min(420px, calc(100% - 32px)); height: auto; padding: 12px 6px 4px; row-gap: 6px; border-radius: 26px; justify-content: center;
+}
+body[data-phone] .is-tuning > .ov-bar label {
+  display: flex; align-items: center; gap: 10px; order: -1; flex: 1 1 100%; padding: 0 12px; min-height: 34px;
+  font-size: 14px; font-weight: 500; color: var(--text-muted);
+}
+body[data-phone] .is-tuning > .ov-bar label input[type=range] { flex: 1; width: auto; min-width: 0; }
+body[data-phone] .is-tuning > .ov-bar .ov-count { margin-inline-end: auto; }
+
+/* The board's and the graph's canvas: the whole of the page. */
+/* A canvas is drawn at its own size unless told: width and height, not only its edges. */
+body[data-phone] .doc-full > :is(.board-surface, canvas.graph) { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* The card: shown between the controls and the capsule. Its panels dock
+   rather than drop down: upright a sheet over the foot, the card made
+   smaller above it, as a picture is edited; on its side a column at the
+   end, the card beside it. Every change is seen as it is made. */
+body[data-phone] .cd-wrap { display: block; }
+body[data-phone] .doc-full.cards { position: absolute; inset: 0; display: block; }
+body[data-phone] .cd-bar { left: 16px; right: 16px; width: auto; max-width: none; transform: translateY(calc(var(--ph-off, 0) * 1.2px)); }
+[dir="rtl"] body[data-phone] .cd-bar { left: 16px; right: 16px; transform: translateY(calc(var(--ph-off, 0) * 1.2px)); }
+body[data-phone] .workspace .cd-bar > input.cd-name {
+  flex: 0 1 auto; width: min(8em, 26vw); min-width: 4em; height: 36px; margin-inline-start: 6px; padding: 0 10px; border-radius: 99px;
+  font-size: 15px; font-weight: 600; background: color-mix(in srgb, var(--text-normal) 6%, transparent); border: 0;
+}
+body[data-phone] .cd-bar .spacer { flex: 1 1 0; min-width: 0; }
+/* A narrow phone: the name gives way first, then copying the picture (saving
+   it stays), so the tools that change the card keep their places. */
+@media (max-width: 359px) and (orientation: portrait) {
+  body[data-phone] :is(.ov-bar .ov-act, .cd-bar .cd-tool, .pj-bar .pj-tool) { width: 38px; }
+}
+@media (max-width: 359px), (max-height: 359px) {
+  body[data-phone] .cd-bar-acts > .cd-tool:has(> svg use[href="#i-copy"]) { display: none; }
+}
+body[data-phone] .cd-bar-acts { gap: 2px; }
+body[data-phone] .cd-stage {
+  position: absolute; left: 0; right: 0; top: var(--ph-work-top); bottom: var(--ph-work-foot); height: auto;
+  background-size: 16px 16px; border: 0; transition: bottom .3s cubic-bezier(.32, .72, 0, 1);
+}
+body[data-phone] .cd-frame { box-shadow: 0 10px 34px rgba(10, 8, 20, .22); }
+body[data-phone] .cd-hint[data-warn="true"] {
+  position: absolute; z-index: 29; left: 16px; right: 16px; bottom: calc(var(--ph-work-foot) - 4px); margin: 0;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 14px; border-radius: 18px;
+  background: var(--ph-glass); -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6);
+  border: .5px solid var(--border); box-shadow: 0 6px 20px rgba(20, 16, 34, .14); font-size: 14px; line-height: 1.35;
+}
+body[data-phone] .cd-hint .cd-fix { height: 32px; padding: 0 12px; border-radius: 99px; font-size: 14px; font-weight: 600; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-2); }
+body[data-phone] .cd-panel {
+  position: absolute; z-index: 46; left: 10px !important; right: 10px; top: auto !important; bottom: var(--ph-work-foot);
+  width: auto; max-width: none; height: min(42vh, 360px); max-height: none !important; padding: 0; overflow: hidden;
+  display: flex; flex-direction: column; border-radius: 24px;
+  background: var(--ph-glass); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
+  border: .5px solid var(--border); box-shadow: 0 10px 34px rgba(20, 16, 34, .2);
+}
+body[data-phone] .cd-panel[hidden] { display: none; }
+body[data-phone] .cd-panel-body { flex: 1; min-height: 0; padding: 10px; gap: 6px; overscroll-behavior: contain; }
+body[data-phone] .cd-panel-body .set-row { padding: 10px 14px; border-radius: 14px; background: var(--bg-primary); font-size: 15px; }
+body[data-phone] .cards:has(> .cd-panel:not([hidden])) .cd-stage { bottom: calc(var(--ph-work-foot) + min(42vh, 360px) + 8px); }
+body[data-phone] .cd-panel-foot { gap: 6px; padding: 8px 2px 2px; justify-content: space-between; }
+body[data-phone] .cd-panel-foot .cd-tool { width: 44px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--bg-primary); }
+body[data-phone] .cd-panel-foot .cd-tool svg { width: 20px; height: 20px; }
+body[data-phone] .cd-panel-foot .cd-tool.danger { color: var(--c-red, #e5484d); }
+body[data-phone] .cd-panel .cd-item { padding: 10px 12px; border-radius: 12px; }
+body[data-phone] .cd-panel .cd-item-n { font-size: 16px; }
+body[data-phone] .cd-panel .cd-item-s { font-size: 13px; }
+
+/* A project: the page scrolls, with its name as the large title. */
+body[data-phone] .doc-full.projects { position: absolute; inset: 0; display: block; }
+body[data-phone] .pj-stage {
+  position: absolute; inset: 0; height: auto; overflow-y: auto; overscroll-behavior: contain;
+  padding: calc(var(--ph-work-top) + 6px) 16px calc(var(--ph-work-foot) + 16px);
+}
+body[data-phone] .pj-head { display: block; margin: 0 4px 14px; }
+body[data-phone] .workspace .pj-head > input.pj-title {
+  display: block; width: 100%; margin: 0; padding: 2px 0; border: 0; border-radius: 0; background: none; outline: none;
+  font: 700 30px/1.15 var(--font-ui); letter-spacing: -.01em; color: var(--text-normal); text-overflow: ellipsis;
+}
+body[data-phone] .pj-head-sub { margin: 4px 0 0; font-size: 15px; color: var(--text-muted); }
+body[data-phone] .pj-summary { width: 100%; min-height: 64px; margin: 0 0 14px; padding: 12px 14px; border: 0; border-radius: 14px; background: var(--bg-primary); font-size: 16px; resize: none; box-shadow: none; }
+body[data-phone] .pj-entries { display: flex; flex-direction: column; gap: 12px; columns: auto; }
+body[data-phone] .pj-blank { min-height: calc(100% - 40px); }
+
+@media (orientation: landscape) {
+  body[data-phone] {
+    --ph-work-top: calc(var(--ph-top) + var(--ph-bar-h) + 10px);
+    --ph-work-foot: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+  /* The end of the top row: the same height as the controls beside it. */
+  body[data-phone] :is(.ov-bar, .cd-bar, .pj-bar) {
+    top: var(--ph-top); bottom: auto; left: auto; right: var(--ph-right); height: var(--ph-bar-h); padding: 0 3px;
+    transform: translateY(calc(var(--ph-off, 0) * -1px));
+    box-shadow: 0 1px 2px rgba(10, 8, 20, .05), 0 4px 16px rgba(10, 8, 20, .1);
+  }
+  [dir="rtl"] body[data-phone] :is(.ov-bar, .cd-bar, .pj-bar) { left: var(--ph-left); right: auto; transform: translateY(calc(var(--ph-off, 0) * -1px)); }
+  body[data-phone] :is(.ov-bar .ov-act, .cd-bar .cd-tool, .pj-bar .pj-tool) { width: 34px; height: 32px; }
+  body[data-phone] :is(.ov-bar .ov-act, .cd-bar .cd-tool, .pj-bar .pj-tool) svg { width: 19px; height: 19px; }
+  body[data-phone] .pj-bar .pj-switch { width: auto; }
+  /* Up to the page's name in the middle where there is the room; on a
+     small phone the name gives way to it (the bar keeps the capsule's place). */
+  body[data-phone] .cd-bar { left: auto; width: clamp(200px, calc(50% - 76px - var(--ph-right)), 420px); }
+  body[data-phone].ph-canvas .ph-nav > .ph-trail { width: calc(var(--ph-tools-w, 0px) + 4px); }
+  body[data-phone].ph-canvas .ph-nav.is-crowded > .ph-title { visibility: hidden; }
+  /* Each end as wide as what stands in it, the name in what is left: in the
+     middle when it can be, never under either end. */
+  body[data-phone]:not([data-phone-view="read"]) .ph-nav { grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr); }
+  body[data-phone]:not([data-phone-view="read"]) .ph-nav > .ph-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; max-width: 100%; padding: 0 8px; line-height: var(--ph-bar-h); }
+  [dir="rtl"] body[data-phone] .cd-bar { left: var(--ph-left); right: auto; }
+  body[data-phone] .workspace .cd-bar > input.cd-name { height: 30px; font-size: 14px; width: min(7.5em, 14vw); margin-inline-start: 4px; }
+  /* The sliders drop down under the tools. */
+  body[data-phone] .is-tuning > .ov-bar { width: min(360px, calc(50% - 76px - var(--ph-right))); padding: 3px 3px 10px; border-radius: 20px; }
+  body[data-phone] .is-tuning > .ov-bar label { order: 1; }
+  body[data-phone] .cd-stage { left: var(--ph-left); right: var(--ph-right); transition: right .3s cubic-bezier(.32, .72, 0, 1); }
+  body[data-phone] .cd-panel {
+    left: auto !important; right: var(--ph-right); top: var(--ph-work-top) !important; bottom: var(--ph-work-foot);
+    width: 300px; height: auto; border-radius: 22px;
+  }
+  body[data-phone] .cards:has(> .cd-panel:not([hidden])) .cd-stage { bottom: var(--ph-work-foot); right: calc(var(--ph-right) + 312px); }
+  body[data-phone] .cd-hint[data-warn="true"] { left: var(--ph-left); right: auto; max-width: 60%; bottom: var(--ph-work-foot); }
+  body[data-phone] .pj-stage { padding: var(--ph-work-top) var(--ph-right) var(--ph-work-foot) var(--ph-left); }
+  body[data-phone] .pj-entries { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-items: start; }
+}

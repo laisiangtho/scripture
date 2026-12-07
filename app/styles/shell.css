@@ -1222,6 +1222,8 @@ body[data-status="off"] .statusbar{display:none}
 }
 .ov-act:hover{background:var(--bg-hover);color:var(--text-normal)}
 .ov-act[disabled]{opacity:.35;pointer-events:none}
+/* The sliders' own button is a phone's (phone.css); here they are always shown. */
+.ov-tune{display:none}
 .ov-bar label{display:flex;align-items:center;gap:6px;color:var(--text-faint);flex:0 0 auto}
 /* A narrow pane — a phone, or a window with both sidebars open: the bar wraps
    instead of running its controls off the edge. The hint (double-click to

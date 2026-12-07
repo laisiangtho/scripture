@@ -38,6 +38,17 @@ export default {
         const canvas = h('canvas', { class: 'graph' });
         const count = h('span', { class: 'ov-count' });
         const recentre = h('button', { class: 'ov-act' }, icon('undo'), L('cmd.recentre'));
+        // On a phone the two sliders are a row of their own, brought out by
+        // this; a desktop's bar has the room to show them always.
+        const tune = h('button', {
+          class: 'ov-act ov-tune', 'aria-pressed': 'false',
+          title: `${L('lbl.link')} · ${L('lbl.repel')}`, 'aria-label': `${L('lbl.link')} · ${L('lbl.repel')}`,
+          onclick: () => {
+            const on = tune.getAttribute('aria-pressed') !== 'true';
+            tune.setAttribute('aria-pressed', String(on));
+            tune.closest('.doc-full')?.classList.toggle('is-tuning', on);
+          },
+        }, icon('tune'));
 
         el.append(h('section', { class: 'doc doc-full' },
           h('div', { class: 'ov-bar' },
@@ -48,6 +59,7 @@ export default {
             h('label', {}, L('lbl.link'), link),
             h('label', {}, L('lbl.repel'), repel),
             h('span', { class: 'ov-sep' }),
+            tune,
             recentre),
           canvas));
 
@@ -272,6 +284,10 @@ export default {
 
         const onResize = () => { resize(); };
         window.addEventListener('resize', onResize);
+        // Its own box too: a page laid out again (a phone turned, its bars
+        // moved) changes the canvas without the window changing.
+        const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onResize);
+        sized?.observe(canvas);
 
         const rebuild = () => build().then(() => { alpha = 1; }, (err) => shell.notify(err.message, 'error'));
         const offNotes = annotations.on('change', rebuild);
@@ -284,6 +300,7 @@ export default {
         return () => {
           offNotes();
           window.removeEventListener('resize', onResize);
+          sized?.disconnect();
           if (frame) cancelAnimationFrame(frame);
           frame = null;
           token.run++;

@@ -169,8 +169,12 @@ export default {
           if (e.key === 'Escape') { editing = null; editor.hidden = true; draw(); }
         });
 
-        function addCard(part) {
-          list.push({ w: CARD.w, h: CARD.h, colour: COLOURS[list.length % COLOURS.length], title: '', text: '', ...part });
+        function addCard(part, { edit = false } = {}) {
+          const card = { w: CARD.w, h: CARD.h, colour: COLOURS[list.length % COLOURS.length], title: '', text: '', ...part };
+          list.push(card);
+          // Open before it is saved: the save's own news is not then taken
+          // for another pane's, which would replace the card being written on.
+          if (edit) openEditor(card);
           commit();
         }
 
@@ -198,7 +202,8 @@ export default {
           const card = at(p.x, p.y);
           if (card) { openEditor(card); return; }
           const { book, chapter } = state.get();
-          addCard({ title: `${shell.workspace.bookName(book)} ${chapter}`, text: '', x: Math.round(p.x - CARD.w / 2), y: Math.round(p.y - CARD.h / 2) });
+          // A card made by hand is made to be written on: it opens for that.
+          addCard({ title: `${shell.workspace.bookName(book)} ${chapter}`, text: '', x: Math.round(p.x - CARD.w / 2), y: Math.round(p.y - CARD.h / 2) }, { edit: true });
         }
         let tapped = null;
         let tappedTwice = 0;
@@ -249,6 +254,10 @@ export default {
 
         const onResize = () => resize();
         window.addEventListener('resize', onResize);
+        // Its own box too: a page laid out again (a phone turned, its bars
+        // moved) changes the canvas without the window changing.
+        const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onResize);
+        sized?.observe(canvas);
         const offRecords = records.on('change', () => {
           if (drag || editing) return; // this pane's own write
           list = cards();
@@ -259,6 +268,7 @@ export default {
 
         return () => {
           window.removeEventListener('resize', onResize);
+          sized?.disconnect();
           window.removeEventListener('keydown', onKey);
           offRecords();
         };

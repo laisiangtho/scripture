@@ -261,6 +261,31 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     nav.animate([{ opacity: 0, transform: `translateX(${by}px)` }, { opacity: 1, transform: 'none' }], { duration: 360, easing: 'cubic-bezier(.32, .72, 0, 1)' });
   }
 
+  // A canvas page's tools are a capsule of glass (phone.css). On its side the
+  // capsule stands at the end of the top row, so the bar keeps a place that
+  // wide for it: the name then gives way to it rather than running under it.
+  const TOOLS = '.doc-full > :is(.ov-bar, .cd-bar, .pj-bar)';
+  let toolsHeld = null;
+  const holding = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+    body.style.setProperty('--ph-tools-w', `${toolsHeld?.isConnected ? Math.ceil(toolsHeld.getBoundingClientRect().width) : 0}px`);
+    // A name with no room for a word of it is left out, not cut to a letter.
+    requestAnimationFrame(() => {
+      const title = nav.querySelector(':scope > .ph-title');
+      nav.classList.toggle('is-crowded', Boolean(toolsHeld && title && title.parentElement.clientWidth && title.clientWidth < 64));
+    });
+  });
+  function holdRoom(bar) {
+    if (bar === toolsHeld) return;
+    if (toolsHeld) holding?.unobserve(toolsHeld);
+    toolsHeld = bar;
+    // The bar's own width too: a phone turned changes the room, not the capsule.
+    if (bar) { holding?.observe(bar); holding?.observe(nav); } else {
+      holding?.unobserve(nav);
+      body.style.removeProperty('--ph-tools-w');
+      nav.classList.remove('is-crowded');
+    }
+  }
+
   // A page that is a canvas: drawn edge to edge, not a column of text that
   // scrolls (the voices are a list, full width, but read like any page).
   const CANVAS = '.doc-full:not(.vx-doc)';
@@ -321,6 +346,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     // large title over its tools.
     const canvas = paged && Boolean(chrome.panes.querySelector(CANVAS));
     body.classList.toggle('ph-canvas', canvas);
+    holdRoom(canvas ? chrome.panes.querySelector(TOOLS) : null);
     // The large title: Search and Library's own, and every page's (a list
     // has its own, in the list).
     rootTitle.textContent = !list && !reading && !canvas ? (paged ? named : TABS.find((t) => t.id === now)?.name() ?? '') : '';
@@ -1719,6 +1745,8 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   // A page drawn after it came (its data read first) may turn out a canvas.
   new MutationObserver(() => {
     if (body.dataset.phoneView === 'page' && Boolean(chrome.panes.querySelector(CANVAS)) !== body.classList.contains('ph-canvas')) later();
+    // A page drawn again draws its tools again: the new capsule is the one measured.
+    else if (body.classList.contains('ph-canvas')) holdRoom(chrome.panes.querySelector(TOOLS));
   }).observe(chrome.panes, { childList: true, subtree: true });
   state.subscribe(later);
   query.addEventListener('change', () => { list = null; paint(); workspace.render(); });

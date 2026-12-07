@@ -968,6 +968,8 @@ label.set-row:hover { background: var(--bg-hover); }
 }
 .pj-name:hover { background: var(--base-10); }
 .pj-name:focus { background: var(--base-00); border-color: var(--accent-line); outline: none; }
+/* The name as a large title is a phone's (phone.css); here the band holds it. */
+.pj-head { display: none; }
 .pj-stage {
   flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 14px;
   padding: 18px 20px 28px; background: var(--bg-secondary);
