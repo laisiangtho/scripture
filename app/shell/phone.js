@@ -632,7 +632,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
         const toggle = home?.querySelector('.sf-toggle');
         lendBack = () => toggle?.click();
         present(target, { home, after });
-        sheetTitle.textContent = toggle?.querySelector('.sf-scope')?.textContent ?? '';
+        sheetTitle.textContent = target.dataset.sheetTitle || (toggle?.querySelector('.sf-scope')?.textContent ?? '');
       } else if (target.hidden && lent === target) closeSheet();
     }
   }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });

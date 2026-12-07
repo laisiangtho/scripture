@@ -18,6 +18,7 @@ import { fill, h } from '../../shell/dom.js';
 import { wantsNewTab } from '../../shell/reflink.js';
 import { icon } from '../../shell/icons.js';
 import { L } from '../../shell/i18n.js';
+import { phoneSearch } from './phone.js';
 
 const DEBOUNCE_MS = 220;
 /** Rows kept for display. Counting carries on past this; only the list stops. */
@@ -169,6 +170,7 @@ export default {
           books = Array.isArray(now.books) && now.books.length ? now.books : null;
           paintModes();
           paintScopeLabel();
+          phone.paintChips();
         }
 
         // --- the query -------------------------------------------------------
@@ -214,8 +216,12 @@ export default {
          * A reader sees the message; anything watching the page — a style, a
          * test — can tell a finished answer from the one still on screen.
          */
+        const field = h('div', { class: 'field search-field' }, icon('search'), input, flags);
+        // The field's row: on a desktop it is only the field (the row lays out
+        // as if it were not there); a phone adds Cancel and the save star.
+        const top = h('div', { class: 'search-top' }, field);
         const pane = h('div', { class: 'search-pane', dataset: { state: 'idle', run: '0' } },
-          h('div', { class: 'field search-field' }, icon('search'), input, flags),
+          top,
           scopeButton,
           filters,
           status,
@@ -228,7 +234,45 @@ export default {
           runs += 1;
           pane.dataset.state = 'idle';
           pane.dataset.run = String(runs);
+          phone.phase();
         };
+
+        /** A book of the results is open: opened by hand, or all of them when there are few. */
+        const bookOpen = (bookId) => {
+          const key = `b${bookId}`;
+          const total = counts?.verses ?? 0;
+          return open.has(key) || (total > 0 && total <= OPEN_ALL_BELOW && !open.has(`!${key}`));
+        };
+
+        /**
+         * What the phone's page (phone.js) borrows: the scope as it stands,
+         * the way to change it, and the scan.
+         */
+        const phone = phoneSearch({
+          pane, input, field, top, shell, store, category, search, state: ctx.state,
+          get: () => ({ mode: modeOf(), matchCase, translations, books }),
+          async set(patch, { quiet = false } = {}) {
+            if ('mode' in patch) { wholeWord = patch.mode === 'word'; regex = patch.mode === 'regex'; }
+            if ('matchCase' in patch) matchCase = Boolean(patch.matchCase);
+            if ('translations' in patch) translations = patch.translations ?? [];
+            if ('books' in patch) books = patch.books?.length ? patch.books : null;
+            paintModes();
+            await remember();
+            await paintScopeLabel();
+            phone.paintChips();
+            if (!filters.hidden) paintFilters();
+            if (!quiet && ran) await run();
+          },
+          scope,
+          openScope: () => { if (filters.hidden) scopeButton.click(); },
+          ran: () => ran,
+          run: () => run().catch((err) => shell.notify(err.message, 'error')),
+          running: () => running,
+          counts: () => counts,
+          clearResults: () => { input.value = ''; run().catch(() => {}); },
+          openBook: (bookId) => { if (!bookOpen(bookId)) { toggle(`b${bookId}`, false); paint(); } },
+          toggleBook: (bookId) => { toggle(`b${bookId}`, bookOpen(bookId)); paint(); },
+        });
 
         focusInput = () => { input.focus(); input.select(); };
         // What the palette's "find" verb types into this pane for the reader.
@@ -275,6 +319,8 @@ export default {
           scopeButton.querySelector('.sf-scope').textContent = label;
           scopeButton.title = label;
           scopeButton.setAttribute('aria-label', `${L('lbl.scope')}: ${label}`);
+          // The phone's chips say the same, in their own words.
+          phone?.paintChips();
         }
 
         /**
@@ -308,6 +354,7 @@ export default {
 
         async function paintFilters() {
           if (filters.hidden) { await paintScopeLabel(); return; }
+          if (phone.on()) { await paintPhoneScope(); await paintScopeLabel(); return; }
 
           const quick = (label, value) => h('button', {
             class: 'sf-chip', 'aria-pressed': String(sameBooks(value)),
@@ -335,6 +382,73 @@ export default {
           await paintTranslations();
           paintBooks();
           await paintScopeLabel();
+        }
+
+        /**
+         * On a phone, what is searched is a sheet of the phone's own rows:
+         * the translations to tick, where to look, how to match. The books
+         * one by one are the desktop's picker, under its own heading.
+         */
+        async function paintPhoneScope() {
+          const { installed, active } = await scope();
+          filters.dataset.sheetTitle = L('srch.searchIn');
+          const current = ctx.state.get().translation;
+          const after = () => { remember(); paintModes(); paintScopeLabel(); phone.paintChips(); paintPhoneScope(); if (ran) run(); };
+          const tick = (id) => {
+            const next = new Set(active);
+            if (next.has(id)) next.delete(id); else next.add(id);
+            if (!next.size) return;
+            translations = next.size === 1 && next.has(current) ? [] : installed.map((t) => t.identify).filter((x) => next.has(x));
+            after();
+          };
+          const check = () => h('span', { class: 'sp-tick', 'aria-hidden': 'true' }, icon('check'));
+          const head = (text) => h('h3', { class: 'sp-sheet-h' }, text);
+          const testament = (t) => category.books.filter((b) => b.testament === t.id).map((b) => b.id);
+          const here = ctx.state.get().book;
+          const seg = (label, value) => h('button', {
+            type: 'button', 'aria-pressed': String(sameBooks(value)),
+            onclick: () => { books = value; after(); },
+          }, label);
+          const modeRow = (value, name, hint) => h('button', {
+            class: 'sp-opt', type: 'button', role: 'radio', 'aria-checked': String(modeOf() === value),
+            onclick: () => { wholeWord = value === 'word'; regex = value === 'regex'; after(); },
+          }, h('span', { class: 'sp-opt-t' }, h('span', {}, name), h('span', { class: 'sp-opt-s' }, hint)), check());
+          const caseInput = h('input', {
+            type: 'checkbox', role: 'switch', checked: matchCase, 'aria-label': L('find.matchCase'),
+            onchange: (e) => { matchCase = e.currentTarget.checked; after(); },
+          });
+          fill(filters,
+            head(L('find.inTranslations')),
+            h('div', { class: 'sp-group', role: 'group', 'aria-label': L('find.inTranslations') }, installed.map((t) => h('button', {
+              class: 'sp-opt', type: 'button', role: 'checkbox', 'aria-checked': String(active.includes(t.identify)),
+              onclick: () => tick(t.identify),
+            }, h('span', { class: 'sp-badge' }, t.info.shortname),
+            h('span', { class: 'sp-opt-t' }, h('span', { dir: 'auto' }, t.info.name), h('span', { class: 'sp-opt-s' }, t.info.language.text)),
+            check()))),
+            head(L('srch.where')),
+            h('div', { class: 'rp-seg sp-where', role: 'group', 'aria-label': L('srch.where') },
+              seg(L('find.wholeBible'), null),
+              ...category.testaments.map((t) => seg(t.id === 1 ? L('srch.otShort') : t.id === 2 ? L('srch.ntShort') : t.name, testament(t)))),
+            h('div', { class: 'sp-group' },
+              h('button', {
+                class: 'sp-opt', type: 'button', role: 'radio', 'aria-checked': String(sameBooks([here])),
+                onclick: () => { books = sameBooks([here]) ? null : [here]; after(); },
+              }, h('span', { class: 'sp-opt-t' }, h('span', {}, L('srch.only', { book: shell.workspace.bookName(here) })), h('span', { class: 'sp-opt-s' }, L('srch.reading'))), check())),
+            head(L('find.books')),
+            bookPick.element,
+            head(L('srch.match')),
+            h('div', { class: 'sp-group', role: 'radiogroup', 'aria-label': L('srch.match') },
+              modeRow('terms', L('val.anywhere'), L('srch.anywhereHint')),
+              modeRow('word', L('val.wholeWord'), L('srch.wordHint')),
+              modeRow('regex', L('val.regex'), L('srch.regexHint')),
+              h('label', { class: 'sp-opt is-switch' },
+                h('span', { class: 'sp-opt-t' }, h('span', {}, L('find.matchCase'))),
+                h('span', { class: 'switch' }, caseInput, h('span', { class: 'switch-track' })))),
+            h('button', {
+              class: 'sp-reset', type: 'button',
+              onclick: () => { translations = []; books = null; wholeWord = false; regex = false; matchCase = false; after(); },
+            }, L('cmd.reset')));
+          paintBooks();
         }
 
         /** The translations in scope as chips, and the rest as a filtered list. */
@@ -405,6 +519,7 @@ export default {
             remember();
             paintBooks();
             paintScopeLabel();
+            phone.paintChips();
             run();
           };
 
@@ -463,6 +578,7 @@ export default {
           filled.clear();
           open.clear();
           tree.replaceChildren();
+          phone.cleared();
           if (!query) { search.cancel(); status.replaceChildren(L('empty.search')); settle(); return; }
 
           const { active } = await scope();
@@ -536,6 +652,16 @@ export default {
          * the verses are there for whoever wants them.
          */
         function paint() {
+          if (phone.on()) {
+            // The phone draws its own page of results; a book opened there
+            // that was read only in part is read in full here, as below.
+            for (const [bookId, b] of shape) {
+              const held = [...(found.get(bookId)?.values() ?? [])].reduce((n, rows) => n + rows.length, 0);
+              if (bookOpen(bookId) && held < b.verses && !running && filling !== bookId && !filled.has(bookId)) fillBook(bookId);
+            }
+            phone.paintResults({ found, shape, counts, running, many: searching.length > 1, isOpen: bookOpen });
+            return;
+          }
           const total = counts?.verses ?? 0;
           const openAll = total > 0 && total <= OPEN_ALL_BELOW;
           const nodes = [];
@@ -648,13 +774,8 @@ export default {
           if (quiet() && input.value.trim()) return;
           timer = setTimeout(go, DEBOUNCE_MS);
         });
-        input.addEventListener('keydown', (event) => {
-          if (event.key !== 'Enter' || !quiet()) return;
-          event.preventDefault();
-          clearTimeout(timer);
-          go();
-          input.blur();
-        });
+        // The keyboard's Search key on a phone is phone.js's: it keeps the
+        // query as a recent one before asking it.
 
         paintModes();
         paintScopeLabel();
@@ -667,6 +788,7 @@ export default {
           clearTimeout(timer);
           if (paintTimer) cancelAnimationFrame(paintTimer);
           search.cancel();
+          phone.destroy();
           offLibrary();
           offRecords();
           focusInput = null;

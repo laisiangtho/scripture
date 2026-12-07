@@ -1,7 +1,7 @@
 {
   "name": "lai-siangtho",
   "productName": "Lai Siangtho",
-  "version": "26.12.06+215",
+  "version": "26.12.07+216",
   "description": "Read and study the Bible offline: translations side by side in their own scripts, notes and projects, and word study in the Hebrew and Greek.",
   "author": {
     "name": "Lai Siangtho"
@@ -29,7 +29,7 @@
     "app:android": "tauri android build",
     "app:ios": "tauri ios build",
     "test": "node --test \"test/*.test.js\" \"test/core/*.test.js\"",
-    "test:e2e": "npm run build && node --test --test-concurrency=1 test/e2e/app.test.mjs test/e2e/restart.test.mjs test/e2e/layout.test.mjs test/e2e/locale.test.mjs test/e2e/export.test.mjs test/e2e/guide.test.mjs test/e2e/study.test.mjs test/e2e/import.test.mjs test/e2e/library.test.mjs test/e2e/strongs.test.mjs test/e2e/cards.test.mjs test/e2e/wordstudy.test.mjs test/e2e/panetabs.test.mjs test/e2e/toasts.test.mjs test/e2e/versification.test.mjs test/e2e/studydata.test.mjs test/e2e/ux.test.mjs test/e2e/phone.test.mjs test/e2e/phone-gestures.test.mjs test/e2e/phone-canvas.test.mjs test/e2e/overlay.test.mjs",
+    "test:e2e": "npm run build && node --test --test-concurrency=1 test/e2e/app.test.mjs test/e2e/restart.test.mjs test/e2e/layout.test.mjs test/e2e/locale.test.mjs test/e2e/export.test.mjs test/e2e/guide.test.mjs test/e2e/study.test.mjs test/e2e/import.test.mjs test/e2e/library.test.mjs test/e2e/strongs.test.mjs test/e2e/cards.test.mjs test/e2e/wordstudy.test.mjs test/e2e/panetabs.test.mjs test/e2e/toasts.test.mjs test/e2e/versification.test.mjs test/e2e/studydata.test.mjs test/e2e/ux.test.mjs test/e2e/phone.test.mjs test/e2e/phone-gestures.test.mjs test/e2e/phone-canvas.test.mjs test/e2e/phone-search.test.mjs test/e2e/overlay.test.mjs",
     "test:perf": "npm run build && node test/e2e/perf.mjs",
     "test:all": "npm test && npm run test:e2e",
     "aliases": "node scripts/aliases.mjs",

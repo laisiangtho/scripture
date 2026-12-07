@@ -1,0 +1,141 @@
+/**
+ * Search on a phone (features/search/phone.js): at rest, focused, typing,
+ * asked; recent and saved searches kept on the device; a passage typed is a
+ * place to go; a saved one slid aside can be removed.
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { available, installFromLibrary, launch } from './harness.mjs';
+
+const ready = await available();
+const options = ready.ok ? {} : { skip: `end-to-end: ${ready.why}` };
+
+test('Search, as a phone has it', options, async (t) => {
+  const app = await launch({ viewport: { width: 390, height: 844 }, phone: true });
+  const { page } = app;
+  t.after(() => app.close());
+  const phase = () => page.locator('.search-pane').getAttribute('data-phase');
+  const field = page.locator('.search-pane input[type="search"]').first();
+  const box = (selector) => page.locator(selector).first().evaluate((el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: r.height }; });
+
+  await app.open();
+  await page.waitForSelector('.wl', { timeout: 20000 });
+  await page.locator('.wl .btn.primary').click();
+  await installFromLibrary(page, 'kjv1611');
+  await page.evaluate(() => { document.querySelectorAll('.toast').forEach((el) => el.remove()); localStorage.removeItem('lai.search.recent'); localStorage.removeItem('lai.search.saved'); });
+  await page.locator('.ph-tab[data-tab="search"]').tap();
+
+  await t.test('at rest: the field, what it searches, and what can be asked', async () => {
+    assert.equal(await phase(), 'home');
+    assert.match(await page.locator('.sp-chips').innerText(), /KJV/);
+    assert.equal(await page.locator('.sp-try').count(), 2);
+    assert.equal(await page.locator('.sp-clear').isVisible(), false, 'nothing to clear');
+  });
+
+  await t.test('focused: the page rises, the tabs step aside, Cancel is offered', async () => {
+    await field.tap();
+    await page.waitForFunction(() => document.querySelector('.search-pane').dataset.phase === 'focus');
+    await page.waitForTimeout(450);
+    assert.ok((await box('.search-pane .search-field')).top < 30, 'the field at the top');
+    assert.equal(await page.locator('.ph-tabs').evaluate((el) => getComputedStyle(el).opacity), '0', 'the tabs gone');
+    assert.equal(await page.locator('.sp-cancel').isVisible(), true);
+    assert.equal(await page.locator('.sp-where button').count(), 4, 'whole, two testaments, the book being read');
+  });
+
+  await t.test('typing: the first verses, and the clear button', async () => {
+    await field.fill('reading');
+    await page.waitForSelector('.sp-peek-v');
+    assert.equal(await phase(), 'typing');
+    assert.ok(await page.locator('.sp-peek-v').count() <= 3);
+    assert.equal(await page.locator('.sp-clear').isVisible(), true);
+    await page.locator('.sp-clear').tap();
+    assert.equal(await field.inputValue(), '');
+    assert.equal(await phase(), 'focus', 'cleared, it is still focused');
+  });
+
+  await t.test('a passage typed is somewhere to go', async () => {
+    await field.fill('gen 1:3');
+    await page.waitForSelector('.sp-goto');
+    assert.match(await page.locator('.sp-goto-ref').innerText(), /Genesis 1:3/);
+    assert.match(await page.locator('.sp-goto-text').innerText(), /Genesis 1:3/);
+    assert.equal(await page.locator('.sp-peek-v').count(), 0, 'not the letters of the book name as words');
+    await page.locator('.sp-cancel').tap();
+    assert.equal(await phase(), 'home', 'Cancel puts back what was there: nothing');
+  });
+
+  await t.test('asked: results by book, the search kept as recent, then saved', async () => {
+    await field.tap();
+    await field.fill('reading');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.sp-book-h');
+    assert.equal(await phase(), 'results');
+    assert.notEqual(await page.evaluate(() => document.activeElement?.tagName), 'INPUT', 'the keyboard is put away');
+    assert.match(await page.locator('.sp-sum-t').innerText(), /verses/);
+    const recent = await page.evaluate(() => JSON.parse(localStorage.getItem('lai.search.recent')));
+    assert.equal(recent[0].q, 'reading');
+    await page.locator('.sp-star').tap();
+    assert.equal(await page.locator('.sp-star').getAttribute('aria-pressed'), 'true');
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('lai.search.saved')));
+    assert.equal(saved[0].q, 'reading');
+    assert.ok(saved[0].n > 0, 'with how many it found');
+    // Whole words, from its chip, asks again.
+    const run = await page.locator('.search-pane').getAttribute('data-run');
+    await page.locator('.sp-chip', { hasText: 'Whole words' }).tap();
+    await page.waitForFunction((was) => document.querySelector('.search-pane').dataset.run !== was, run);
+    assert.equal(await page.locator('.sp-star').getAttribute('aria-pressed'), 'false', 'a different search is not the one saved');
+    await page.locator('.sp-chip', { hasText: 'Whole words' }).tap();
+    await page.waitForFunction(() => document.querySelector('.sp-star').getAttribute('aria-pressed') === 'true');
+  });
+
+  await t.test('Cancel from results puts the results back', async () => {
+    await field.tap();
+    await field.fill('somethingelse');
+    await page.locator('.sp-cancel').tap();
+    assert.equal(await field.inputValue(), 'reading');
+    assert.equal(await phase(), 'results');
+  });
+
+  await t.test('home again: saved and recent; a recent one removed; a saved one slid aside and removed', async () => {
+    await page.locator('.sp-clear').tap();
+    await field.evaluate((el) => el.blur());
+    await page.waitForFunction(() => document.querySelector('.search-pane').dataset.phase === 'home');
+    assert.equal(await page.locator('.sp-row.is-saved').count(), 1);
+    assert.equal(await page.locator('.sp-home .sp-pill').count(), 1);
+
+    await field.tap();
+    await page.locator('.sp-line-x').first().tap();
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('lai.search.recent')).length), 0);
+    await page.locator('.sp-cancel').tap();
+
+    const face = await page.locator('.sp-row-face').first().boundingBox();
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const y = face.y + face.height / 2;
+    await touch('touchStart', face.x + 300, y);
+    for (let i = 1; i <= 8; i++) { await touch('touchMove', face.x + 300 - i * 18, y); await page.waitForTimeout(16); }
+    await touch('touchEnd');
+    await page.waitForTimeout(400);
+    const del = page.locator('.sp-row-del').first();
+    assert.ok((await del.boundingBox()).x < 390, 'Remove is under it');
+    await del.tap();
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('lai.search.saved')).length), 0);
+    assert.equal(await page.locator('.sp-row.is-saved').count(), 0);
+  });
+
+  await t.test('on its side: the field in the top row, the books an index beside the verses', async () => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await field.tap();
+    await field.fill('reading');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.sp-index-b');
+    await page.waitForTimeout(400);
+    const tabs = await box('.ph-tabs');
+    const top = await box('.search-pane .search-field');
+    assert.ok(Math.abs(top.top - tabs.top) < 2, 'beside the tabs');
+    const index = await page.locator('.sp-index').boundingBox();
+    const list = await page.locator('.sp-list').boundingBox();
+    assert.ok(index.x + index.width <= list.x, 'the index to the side');
+    await page.setViewportSize({ width: 390, height: 844 });
+  });
+});

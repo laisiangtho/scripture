@@ -97,7 +97,7 @@ await time('open the search pane', async () => {
 await time('search one translation for a common word', async () => {
   // Whichever translation was last read is the one searched by default, so the
   // word looked for is one every fixture carries.
-  await page.locator('.search-pane > .field input').first().fill('1:1');
+  await page.locator('.search-pane .search-field input').first().fill('1:1');
   await finished();
   return (await page.locator('.search-pane .sr-count').innerText()).replace(/\n/g, ' ');
 });
@@ -105,7 +105,7 @@ await time('search one translation for a common word', async () => {
 await time('the same search as a regular expression', async () => {
   // The modes are adornments in the search box now: switches, not a segment.
   await page.locator('.sm-btn[data-flag="regex"]').click();
-  await page.locator('.search-pane > .field input').first().fill('1:[12]');
+  await page.locator('.search-pane .search-field input').first().fill('1:[12]');
   await finished();
   return (await page.locator('.search-pane .sr-count').innerText()).replace(/\n/g, ' ');
 });
@@ -124,7 +124,7 @@ await time('search every held translation', async () => {
     await page.waitForTimeout(150);
     await field.click();
   }
-  await page.locator('.search-pane > .field input').first().fill('1:1');
+  await page.locator('.search-pane .search-field input').first().fill('1:1');
   await finished();
   return (await page.locator('.search-pane .sr-count').innerText()).replace(/\n/g, ' ');
 });

@@ -160,8 +160,9 @@ test('the phone shell, by the finger', options, async (t) => {
 
   await t.test('Search: what it searches opens in a sheet, and closes back into the page', async () => {
     await page.locator('.ph-tab[data-tab="search"]').tap();
-    await page.locator('.sf-toggle').click();
+    await page.locator('.sp-chip').first().click();
     await page.waitForSelector('.ph-sheet.is-on .search-filters');
+    assert.equal(await page.locator('#ph-sheet-title').innerText(), 'Search in');
     await page.locator('.ph-done').click();
     await page.waitForFunction(() => !document.querySelector('.ph-sheet.is-on'));
     assert.equal(await page.locator('.search-pane .search-filters').count(), 1, 'the filters are back in the page');

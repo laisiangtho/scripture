@@ -101,7 +101,7 @@ test('the guide', options, async (t) => {
     assert.match(await x.locator('.gd-miss').innerText(), /That one is beyond what I know/);
     await x.locator('.gd-do', { hasText: 'Search the Bible' }).click();
     await page.waitForTimeout(500);
-    assert.equal(await page.locator('.search-pane > .field input').first().inputValue(), 'quantum chromodynamics');
+    assert.equal(await page.locator('.search-pane .search-field input').first().inputValue(), 'quantum chromodynamics');
   });
 
   await t.test('"Not this" is noted', async () => {

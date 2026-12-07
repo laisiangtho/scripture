@@ -211,16 +211,14 @@ test('the phone shell', options, async (t) => {
     assert.equal(await run(), before, 'typing moves nothing');
     await page.keyboard.press('Enter');
     await page.waitForFunction((was) => document.querySelector('.search-pane')?.dataset.run !== was, before);
-    await page.locator('.sr-head').first().waitFor();
+    await page.locator('.sp-book-h').first().waitFor();
     assert.notEqual(await page.evaluate(() => document.activeElement?.tagName), 'INPUT', 'and the keyboard is put away');
   });
 
   await t.test('the results run under the controls, and the search field floats over them as the page moves', async () => {
     // Left by the test before: results for a word, books still folded.
-    await page.evaluate(() => document.querySelectorAll('.sr-book:not(.is-open) > .sr-head').forEach((el) => el.click()));
-    await page.waitForTimeout(300);
-    await page.evaluate(() => [...document.querySelectorAll('.sr-chapter:not(.is-open) > .sr-head')].slice(0, 4).forEach((el) => el.click()));
-    await page.locator('.result-line').first().waitFor();
+    await page.evaluate(() => [...document.querySelectorAll('.sp-book:not(.is-open) > .sp-book-h')].slice(0, 2).forEach((el) => el.click()));
+    await page.locator('.sp-v').first().waitFor();
     const scroller = '.leaf-pane > .pane-view > .pane-body';
     const at = (selector) => page.evaluate((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom) }; }, selector);
     const look = () => page.evaluate(() => { const s = getComputedStyle(document.querySelector('.search-pane .search-field')); return { radius: parseFloat(s.borderTopLeftRadius), glass: s.backdropFilter !== 'none' }; });
@@ -237,7 +235,7 @@ test('the phone shell', options, async (t) => {
     assert.ok(floating.top >= 0 && floating.top < 20, `the field stays under the top edge (${floating.top}px)`);
     const capsule = await look();
     assert.ok(capsule.glass && capsule.radius > 20, 'as a capsule of glass');
-    assert.ok(await page.evaluate(() => document.querySelector('.result-line').getBoundingClientRect().top < 0), 'with the results gone under it');
+    assert.ok(await page.evaluate(() => document.querySelector('.sp-v').getBoundingClientRect().top < 0), 'with the results gone under it');
     assert.equal(await page.evaluate(() => Number(document.body.style.getPropertyValue('--ph-off'))), 96, 'and the tab bar out of the way, as over a chapter');
     await page.evaluate((sel) => { document.querySelector(sel).scrollTop = 0; }, scroller);
     await page.waitForTimeout(600);
