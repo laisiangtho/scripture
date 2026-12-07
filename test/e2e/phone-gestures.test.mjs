@@ -58,6 +58,7 @@ test('the phone shell, by the finger', options, async (t) => {
     assert.equal(await scroller.evaluate((el) => Math.round(el.scrollTop)), 0, 'and back down under it');
   });
 
+  const { READING: { size: { stops: STOPS } } } = await import('../../app/core/settings.js');
   await t.test('two fingers on the reading: the text grows, in the slider\'s steps, and stays', async () => {
     const size = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--reading-size').trim());
     const before = await size();
@@ -72,7 +73,7 @@ test('the phone shell, by the finger', options, async (t) => {
     await two('touchEnd');
     await page.waitForFunction((was) => getComputedStyle(document.documentElement).getPropertyValue('--reading-size').trim() !== was, before);
     const after = parseFloat(await size());
-    assert.ok(after > parseFloat(before) && after <= 26 && Number.isInteger(after), `grown, within the slider (${before} → ${after})`);
+    assert.ok(after > parseFloat(before) && after <= 96 && STOPS.includes(after), `grown, within the slider (${before} → ${after})`);
     assert.equal(await page.locator('.panes').evaluate((el) => el.style.scale), '', 'laid out, not scaled');
     assert.equal(await page.locator('.ph-where span').count(), 1, 'still reading');
     // Back as it was.

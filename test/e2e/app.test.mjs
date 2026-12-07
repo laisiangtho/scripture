@@ -97,8 +97,10 @@ test('the app in a browser', options, async (t) => {
     const before = await page.locator('.verse').first().evaluate((n) => getComputedStyle(n).fontSize);
     await page.locator('.statusbar .sb-reading').click();
     const slider = page.locator('.rpanel input[type=range]').first();
-    await slider.evaluate((n) => { n.value = '24'; n.dispatchEvent(new Event('input', { bubbles: true })); });
+    // The size slider runs over its stops, not over pixels: 24px is the 15th.
+    await slider.evaluate((n) => { n.value = '14'; n.dispatchEvent(new Event('input', { bubbles: true })); });
     await page.waitForTimeout(300);
+    assert.equal(await slider.getAttribute('aria-valuetext'), '24 px', 'said as the size');
     const after = await page.locator('.verse').first().evaluate((n) => getComputedStyle(n).fontSize);
     assert.notEqual(before, after);
     assert.equal(after, '24px');
