@@ -855,6 +855,8 @@ export function createChrome(root, ctx) {
    */
   function setChapterMode(on, kind = null) {
     document.body.dataset.tab = on ? 'chapter' : 'doc';
+    // What is in front, by name, for whoever counts pages (services/analytics.js).
+    document.body.dataset.view = on ? 'reading' : (kind ?? 'doc');
     openDocId = on ? null : kind;
     refreshRibbonState();
     paintMobileBar();

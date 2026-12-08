@@ -68,3 +68,16 @@ test('the statistics: for admins, by day and in all, with the period before', as
   assert.deepEqual(s.reading.map((r) => r.key), ['tedim1977', 'kjv1611']);
   assert.equal(s.members.all, 2);
 });
+
+test('the site says whether a reader is asked before analytics, by the country of the request', async () => {
+  const env = envOf();
+  const site = (country) => call(env, '/api/site', { headers: country ? { 'cf-ipcountry': country } : {} }).then((r) => r.json());
+  assert.equal((await site('NO')).consent, true, 'Norway');
+  assert.equal((await site('DE')).consent, true, 'the EU');
+  assert.equal((await site('GB')).consent, true);
+  assert.equal((await site('MM')).consent, false, 'Myanmar');
+  assert.equal((await site('IN')).consent, false);
+  assert.equal((await site('US')).consent, false);
+  assert.equal((await site(null)).consent, true, 'not known: asked');
+  assert.equal((await site('XX')).consent, true);
+});

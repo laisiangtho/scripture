@@ -2255,6 +2255,18 @@ button.wk-tile { cursor: pointer; }
 .wk-page .tools-head h1 { display: none; }
 .wk-page .tools-head p { margin-top: 0; }
 
+/* ---- Asking about usage statistics (services/analytics.js) ------------------------ */
+.consent {
+  position: fixed; z-index: 900; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  width: min(460px, calc(100% - 32px)); box-sizing: border-box; padding: 16px 18px; border: 1px solid var(--border); border-radius: 16px;
+  background: var(--bg-elevated, var(--bg-secondary)); color: var(--text-normal); box-shadow: 0 14px 40px rgb(0 0 0 / .28);
+  font: 15px/1.45 var(--font-ui);
+}
+.consent p { margin: 0 0 12px; }
+.consent a { color: var(--accent-2); }
+.consent-actions { display: flex; gap: 8px; justify-content: flex-end; }
+body[data-phone] .consent { bottom: calc(96px + env(safe-area-inset-bottom)); }
+
 /* ---- Contact (features/contact) --------------------------------------------------- */
 .doc.contact { max-width: 40rem; }
 .contact-lead { color: var(--text-muted); margin: 4px 0 14px; }

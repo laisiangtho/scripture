@@ -16,9 +16,9 @@
     "security": {
       "csp": {
         "default-src": "'self'",
-        "script-src": "'self'",
+        "script-src": "'self' https://www.googletagmanager.com",
         "style-src": "'self'",
-        "img-src": "'self' data: https://*.googleusercontent.com https://avatars.githubusercontent.com",
+        "img-src": "'self' data: https://*.googleusercontent.com https://avatars.githubusercontent.com https://*.google-analytics.com https://*.googletagmanager.com",
         "connect-src": "'self' https:",
         "worker-src": "'self'",
         "object-src": "'none'",

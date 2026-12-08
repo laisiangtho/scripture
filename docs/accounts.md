@@ -66,6 +66,20 @@ page), Members, the site's settings (owners) and Tools. It is a command like
 any other, so it can be a button of the ribbon; on a phone it is under the
 member at the head of More.
 
+## Google Analytics
+
+`app/services/analytics.js`, started by `app/features/analytics`: the
+lai-siangtho property's web stream (`G-P493VRQXQJ`, the one the Flutter
+app reported to), on the website's own hosts and in the apps. `GET /api/site`
+says `consent: true` where the law asks first (`worker/lib/consent.js`: the
+EEA, the UK and Switzerland, by `cf-ipcountry`; an unknown country is asked).
+There a card asks and nothing loads before the answer; elsewhere it is on.
+The switch is in Settings, under Privacy; the choice is kept on the device.
+Pages are sent by view (`body[data-view]`), as neither the site nor the apps
+change address with them; the client id is the app's own, kept on the
+device. Advertising features and Google signals are off. The content policy
+(`targets/csp.js`, `tauri.conf.json`) allows Google's tag script and images.
+
 ## Counting use
 
 Each device sends, once on each day it is used, plain numbers

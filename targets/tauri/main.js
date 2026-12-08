@@ -38,6 +38,7 @@ import account from '../../app/features/account/index.js';
 import bringover from '../../app/features/bringover/index.js';
 import contact from '../../app/features/contact/index.js';
 import usage from '../../app/features/usage/index.js';
+import analytics from '../../app/features/analytics/index.js';
 import workspace from '../../app/features/workspace/index.js';
 import { createPlatform } from './platform.js';
 import './theme.css'; // after boot.js so target tokens override the defaults
@@ -45,7 +46,7 @@ import './theme.css'; // after boot.js so target tokens override the defaults
 start({
   root: document.getElementById('app'),
   createPlatform,
-  features: [library, settings, search, notes, bookmarks, composer, notesManager, tags, backlinks, outline, plans, graph, board, ink, speech, verseCard, help, exportChapter, updates, exportPassage, projects, report, compare, memory, wordstudy, reference, guide, welcome, account, contact, workspace, usage, bringover],
+  features: [library, settings, search, notes, bookmarks, composer, notesManager, tags, backlinks, outline, plans, graph, board, ink, speech, verseCard, help, exportChapter, updates, exportPassage, projects, report, compare, memory, wordstudy, reference, guide, welcome, account, contact, workspace, usage, analytics, bringover],
   // The site that holds accounts: the live one, unless the build names
   // another (VITE_SITE_URL: the beta, for store test builds; app.yml).
   config: { siteUrl: import.meta.env.VITE_SITE_URL || 'https://laisiangtho.com' },

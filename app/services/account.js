@@ -81,6 +81,8 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
   let available = null;
   /** Whether the site's contact form takes messages, as last seen. */
   let contactOpen = false;
+  /** Whether the law where the reader is asks for consent before analytics; null until the site says. */
+  let consentRequired = null;
   const listeners = new Set();
 
   const url = (path) => `${apiBase}${path}`;
@@ -122,12 +124,13 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
       const [site, me] = await Promise.all([call('/api/site'), call('/api/me')]);
       providers = Array.isArray(site.signin) ? site.signin : [];
       contactOpen = site.contact === true;
+      consentRequired = site.consent !== false;
       member = me.member ?? null;
       available = true;
     } catch (err) {
       const silent = (err instanceof AccountError && err.code === 'unavailable') || err instanceof TypeError;
       if (!silent) throw err;
-      available = false; member = null; providers = []; contactOpen = false;
+      available = false; member = null; providers = []; contactOpen = false; consentRequired = null;
     }
     emit();
     return member;
@@ -140,6 +143,8 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
     get providers() { return providers; },
     /** Whether the site's contact form takes messages. */
     get contactOpen() { return contactOpen; },
+    /** Whether analytics waits for the reader's yes where they are (worker/lib/consent.js); null before the site answered. */
+    get consentRequired() { return consentRequired; },
     /** Whether the site has accounts at all; null before the first refresh. */
     get available() { return available; },
     refresh,
