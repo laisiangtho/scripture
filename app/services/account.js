@@ -24,7 +24,10 @@
 
 /**
  * @typedef {{ id: number, name: string, email: string | null, avatar_url: string | null,
- *             role: 'member' | 'admin' | 'owner', providers: string[] }} Member
+ *             role: 'member' | 'admin' | 'owner', providers: string[],
+ *             answers?: number, unread?: number }} Member
+ *        answers: answers to their messages not read yet; unread: for admins,
+ *        messages in the Inbox not opened yet.
  * @typedef {{ id: number, device: string, created_at: number, expires_at: number }} Device
  */
 
@@ -67,6 +70,8 @@ export function tokenStore(storage = globalThis.localStorage) {
  *        `tokens`: given by an app; its presence is what makes this an app,
  *        signed in by a linked token and not by the site's cookie.
  */
+const JSON_TYPE = Object.freeze({ 'content-type': 'application/json' });
+
 export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?.bind(globalThis), appHeader = null, tokens = null } = {}) {
   if (typeof doFetch !== 'function') throw new Error('account: no fetch');
   /** @type {Member | null} */
@@ -74,6 +79,8 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
   /** @type {string[]} */
   let providers = [];
   let available = null;
+  /** Whether the site's contact form takes messages, as last seen. */
+  let contactOpen = false;
   const listeners = new Set();
 
   const url = (path) => `${apiBase}${path}`;
@@ -112,12 +119,13 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
     try {
       const [site, me] = await Promise.all([call('/api/site'), call('/api/me')]);
       providers = Array.isArray(site.signin) ? site.signin : [];
+      contactOpen = site.contact === true;
       member = me.member ?? null;
       available = true;
     } catch (err) {
       const silent = (err instanceof AccountError && err.code === 'unavailable') || err instanceof TypeError;
       if (!silent) throw err;
-      available = false; member = null; providers = [];
+      available = false; member = null; providers = []; contactOpen = false;
     }
     emit();
     return member;
@@ -128,6 +136,8 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
     get member() { return member; },
     /** The providers the site offers, as last seen. */
     get providers() { return providers; },
+    /** Whether the site's contact form takes messages. */
+    get contactOpen() { return contactOpen; },
     /** Whether the site has accounts at all; null before the first refresh. */
     get available() { return available; },
     refresh,
@@ -150,7 +160,7 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
      * Every browser and app is signed out with it, this one too.
      */
     async deleteAccount(confirm) {
-      await call('/api/account/delete', { method: 'POST', body: JSON.stringify({ confirm }) });
+      await call('/api/account/delete', { method: 'POST', headers: JSON_TYPE, body: JSON.stringify({ confirm }) });
       tokens?.clear();
       member = null;
       emit();
@@ -201,6 +211,31 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
       return (await call(`/api/members/${id}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(change) })).member;
     },
     async settings() { return (await call('/api/settings')).settings; },
+    /**
+     * A message through the contact form; anyone, signed in or not.
+     * @param {{ kind: string, body: string, reply_to?: string, page?: string, lang: string, website?: string }} message
+     */
+    async sendMessage(message) {
+      await call('/api/messages', { method: 'POST', headers: JSON_TYPE, body: JSON.stringify(message) });
+    },
+    /** The member's own messages, with the answers. */
+    async myMessages() { return (await call('/api/messages')).messages; },
+    /** The member has read the answers: the count goes. */
+    async seenMessages() {
+      await call('/api/messages/seen', { method: 'POST' });
+      if (member?.answers) { member = { ...member, answers: 0 }; emit(); }
+    },
+    /** Admins and owners: the Inbox, a page of it. */
+    async inbox(query = {}) {
+      const params = new URLSearchParams(Object.entries(query).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, String(v)]));
+      const q = params.toString();
+      return call(`/api/inbox${q ? `?${q}` : ''}`);
+    },
+    /** Admins and owners: a message's state, note or answer. */
+    async markMessage(id, change) {
+      return call(`/api/inbox/${id}`, { method: 'POST', headers: JSON_TYPE, body: JSON.stringify(change) });
+    },
+    async deleteMessage(id) { await call(`/api/inbox/${id}/delete`, { method: 'POST' }); },
     async setSetting(key, value) {
       return (await call('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, value }) })).settings;
     },

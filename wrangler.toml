@@ -28,7 +28,7 @@ binding = "ASSETS"
 not_found_handling = "none"
 # The Worker answers these; every other path is a file of the build, served
 # with the headers in dist/web/_headers (scripts/web-headers.mjs).
-run_worker_first = ["/health", "/link", "/api/*"]
+run_worker_first = ["/health", "/link", "/contact", "/api/*"]
 
 [vars]
 ENV_NAME = "local"
@@ -41,6 +41,14 @@ ENV_NAME = "local"
 # migration keeps the code on both working. database_id is an identifier, not
 # a credential. Local development uses a local copy (`npx wrangler d1
 # migrations apply laisiangtho-app --local`).
+# The contact form: a few messages a minute from one address
+# (worker/routes/messages.js). namespace_id is unique in the Cloudflare
+# account, so each environment counts on its own; MyOrdbok's use 1001-1202.
+[[ratelimits]]
+name = "RATE_MESSAGES"
+namespace_id = "2001"
+simple = { limit = 5, period = 60 }
+
 [[d1_databases]]
 binding = "APP"
 database_name = "laisiangtho-app"
@@ -64,6 +72,11 @@ APPLE_SIGNIN_SERVICE_ID = "com.laisiangtho.web"
 APPLE_SIGNIN_KEY_ID = "3S58T7W6CF"
 APPLE_TEAM_ID = "AY23P8UZ8P"
 
+[[env.beta.ratelimits]]
+name = "RATE_MESSAGES"
+namespace_id = "2101"
+simple = { limit = 5, period = 60 }
+
 [[env.beta.d1_databases]]
 binding = "APP"
 database_name = "laisiangtho-app"
@@ -86,6 +99,11 @@ GITHUB_CLIENT_ID = "438a4ae4be660b82832e"
 APPLE_SIGNIN_SERVICE_ID = "com.laisiangtho.web"
 APPLE_SIGNIN_KEY_ID = "3S58T7W6CF"
 APPLE_TEAM_ID = "AY23P8UZ8P"
+
+[[env.live.ratelimits]]
+name = "RATE_MESSAGES"
+namespace_id = "2201"
+simple = { limit = 5, period = 60 }
 
 [[env.live.d1_databases]]
 binding = "APP"

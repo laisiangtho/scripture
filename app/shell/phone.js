@@ -64,10 +64,10 @@ const MORE_GROUPS = [
   { id: 'see', items: ['graph', 'board', 'cards'] },
   { id: 'text', items: ['report', 'formats', 'voices'] },
   { id: 'learn', items: ['guide', 'help', 'welcome'] },
-  { id: 'app', items: ['settings', 'about'] },
+  { id: 'app', items: ['settings', 'contact', 'about'] },
 ];
 /** What More leaves out: its own tabs, and pages that are about a keyboard. */
-const NOT_IN_MORE = new Set(['library', 'shortcuts', 'account', ...STUDY_DOCS]);
+const NOT_IN_MORE = new Set(['library', 'shortcuts', 'account', 'workspace', ...STUDY_DOCS]);
 /** Panes that come up over the reading as a sheet, when asked for by name. */
 const SHEET_PANES = new Set(['study', 'reference', 'guide', 'notes', 'links', 'outline']);
 
@@ -539,7 +539,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     fill(screen,
       h('h1', { class: 'ph-big' }, L('mob.more')),
       h('div', { class: 'ph-cols' },
-        ...(accountOn() && !ctx.account.member ? [accountRow()] : section('', [accountRow()].filter(Boolean))),
+        ...(accountOn() && !ctx.account.member ? [accountRow()] : section('', [accountRow(), workspaceRow()].filter(Boolean))),
         ...sorted(MORE_GROUPS, [...(guide ? [['guide', paneRow(guide)]] : []), ...docs.map((doc) => [doc.id, docRow(doc)])], 'mob.m')));
   }
 
@@ -564,6 +564,18 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     const r = row({ title: member.name, sub: L(`acct.role.${member.role}`), onclick: open });
     r.prepend(h('span', { class: 'ph-row-ic' }, avatar(member, 'ph-avatar')));
     return r;
+  }
+
+  /** Under the member, for admins and owners: the Workspace, with the Inbox's unread count. */
+  function workspaceRow() {
+    const doc = registry.getDoc('workspace');
+    if (!doc || !ctx.account?.member) return null;
+    const unread = ctx.account.member.unread ?? 0;
+    return row({
+      glyph: doc.icon, title: doc.title,
+      value: unread ? h('span', { class: 'ws-badge' }, unread > 99 ? '99+' : String(unread)) : '',
+      onclick: () => openFrom('more', () => workspace.openDoc('workspace')),
+    });
   }
 
   /** The More tab shows the member once they are signed in. */

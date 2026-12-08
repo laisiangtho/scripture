@@ -5,10 +5,10 @@
  *                              for an account without one
  *
  * Deleting removes the member and everything kept with them: sign-ins,
- * sessions in every browser and app, codes waiting to link an app, and their
- * history of levels. Where the member is named as the one who changed
- * something for others (a level given, a site setting), the record stays
- * without the name. The site keeps at least one active owner, so the last
+ * sessions in every browser and app, codes waiting to link an app, the
+ * messages they sent, and their history of levels. Where the member is named
+ * as the one who changed something for others (a level given, a site
+ * setting, a message answered), the record stays without the name. The site keeps at least one active owner, so the last
  * one cannot delete themselves until another member is made owner.
  *
  * Asked for from the app as from the site: both stores require an app that
@@ -53,6 +53,9 @@ async function deleteAccount(request, env) {
     db.prepare('UPDATE role_grants SET granted_by = NULL WHERE granted_by = ?1').bind(id),
     db.prepare('DELETE FROM role_grants WHERE user_id = ?1').bind(id),
     db.prepare('UPDATE settings SET updated_by = NULL WHERE updated_by = ?1').bind(id),
+    db.prepare('DELETE FROM messages WHERE user_id = ?1').bind(id),
+    db.prepare('UPDATE messages SET handled_by = NULL WHERE handled_by = ?1').bind(id),
+    db.prepare('UPDATE messages SET answered_by = NULL WHERE answered_by = ?1').bind(id),
     db.prepare('DELETE FROM sessions WHERE user_id = ?1').bind(id),
     // A code approved minutes ago still names the account.
     db.prepare('DELETE FROM device_links WHERE user_id = ?1').bind(id),

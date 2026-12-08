@@ -11,7 +11,8 @@ in one D1 database, `laisiangtho-app`, which beta and live share.
 | Sessions | `worker/lib/session.js`: a `__Host-` cookie on the site, a bearer token in the app; stored only as SHA-256 hashes |
 | Linking the app | `worker/routes/link.js` |
 | Members and levels | `worker/routes/members.js`, `worker/lib/roles.js` |
-| Site settings | `worker/lib/settings.js`: `signup.open`, `signin.apple` |
+| Site settings | `worker/lib/settings.js`: `signup.open`, `signin.apple`, `contact.open` |
+| Contact and Inbox | `worker/routes/messages.js`; the pages `app/features/contact`, `app/features/workspace` |
 
 ## How members are recognised
 
@@ -33,6 +34,33 @@ email. Its sign-ins, sessions, linked apps, waiting codes and level history
 go at once; a level the member gave someone else, or a site setting they
 changed, stays without their name. The last active owner cannot delete
 themselves until another member is made owner (`worker/routes/account.js`).
+
+## Contact and the Inbox
+
+The contact page (in the apps, and on the website at `/contact`, the store
+listings' support address) sends feedback, questions, problems and
+translations wished for; ideas and bugs go to GitHub's issues instead. A
+message is kept with its kind, the interface language, the app that sent it
+and, signed in, the member. An address left for a reply is used only for
+that.
+
+Admins and owners read them in the Workspace's Inbox: a message opened is
+marked read; a member is answered in the app (Account → Messages), a
+visitor by email to the address left. Notes are the admins' own. A
+member's messages go with their account.
+
+Spam: a hidden field scripts fill (the message is answered as sent and not
+kept), writes only from the site or the app, and five messages a minute
+from one address (the `RATE_MESSAGES` binding, declared per environment in
+`wrangler.toml`; a missing binding is an error, not an open door). The
+setting `contact.open` closes the form.
+
+## The Workspace
+
+Admins and owners have one page for running the site
+(`app/features/workspace`): the Inbox, Members, the site's settings (owners)
+and Tools. It is a command like any other, so it can be a button of the
+ribbon; on a phone it is under the member at the head of More.
 
 ## Levels
 
@@ -137,6 +165,9 @@ from any branch but `master`.
 | `POST /api/account/delete` `{ confirm }` | a member: their own account, confirmed with its email (`DELETE` without one) |
 | `GET /api/members`, `POST /api/members/{id}` | admins and owners |
 | `GET`/`POST /api/settings` | owners |
+| `POST /api/messages` `{ kind, body, reply_to?, lang }` | anyone: the contact form |
+| `GET /api/messages`, `POST /api/messages/seen` | a member: their own messages and the answers |
+| `GET /api/inbox`, `POST /api/inbox/{id}`, `POST /api/inbox/{id}/delete` | admins and owners |
 
 Writes come only from the site's own pages (its `Origin`) or from the app;
 errors are JSON with a stable `code`.

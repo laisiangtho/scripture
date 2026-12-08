@@ -17,8 +17,8 @@
  * holds; the version being prepared and the builds), so a version code or
  * build number is picked from what is there.
  *
- * The page is registered once an admin or an owner is signed in
- * (services/account.js); a member never sees it listed. What a command may
+ * The pane is the Workspace's Tools tab (features/workspace), there once
+ * an admin or an owner is signed in; a member never sees it. What a command may
  * do is GitHub's to allow, not this page's: the page only writes lines.
  */
 import { h } from '../../shell/dom.js';

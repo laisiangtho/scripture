@@ -898,7 +898,11 @@ export function createChrome(root, ctx) {
     return wanted.map((id) => registry.commands().find((c) => c.id === id)).filter(Boolean);
   }
 
-  function setRibbon(ids) {
+  function setRibbon(chosen) {
+    // A button whose command is not there now (the Workspace, signed out or
+    // before the site has answered) keeps its place for when it comes back.
+    const absent = (settings.get().ribbonItems ?? []).filter((id) => !registry.hasCommand(id) && !chosen.includes(id));
+    const ids = [...chosen, ...absent];
     const same = ids.length === defaultRibbon().length && ids.every((id, i) => id === defaultRibbon()[i]);
     state.set({ ribbonItems: same ? null : ids });
     buildRibbon();
@@ -959,6 +963,10 @@ export function createChrome(root, ctx) {
 
   function refreshRibbonState() {
     paintAccount();
+    // A command that came or went since the rail was drawn (one a sign-in
+    // brings, such as the Workspace): the rail is drawn again.
+    const drawn = [...ribRail.querySelectorAll('.rib[data-command]')].map((b) => b.dataset.command).join(' ');
+    if (drawn !== ribbonItems().map((c) => c.id).join(' ')) buildRibbon();
     for (const button of ribRail.querySelectorAll('.rib[data-command]')) {
       const command = registry.commands().find((c) => c.id === button.dataset.command);
       if (!command) continue;

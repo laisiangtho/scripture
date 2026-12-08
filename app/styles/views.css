@@ -2094,6 +2094,122 @@ label.set-row:hover { background: var(--bg-hover); }
   .acct-actions { flex-wrap: wrap; }
 }
 
+/* ---- Account: the way to the Workspace, and the messages sent ---------------- */
+.acct-workspace {
+  display: flex; align-items: center; gap: 12px; width: 100%; max-width: 32rem; margin: 18px 0 4px; padding: 12px 14px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--bg-secondary); color: var(--text-normal);
+  font: 600 var(--fs-ui) var(--font-ui); text-align: start; cursor: pointer;
+}
+.acct-workspace > span:first-of-type { flex: 1 1 auto; }
+.acct-workspace svg { width: 18px; height: 18px; color: var(--text-muted); flex: 0 0 auto; }
+.acct-workspace:hover { border-color: var(--text-muted); }
+.acct-messages > .btn { margin-top: 6px; }
+.acct-messages > .btn svg { width: 16px; height: 16px; margin-inline-end: 6px; }
+.acct-sent li { align-items: flex-start; }
+.acct-sent li.is-unseen { border-color: var(--accent-line); }
+.acct-sent-body { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.acct-answer { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: var(--accent-fade); }
+.acct-answer p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---- Workspace (features/workspace): Inbox, Members, Settings, Tools ------------ */
+.ws-badge {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box;
+  border-radius: 999px; background: var(--c-red); color: #fff; font: 600 11.5px/1 var(--font-ui); font-variant-numeric: tabular-nums;
+}
+.ws-badge[hidden] { display: none; }
+.ws-tabs { display: flex; gap: 6px; margin: 4px 0 16px; overflow-x: auto; scrollbar-width: none; }
+.ws-tabs::-webkit-scrollbar { display: none; }
+.ws-tab {
+  display: inline-flex; align-items: center; gap: 7px; flex: 0 0 auto; padding: 8px 14px; border: 1px solid var(--border);
+  border-radius: 999px; background: none; color: var(--text-normal); font: 500 var(--fs-ui) var(--font-ui); cursor: pointer;
+}
+.ws-tab svg { width: 16px; height: 16px; color: var(--text-muted); }
+.ws-tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.ws-tab[aria-selected="true"] svg { color: currentColor; }
+.ws-tab[aria-selected="true"] .ws-badge { background: #fff; color: var(--accent); }
+.ws-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 10px; }
+.ws-filter .acct-search { flex: 1 1 14rem; margin: 0; }
+.ws-states { display: flex; flex-wrap: wrap; gap: 6px; }
+.ws-state {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border: 1px solid var(--border); border-radius: 999px;
+  background: none; color: var(--text-normal); font: 500 var(--fs-ui-s) var(--font-ui); cursor: pointer;
+}
+.ws-state[aria-pressed="true"] { border-color: var(--accent-line); background: var(--accent-fade); color: var(--accent-2); }
+.ws-count { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.ws-messages { display: flex; flex-direction: column; gap: 8px; max-width: 46rem; }
+.ws-msg { border: 1px solid var(--border); border-radius: 12px; background: var(--bg-secondary); overflow: hidden; }
+.ws-msg.is-new { border-color: var(--accent-line); }
+.ws-msg-head {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px 2px; border: 0; background: none;
+  color: var(--text-normal); font: 500 var(--fs-ui) var(--font-ui); text-align: start; cursor: pointer;
+}
+.ws-from { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.ws-kind { flex: 0 0 auto; padding: 2px 8px; border-radius: 999px; background: var(--bg-hover); color: var(--text-muted); font-size: 11.5px; font-weight: 600; }
+.ws-kind.is-problem { color: var(--c-red); }
+.ws-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: 0 0 auto; }
+.ws-msg-text { margin: 0; padding: 2px 14px 12px; color: var(--text-muted); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ws-msg.is-open .ws-msg-text { display: none; }
+.ws-msg-detail { display: grid; gap: 12px; padding: 4px 14px 14px; }
+.ws-msg-full { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.ws-facts { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.ws-facts a { display: inline-flex; align-items: center; gap: 5px; color: var(--accent-2); }
+.ws-facts svg { width: 14px; height: 14px; }
+.ws-field { display: grid; gap: 5px; font-size: var(--fs-ui-s); color: var(--text-muted); }
+.ws-field textarea { font: var(--fs-ui) var(--font-ui); color: var(--text-normal); padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-primary); resize: vertical; }
+.ws-msg-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ws-msg-actions .btn.danger { margin-inline-start: auto; }
+.ws-more { margin-top: 10px; }
+.ws-more[hidden], .ws-msg-detail[hidden] { display: none; }
+.ws-msg-head { -webkit-tap-highlight-color: transparent; }
+.ws-msg-head:focus:not(:focus-visible), .ws-tab:focus:not(:focus-visible), .ws-state:focus:not(:focus-visible) { outline: none; }
+.workspace .acct-search, .ws-state-pick, .workspace .acct-role-pick, .workspace .acct-list select {
+  font: var(--fs-ui) var(--font-ui); color: var(--text-normal); background: var(--bg-primary);
+  border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; min-height: 34px; box-sizing: border-box;
+}
+.workspace .acct-search { border-radius: 999px; padding-inline: 14px; }
+.workspace .acct-search:focus, .ws-field textarea:focus { outline: none; border-color: var(--accent-line); }
+.ws-empty { padding: 18px 2px; }
+/* The Tools page brings its own heading; here the tab says it. */
+.workspace .tools-head h1 { display: none; }
+.workspace .tools-head p { margin-top: 0; }
+
+/* ---- Contact (features/contact) --------------------------------------------------- */
+.doc.contact { max-width: 40rem; }
+.contact-lead { color: var(--text-muted); margin: 4px 0 14px; }
+.contact-kinds { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.contact-kinds button {
+  display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px;
+  background: var(--bg-secondary); color: var(--text-normal); font: var(--fs-ui) var(--font-ui); text-align: start; cursor: pointer;
+}
+.contact-kinds button:hover { border-color: var(--text-muted); }
+.contact-kinds button > svg { width: 16px; height: 16px; color: var(--text-muted); flex: 0 0 auto; }
+.contact-ic { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--accent-fade); color: var(--accent-2); flex: 0 0 auto; }
+.contact-ic svg { width: 18px; height: 18px; }
+.contact-kind-text { flex: 1 1 auto; display: grid; gap: 2px; min-width: 0; }
+.contact-kind-text small { color: var(--text-muted); font-size: var(--fs-ui-s); }
+.contact-card { display: grid; gap: 14px; justify-items: start; }
+.contact-card > * { justify-self: stretch; }
+.contact-card > .btn, .contact-card > .contact-actions { justify-self: start; }
+.contact-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.contact-head h2 { margin: 0; }
+.contact-head .contact-lead { flex: 1 1 100%; margin: 0; }
+.contact-field { display: grid; gap: 6px; font: 600 var(--fs-ui-s) var(--font-ui); }
+.contact-field small { font-weight: 400; color: var(--text-muted); }
+.contact-field textarea, .contact-field input {
+  font: 400 16px/1.5 var(--font-ui); color: var(--text-normal); padding: 10px 12px; border: 1px solid var(--border);
+  border-radius: 12px; background: var(--bg-primary); box-sizing: border-box; width: 100%;
+}
+.contact-field textarea { resize: vertical; min-height: 9rem; }
+.contact-trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.contact-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.contact-result { margin: 0; color: var(--c-red); font-size: var(--fs-ui-s); }
+.contact-result:empty { display: none; }
+.contact-closed { padding: 12px 14px; border-radius: 12px; background: var(--bg-secondary); }
+.contact-done { justify-items: center; text-align: center; padding: 24px 0; }
+.contact-done > * { justify-self: center; }
+.contact-ok { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--accent-fade); color: var(--accent-2); }
+.contact-ok svg { width: 26px; height: 26px; }
+
 /* ---- Tools (features/tools): the tool commands as forms, and their runs ----- */
 .tools-page { max-width: 1180px; padding-bottom: 40px; font-family: var(--font-ui); }
 .tools-head h1 { margin: 0; font-size: 24px; font-weight: 650; letter-spacing: -.01em; }

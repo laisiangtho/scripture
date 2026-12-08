@@ -1,14 +1,16 @@
 /**
  * The reader's account: signing in with Google, GitHub or Apple on the
- * website, what is kept about them, the apps linked to the account, and for
- * admins and owners the members.
+ * website, what is kept about them, the apps linked to the account, the
+ * messages they sent and the answers, and deleting the account. Admins and
+ * owners find the members, the Inbox and the site's settings in the
+ * Workspace (features/workspace).
  *
  * Reading needs no account, and a build that has no site to talk to
  * (`ctx.account.available` false) gets none of this: no page, no button, no
  * row. When the site is there, the feature contributes:
  *
  *   doc `account`      the page: sign in, or who is signed in, devices,
- *                      members (admins), the site's settings (owners)
+ *                      messages, the way to the Workspace (admins)
  *   command `account`  opens it; the shell gives it the foot of the ribbon
  *                      and the first row of the phone's More list
  *                      (shell/chrome.js, shell/phone.js), where its button
@@ -33,7 +35,6 @@ import { h, fill } from '../../shell/dom.js';
 import { icon } from '../../shell/icons.js';
 import { L, when as dates } from '../../shell/i18n.js';
 
-const ROLES = ['member', 'admin', 'owner'];
 /** What a sign-in failure's code means to the reader (worker/routes/auth.js). */
 const FAILURES = {
   denied: 'acct.failDenied',
@@ -344,23 +345,22 @@ export default {
           ...(account.app ? [] : account.providers.filter((p) => !member.providers.includes(p))).map((p) => h('a', {
             class: 'btn small', href: account.signInUrl(p, returnTo()), rel: 'nofollow',
           }, L('acct.link', { name: PROVIDER_NAMES[p] ?? p })))),
+        // Members, the Inbox and the site's settings are the Workspace's.
+        member.role === 'admin' || member.role === 'owner'
+          ? h('button', { type: 'button', class: 'acct-workspace', onclick: () => shell.openDoc('workspace') },
+            icon('briefcase'), h('span', {}, L('acct.openWorkspace')),
+            member.unread ? h('span', { class: 'ws-badge' }, member.unread > 99 ? '99+' : String(member.unread)) : null, icon('chev'))
+          : null,
         h('h2', {}, L('acct.devices')),
         h('div', { class: 'acct-devices' }, h('p', { class: 'acct-note' }, L('acct.loading'))),
+        h('h2', {}, L('acct.messages')),
+        h('div', { class: 'acct-messages' }, h('p', { class: 'acct-note' }, L('acct.loading'))),
         h('div', { class: 'acct-actions' },
           h('button', { class: 'btn', onclick: () => signOut() }, icon('logout'), L('acct.signOut')),
           h('span', { class: 'acct-note' }, privacyLink())),
         deletion(member));
       fillDevices(panel.querySelector('.acct-devices'));
-      if (member.role === 'admin' || member.role === 'owner') {
-        const members = h('div', { class: 'acct-members' });
-        panel.append(h('h2', {}, L('acct.members')), members);
-        fillMembers(members, member);
-      }
-      if (member.role === 'owner') {
-        const settings = h('div', { class: 'acct-settings' });
-        panel.append(h('h2', {}, L('acct.siteSettings')), settings);
-        fillSettings(settings);
-      }
+      fillMessages(panel.querySelector('.acct-messages'), member);
       return panel;
     }
 
@@ -395,6 +395,25 @@ export default {
       return h('details', { class: 'acct-delete' }, h('summary', {}, L('acct.delete')), form);
     }
 
+    /**
+     * What the member sent through the contact form, newest first, each with
+     * its state and the answer, if one came. Shown, the answers are read.
+     */
+    async function fillMessages(el, member) {
+      const write = h('button', { type: 'button', class: 'btn small', onclick: () => shell.openDoc('contact') }, icon('mail'), L('acct.writeToUs'));
+      let list;
+      try { list = await account.myMessages(); } catch (err) { fill(el, h('p', { class: 'acct-note' }, err.message)); return; }
+      if (!list.length) { fill(el, h('p', { class: 'acct-note' }, L('acct.noMessages')), write); return; }
+      fill(el, h('ul', { class: 'acct-list acct-sent' }, list.map((m) => h('li', { class: m.unseen ? 'is-unseen' : '' },
+        h('div', { class: 'acct-item' },
+          h('span', { class: 'acct-sub' }, [L(`contact.kind.${m.kind}`), dates.date(m.created_at * 1000), L(`acct.msgState.${m.status}`)].join(' · ')),
+          h('p', { class: 'acct-sent-body' }, m.body),
+          m.answer ? h('div', { class: 'acct-answer' },
+            h('span', { class: 'acct-sub' }, L('acct.answered', { when: dates.date(m.answered_at * 1000) })),
+            h('p', {}, m.answer)) : null)))), write);
+      if (member.answers || list.some((m) => m.unseen)) account.seenMessages().catch((err) => console.warn('account: answers not marked read:', err));
+    }
+
     async function fillDevices(el) {
       let devices;
       try { devices = await account.devices(); } catch (err) { fill(el, h('p', { class: 'acct-note' }, err.message)); return; }
@@ -407,65 +426,6 @@ export default {
           await account.removeDevice(d.id).catch((err) => shell.notify(err.message, 'error'));
           fillDevices(el);
         } }, L('acct.remove'))))));
-    }
-
-    async function fillMembers(el, actor) {
-      const search = h('input', { type: 'search', class: 'acct-search', placeholder: L('acct.searchMembers'), oninput: () => schedule() });
-      const list = h('div', { class: 'acct-members-list' });
-      fill(el, search, list);
-      let timer = null;
-      const schedule = () => { clearTimeout(timer); timer = setTimeout(load, 250); };
-      async function load() {
-        let data;
-        try { data = await account.members({ q: search.value.trim() }); } catch (err) { fill(list, h('p', { class: 'acct-note' }, err.message)); return; }
-        if (!data.members.length) { fill(list, h('p', { class: 'acct-note' }, L('acct.noMembers'))); return; }
-        fill(list, h('ul', { class: 'acct-list' }, data.members.map((m) => memberRow(m, actor, load))));
-      }
-      load();
-    }
-
-    function memberRow(m, actor, reload) {
-      const self = m.id === actor.id;
-      const act = async (change) => {
-        try { await account.changeMember(m.id, change); } catch (err) { shell.notify(err.message, 'error'); }
-        reload();
-      };
-      const controls = [];
-      if (!self && actor.role === 'owner') {
-        controls.push(h('select', { class: 'acct-role-pick', 'aria-label': L('acct.level'), onchange: (e) => act({ role: e.currentTarget.value }) },
-          ROLES.map((r) => h('option', { value: r, selected: r === m.role }, L(`acct.role.${r}`)))));
-      }
-      if (!self && (actor.role === 'owner' || m.role === 'member')) {
-        controls.push(m.status === 'suspended'
-          ? h('button', { class: 'btn small', onclick: () => act({ status: 'active' }) }, L('acct.reinstate'))
-          : h('button', { class: 'btn small danger', onclick: async () => {
-            if (!await shell.confirm({ title: L('acct.suspendTitle', { name: m.name }), body: L('acct.suspendBody'), confirm: L('acct.suspend'), danger: true })) return;
-            act({ status: 'suspended' });
-          } }, L('acct.suspend')));
-      }
-      return h('li', { class: m.status === 'suspended' ? 'is-suspended' : '' },
-        avatar(m, 'acct-avatar small'),
-        h('span', { class: 'acct-item' },
-          h('span', {}, m.name, self ? h('span', { class: 'acct-sub' }, ` · ${L('acct.you')}`) : null),
-          h('span', { class: 'acct-sub' }, [
-            L(`acct.role.${m.role}`),
-            m.status === 'suspended' ? L('acct.suspended') : null,
-            m.providers.map((p) => PROVIDER_NAMES[p] ?? p).join(', '),
-            m.apps ? L('acct.appsLinked', { n: m.apps }) : null,
-            m.seen_at ? L('acct.seen', { when: dates.ago(m.seen_at * 1000) }) : null,
-          ].filter(Boolean).join(' · '))),
-        ...controls);
-    }
-
-    async function fillSettings(el) {
-      let settings;
-      try { settings = await account.settings(); } catch (err) { fill(el, h('p', { class: 'acct-note' }, err.message)); return; }
-      const options = { 'signup.open': ['on', 'off'], 'signin.apple': ['on', 'existing', 'off'] };
-      fill(el, h('ul', { class: 'acct-list' }, settings.map((s) => h('li', {},
-        h('span', { class: 'acct-item' }, h('span', {}, L(`acct.setting.${s.key}`)), h('span', { class: 'acct-sub' }, s.about)),
-        h('select', { 'aria-label': s.key, onchange: async (e) => {
-          try { await account.setSetting(s.key, e.currentTarget.value); } catch (err) { shell.notify(err.message, 'error'); fillSettings(el); }
-        } }, (options[s.key] ?? [String(s.value)]).map((v) => h('option', { value: v, selected: v === s.value }, L(`acct.option.${v}`))))))));
     }
 
     async function signOut() {
