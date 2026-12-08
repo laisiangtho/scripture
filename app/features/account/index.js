@@ -349,7 +349,7 @@ export default {
         member.role === 'admin' || member.role === 'owner'
           ? h('button', { type: 'button', class: 'acct-workspace', onclick: () => shell.openDoc('workspace') },
             icon('briefcase'), h('span', {}, L('acct.openWorkspace')),
-            member.unread ? h('span', { class: 'ws-badge' }, member.unread > 99 ? '99+' : String(member.unread)) : null, icon('chev'))
+            member.unread ? h('span', { class: 'wk-badge' }, member.unread > 99 ? '99+' : String(member.unread)) : null, icon('chev'))
           : null,
         h('h2', {}, L('acct.devices')),
         h('div', { class: 'acct-devices' }, h('p', { class: 'acct-note' }, L('acct.loading'))),

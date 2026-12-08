@@ -49,6 +49,12 @@ name = "RATE_MESSAGES"
 namespace_id = "2001"
 simple = { limit = 5, period = 60 }
 
+# One ping a day per device (worker/routes/usage.js); a few more allowed.
+[[ratelimits]]
+name = "RATE_PING"
+namespace_id = "2002"
+simple = { limit = 10, period = 60 }
+
 [[d1_databases]]
 binding = "APP"
 database_name = "laisiangtho-app"
@@ -77,6 +83,12 @@ name = "RATE_MESSAGES"
 namespace_id = "2101"
 simple = { limit = 5, period = 60 }
 
+# One ping a day per device (worker/routes/usage.js); a few more allowed.
+[[env.beta.ratelimits]]
+name = "RATE_PING"
+namespace_id = "2102"
+simple = { limit = 10, period = 60 }
+
 [[env.beta.d1_databases]]
 binding = "APP"
 database_name = "laisiangtho-app"
@@ -104,6 +116,12 @@ APPLE_TEAM_ID = "AY23P8UZ8P"
 name = "RATE_MESSAGES"
 namespace_id = "2201"
 simple = { limit = 5, period = 60 }
+
+# One ping a day per device (worker/routes/usage.js); a few more allowed.
+[[env.live.ratelimits]]
+name = "RATE_PING"
+namespace_id = "2202"
+simple = { limit = 10, period = 60 }
 
 [[env.live.d1_databases]]
 binding = "APP"

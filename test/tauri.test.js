@@ -29,7 +29,7 @@ test('every command is named in build.rs, handled in lib.rs, and granted only as
   const listed = [...build.slice(build.indexOf('.commands(&[')).matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
   assert.ok(listed.length > 0, 'build.rs lists the commands');
   for (const command of listed) {
-    assert.match(lib, new RegExp(`(commands|update)::${command}\\b`), `${command} is handled in lib.rs`);
+    assert.match(lib, new RegExp(`(commands|update|legacy)::${command}\\b`), `${command} is handled in lib.rs`);
   }
 
   const known = new Set(listed.map((c) => `allow-${c.replaceAll('_', '-')}`));

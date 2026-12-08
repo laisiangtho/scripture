@@ -425,7 +425,7 @@ body[data-phone] .sr-n { font-size: 14px; }
    again under them, only pushes the page down. */
 body[data-phone][data-phone-view="page"] h1.inline-title,
 body[data-phone][data-phone-view="page"] .doc.account > h1,
-body[data-phone][data-phone-view="page"] .doc.ws-page > h1,
+body[data-phone][data-phone-view="page"] .doc.wk-page span.wk-crumb,
 body[data-phone][data-phone-view="page"] .doc.contact > h1,
 body[data-phone][data-phone-view="page"] .pj-bar-title { display: none; }
 /* One of many, as a full row to press: the platform's own list opens. */
@@ -812,10 +812,10 @@ body[data-phone] .nm-head { display: none; }
 /* Keys to press belong to a keyboard. */
 body[data-phone] .workspace kbd, body[data-phone] .workspace .kbd { display: none; }
 /* A page with nothing in it yet says so in the middle, a size that is read. */
-body[data-phone] .workspace :is(.empty-hint, .ws-empty) {
+body[data-phone] .workspace :is(.empty-hint, .wk-empty) {
   max-width: 30ch; margin: 40px auto; padding: 0 12px; text-align: center; font-size: 15px; line-height: 1.5; color: var(--text-muted);
 }
-body[data-phone] .workspace .ws-empty svg { width: 34px; height: 34px; margin-bottom: 10px; }
+body[data-phone] .workspace .wk-empty svg { width: 34px; height: 34px; margin-bottom: 10px; }
 /* Cards: the phone's grouped rows, no outline. */
 body[data-phone] .workspace .card { border: 0; border-radius: 14px; background: var(--bg-primary); padding: 14px 16px; box-shadow: none; }
 body[data-phone] .workspace .ol-filter { min-height: 44px; border-radius: 12px; font-size: 16px; padding: 0 14px; border-color: transparent; background: var(--bg-primary); }

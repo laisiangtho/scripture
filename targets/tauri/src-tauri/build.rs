@@ -36,6 +36,8 @@ fn main() {
             "exit_app",
             "check_update",
             "install_update",
+            "legacy_list",
+            "legacy_read",
         ]),
     ))
     .expect("tauri build step");

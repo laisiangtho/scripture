@@ -1,12 +1,18 @@
 /**
- * The Workspace: where admins and owners run the site, in one page.
+ * The Workspace: where admins and owners run the site, in one tab. The
+ * button left of the title opens the menu of its sections; the Overview is
+ * the home, and its cards open the sections.
  *
+ *   Overview  the app's use, from its own daily counts (worker/routes/usage.js)
  *   Inbox     messages from the contact form (worker/routes/messages.js):
  *             read, answer (a member reads the answer in the app), note,
  *             mark, delete; a visitor is answered by email, if they left one
  *   Members   levels and suspension (worker/routes/members.js)
  *   Settings  the site's switches, owners only (worker/lib/settings.js)
  *   Tools     the command lines for the Run workflow (features/tools/page.js)
+ *
+ * The Inbox is a list beside the message open in it where the page is wide,
+ * and the list, then the message, where it is narrow.
  *
  * The page and its command exist once an admin or an owner is signed in
  * (services/account.js); a member never sees them listed. The command can
@@ -17,14 +23,14 @@ import { avatar } from '../../shell/avatar.js';
 import { PROVIDER_NAMES } from '../../shell/signin.js';
 import { h, fill } from '../../shell/dom.js';
 import { icon } from '../../shell/icons.js';
-import { L, when as dates } from '../../shell/i18n.js';
+import { L, currentLocale, locales, when as dates } from '../../shell/i18n.js';
 import { toolsPane } from '../tools/page.js';
 
 const MAY = new Set(['admin', 'owner']);
 const ROLES = ['member', 'admin', 'owner'];
 const STATES = ['new', 'read', 'replied', 'done'];
 /** The section open last, per device. */
-const KEY = 'laisiangtho:workspace';
+const KEY = 'laisiangtho:workspace:section';
 const OPTIONS = { 'signup.open': ['on', 'off'], 'signin.apple': ['on', 'existing', 'off'], 'contact.open': ['on', 'off'] };
 
 const remembered = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
@@ -33,7 +39,7 @@ const remember = (id) => { try { localStorage.setItem(KEY, id); } catch { /* a c
 export default {
   id: 'workspace',
   setup(ctx) {
-    const { registry, shell, account } = ctx;
+    const { registry, shell, account, library } = ctx;
     if (!account) return;
     const may = () => MAY.has(account.member?.role);
     let registered = false;
@@ -62,62 +68,195 @@ export default {
 
     // ------------------------------------------------------------ the page
 
+    /**
+     * The sections, in the menu's groups. A section is one line here; the
+     * menu, the title and the way back follow from it.
+     */
     function sections() {
       const role = account.member?.role;
       return [
-        { id: 'inbox', label: L('ws.inbox'), icon: 'mail', draw: drawInbox },
-        { id: 'members', label: L('acct.members'), icon: 'people', draw: drawMembers },
-        ...(role === 'owner' ? [{ id: 'settings', label: L('acct.siteSettings'), icon: 'tune', draw: drawSettings }] : []),
-        { id: 'tools', label: L('ws.tools'), icon: 'wrench', draw: (el) => fill(el, toolsPane()) },
+        { id: 'overview', group: null, label: L('ws.overview'), draw: drawOverview },
+        { id: 'inbox', group: 'people', label: L('ws.inbox'), draw: drawInbox, count: () => account.member?.unread ?? 0 },
+        { id: 'members', group: 'people', label: L('acct.members'), draw: drawMembers },
+        ...(role === 'owner' ? [{ id: 'settings', group: 'site', label: L('acct.siteSettings'), draw: drawSettings }] : []),
+        { id: 'tools', group: 'site', label: L('ws.tools'), draw: (el) => fill(el, toolsPane()) },
       ];
     }
+    let current = null;
 
     function paint() {
       if (!page || !may()) return;
       const all = sections();
-      let open = all.find((s) => s.id === remembered()) ?? all[0];
-      const body = h('div', { class: 'ws-body' });
-      const tabs = h('div', { class: 'ws-tabs', role: 'tablist' }, all.map((s) => {
-        const b = h('button', { type: 'button', role: 'tab', class: 'ws-tab', 'data-id': s.id, 'aria-selected': String(s === open) },
-          icon(s.icon), h('span', {}, s.label), s.id === 'inbox' ? h('span', { class: 'ws-badge', hidden: true }) : null);
-        b.addEventListener('click', () => {
-          open = s;
-          remember(s.id);
-          for (const t of tabs.children) t.setAttribute('aria-selected', String(t === b));
-          s.draw(body);
-        });
-        return b;
-      }));
-      fill(page, h('section', { class: 'doc ws-page' }, h('h1', {}, L('doc.workspace')), tabs, body));
+      const open = all.find((s) => s.id === (current ?? remembered())) ?? all[0];
+      current = open.id;
+      const menuButton = h('button', {
+        type: 'button', class: 'wk-menu-btn', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': L('ws.menu'), title: L('ws.menu'),
+      }, icon('lines'), h('span', { class: 'wk-badge wk-menu-badge', hidden: true }));
+      const tools = h('div', { class: 'wk-head-tools' });
+      const body = h('div', { class: 'wk-body' });
+      const menu = h('div', { class: 'wk-menu', role: 'menu', hidden: true });
+      const head = h('header', { class: 'wk-head' },
+        menuButton,
+        h('div', { class: 'wk-titles' },
+          open.id === 'overview'
+            ? h('span', { class: 'wk-crumb' }, L('doc.workspace'))
+            : h('button', { type: 'button', class: 'wk-crumb', onclick: () => go('overview') }, `${L('doc.workspace')} ›`),
+          h('h1', {}, open.label)),
+        tools);
+      fill(page, h('section', { class: `doc wk-page is-${open.id}` }, head, menu, body));
+
+      const close = () => { menu.hidden = true; menuButton.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', outside, true); };
+      const outside = (e) => { if (!menu.contains(e.target) && !menuButton.contains(e.target)) close(); };
+      menuButton.addEventListener('click', () => {
+        if (!menu.hidden) { close(); return; }
+        fillMenu(menu, all, open, (id) => { close(); go(id); });
+        menu.hidden = false;
+        menuButton.setAttribute('aria-expanded', 'true');
+        document.addEventListener('pointerdown', outside, true);
+        menu.querySelector('[aria-current="page"], [role="menuitem"]')?.focus({ preventScroll: true });
+      });
+      menu.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { close(); menuButton.focus(); return; }
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+        e.preventDefault();
+        const items = [...menu.querySelectorAll('[role="menuitem"]')];
+        const at = items.indexOf(document.activeElement);
+        items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+      });
       badge();
-      open.draw(body);
+      open.draw(body, tools);
     }
 
-    /** The Inbox tab's count of unread messages, from the last answer of the site. */
+    function go(id) {
+      current = id;
+      remember(id);
+      paint();
+      page?.closest('.doc-scroll, .pane-body, .tab-body')?.scrollTo?.({ top: 0 });
+    }
+
+    function fillMenu(menu, all, open, pick) {
+      const groups = [[null, all.filter((s) => s.group === null)], ['people', all.filter((s) => s.group === 'people')], ['site', all.filter((s) => s.group === 'site')]];
+      fill(menu, groups.filter(([, list]) => list.length).flatMap(([group, list]) => [
+        group ? h('div', { class: 'wk-menu-group', role: 'presentation' }, L(`ws.group.${group}`)) : null,
+        ...list.map((s) => {
+          const n = s.count?.() ?? 0;
+          return h('button', {
+            type: 'button', role: 'menuitem', class: 'wk-menu-item', ...(s === open ? { 'aria-current': 'page' } : {}),
+            onclick: () => pick(s.id),
+          }, h('span', { class: 'wk-menu-check' }, s === open ? icon('check') : null), h('span', { class: 'wk-menu-label' }, s.label),
+          n ? h('span', { class: 'wk-badge' }, n > 99 ? '99+' : String(n)) : null);
+        }),
+      ]));
+    }
+
+    /** The unread count on the menu's button, from the last answer of the site. */
     function badge(unread = account.member?.unread ?? 0) {
-      const el = page?.querySelector('.ws-tab[data-id="inbox"] .ws-badge');
+      const el = page?.querySelector('.wk-menu-badge');
       if (!el) return;
       el.hidden = !unread;
       el.textContent = unread > 99 ? '99+' : String(unread);
     }
 
+    // ------------------------------------------------------------ the Overview
+
+    const PERIODS = [[1, 'ws.today'], [7, 'ws.days7'], [30, 'ws.days30'], [365, 'ws.year']];
+    let period = 7;
+    const PLATFORMS = ['android', 'ios', 'web', 'desktop'];
+    const nf = (n) => new Intl.NumberFormat().format(n);
+
+    function drawOverview(el, tools) {
+      const choose = h('div', { class: 'wk-period', role: 'group', 'aria-label': L('ws.period') }, PERIODS.map(([days, key]) => h('button', {
+        type: 'button', 'aria-pressed': String(days === period), onclick: () => { period = days; drawOverview(el, tools); },
+      }, L(key))));
+      fill(tools, choose);
+      fill(el, h('p', { class: 'acct-note' }, L('acct.loading')));
+      account.stats(period).then((s) => fill(el, overview(s)), (err) => fill(el, h('p', { class: 'acct-note' }, err.message)));
+    }
+
+    /** An interface language by its name: the app's own, else the system's, else the code. */
+    function languageName(code) {
+      const own = locales().find((l) => l.code === code)?.name;
+      if (own) return own;
+      if (code === 'ctd') return 'Zolai';
+      try { return new Intl.DisplayNames([currentLocale()], { type: 'language' }).of(code) ?? code; } catch { return code; }
+    }
+
+    function overview(s) {
+      const change = (now, was) => {
+        if (!was) return null;
+        const pct = Math.round(((now - was) / was) * 100);
+        return h('span', { class: pct >= 0 ? 'wk-up' : 'wk-down' }, L('ws.change', { pct: `${pct >= 0 ? '+' : ''}${pct}` }));
+      };
+      const perDay = Math.round(s.totals.devices / s.days);
+      const unread = account.member?.unread ?? 0;
+      const tile = (label, value, under, extra = {}) => h(extra.onclick ? 'button' : 'div', { class: `wk-tile${extra.cls ? ` ${extra.cls}` : ''}`, type: extra.onclick ? 'button' : undefined, onclick: extra.onclick },
+        h('span', { class: 'wk-tile-label' }, label), h('b', {}, value), under ? h('span', { class: 'wk-tile-under' }, under) : null);
+      const most = Math.max(1, ...s.daily.map((d) => PLATFORMS.reduce((a, p) => a + d.devices[p], 0)));
+      const name = (id) => library.catalog?.get(id)?.name ?? id;
+      const top = s.reading[0]?.n ?? 1;
+      const share = (rows) => {
+        const all = rows.reduce((a, r) => a + r.n, 0) || 1;
+        return rows.map((r) => ({ ...r, pct: Math.round((r.n / all) * 100) }));
+      };
+      const pairs = (rows, label = (k) => k) => h('div', { class: 'wk-pairs' }, rows.length
+        ? rows.flatMap((r) => [h('span', {}, label(r.key)), h('b', {}, `${r.pct}%`)])
+        : h('span', { class: 'acct-note' }, L('ws.noData')));
+
+      return h('div', { class: 'wk-overview' },
+        h('div', { class: 'wk-tiles' },
+          tile(L('ws.devicesADay'), nf(perDay), change(s.totals.devices, s.previous.devices)),
+          tile(L('ws.chapters'), nf(s.totals.chapters), change(s.totals.chapters, s.previous.chapters)),
+          tile(L('ws.downloads'), nf(s.totals.downloads), s.totals.translations ? L('ws.acrossN', { n: s.totals.translations }) : null),
+          tile(L('ws.inbox'), unread ? L('ws.nNew', { n: unread }) : L('ws.noneNewShort'), L('ws.openInbox'), { cls: 'wk-tile-inbox', onclick: () => go('inbox') })),
+        h('div', { class: 'wk-row2' },
+          h('section', { class: 'wk-card' },
+            h('h2', {}, L('ws.devicesByDay')),
+            h('div', { class: 'wk-bars', role: 'img', 'aria-label': L('ws.devicesByDay') }, s.daily.map((d) => {
+              const total = PLATFORMS.reduce((a, p) => a + d.devices[p], 0);
+              return h('div', { class: 'wk-bar', title: `${d.day}: ${nf(total)}` },
+                h('div', { class: 'wk-bar-stack', style: { height: `${(total / most) * 100}%` } },
+                  PLATFORMS.map((p) => (d.devices[p] ? h('i', { class: `is-${p}`, style: { flexGrow: String(d.devices[p]) } }) : null))));
+            })),
+            h('div', { class: 'wk-bar-days' }, s.daily.length <= 7 ? s.daily.map((d) => h('span', {}, dates.weekday(Date.parse(d.day)))) : [h('span', {}, s.from), h('span', {}, s.to)]),
+            h('div', { class: 'wk-legend' }, PLATFORMS.map((p) => h('span', {}, h('i', { class: `is-${p}` }), L(`ws.platform.${p}`))))),
+          h('section', { class: 'wk-card' },
+            h('h2', {}, L('ws.readMost')),
+            s.reading.length
+              ? h('div', { class: 'wk-meters' }, share(s.reading.slice(0, 5)).flatMap((r) => [
+                h('span', {}, name(r.key)), h('i', { 'aria-hidden': 'true' }, h('span', { style: { width: `${Math.round((r.n / top) * 100)}%` } })), h('b', {}, `${r.pct}%`)]))
+              : h('p', { class: 'acct-note' }, L('ws.noData')))),
+        h('div', { class: 'wk-row3' },
+          h('section', { class: 'wk-card' }, h('h2', {}, L('ws.versions')), pairs(share(s.versions.slice(0, 4)))),
+          h('section', { class: 'wk-card' }, h('h2', {}, L('ws.languages')), pairs(share(s.languages.slice(0, 4)), languageName)),
+          h('section', { class: 'wk-card' }, h('h2', {}, L('acct.members')),
+            h('div', { class: 'wk-pairs' },
+              h('span', {}, L('ws.inAll')), h('b', {}, nf(s.members.all)),
+              h('span', {}, L('ws.newIn')), h('b', {}, nf(s.members.fresh)),
+              h('span', {}, L('ws.appsLinked')), h('b', {}, nf(s.members.apps))))),
+        h('p', { class: 'acct-note wk-foot' }, L('ws.countsNote')));
+    }
+
     // ------------------------------------------------------------ the Inbox
 
-    function drawInbox(el) {
+    function drawInbox(el, tools) {
       let status = 'new';
+      let selected = null;
       const search = h('input', { type: 'search', class: 'acct-search', placeholder: L('ws.searchInbox'), oninput: () => schedule() });
-      const states = h('div', { class: 'ws-states', role: 'group', 'aria-label': L('ws.state') });
-      const list = h('div', { class: 'ws-messages' });
-      const more = h('button', { type: 'button', class: 'btn small ws-more', hidden: true }, L('ws.older'));
-      fill(el, h('div', { class: 'ws-filter' }, states, search), list, more);
+      fill(tools, search);
+      const states = h('div', { class: 'wk-states', role: 'group', 'aria-label': L('ws.state') });
+      const list = h('div', { class: 'wk-messages', role: 'list' });
+      const more = h('button', { type: 'button', class: 'btn small wk-more', hidden: true }, L('ws.older'));
+      const pane = h('div', { class: 'wk-pane' }, h('p', { class: 'acct-note wk-pane-empty' }, L('ws.pickOne')));
+      const box = h('div', { class: 'wk-inbox' }, h('div', { class: 'wk-list-col' }, list, more), pane);
+      fill(el, states, box);
       let timer = null;
       const schedule = () => { clearTimeout(timer); timer = setTimeout(() => load(), 250); };
       let before = null;
 
       const paintStates = (counts) => fill(states, [...STATES, 'all'].map((s) => h('button', {
-        type: 'button', class: 'ws-state', 'aria-pressed': String(s === status),
+        type: 'button', class: 'wk-state', 'aria-pressed': String(s === status),
         onclick: () => { status = s; load(); },
-      }, L(`ws.state.${s}`), s !== 'all' && counts ? h('span', { class: 'ws-count' }, String(counts[s] ?? 0)) : null)));
+      }, L(`ws.state.${s}`), s !== 'all' && counts ? h('span', { class: 'wk-count' }, String(counts[s] ?? 0)) : null)));
 
       async function load(older = false) {
         let data;
@@ -126,96 +265,107 @@ export default {
         } catch (err) { fill(list, h('p', { class: 'acct-note' }, err.message)); return; }
         paintStates(data.counts);
         badge(data.counts.new);
-        const rows = data.messages.map((m) => messageCard(m, () => load()));
+        const rows = data.messages.map((m) => row(m));
         if (older) list.append(...rows);
-        else fill(list, rows.length ? rows : h('p', { class: 'acct-note ws-empty' }, L(status === 'new' ? 'ws.noneNew' : 'ws.none')));
+        else fill(list, rows.length ? rows : h('p', { class: 'acct-note wk-empty' }, L(status === 'new' ? 'ws.noneNew' : 'ws.none')));
         before = data.messages.at(-1)?.id ?? before;
         more.hidden = !data.more;
+        if (selected && !older) list.querySelector(`[data-id="${selected}"]`)?.setAttribute('aria-current', 'true');
       }
       more.addEventListener('click', () => load(true));
-      paintStates(null);
-      load();
-    }
 
-    /** One message: a summary, opened in place to read and answer. */
-    function messageCard(m, reload) {
-      const from = m.member ?? L('ws.visitor');
-      const head = h('button', { type: 'button', class: 'ws-msg-head', 'aria-expanded': 'false' },
-        h('span', { class: `ws-kind is-${m.kind}` }, L(`contact.kind.${m.kind}`)),
-        h('span', { class: 'ws-from' }, from),
-        h('span', { class: 'acct-sub' }, dates.ago(m.created_at * 1000)),
-        m.status === 'new' ? h('span', { class: 'ws-dot', 'aria-label': L('ws.state.new') }) : null);
-      const preview = h('p', { class: 'ws-msg-text' }, m.body);
-      const detail = h('div', { class: 'ws-msg-detail', hidden: true });
-      const card = h('article', { class: `ws-msg is-${m.status}` }, head, preview, detail);
+      function row(m) {
+        const b = h('button', { type: 'button', role: 'listitem', class: `wk-msg is-${m.status}`, 'data-id': String(m.id), onclick: () => open(m, b) },
+          h('span', { class: 'wk-msg-head' },
+            h('span', { class: 'wk-from' }, m.member ?? (m.reply_to ? `${L('ws.visitor')} · ${m.reply_to}` : L('ws.visitor'))),
+            h('span', { class: 'acct-sub' }, dates.ago(m.created_at * 1000)),
+            m.status === 'new' ? h('span', { class: 'wk-dot', 'aria-label': L('ws.state.new') }) : null),
+          h('span', { class: 'wk-msg-line' }, h('span', { class: `wk-kind is-${m.kind}` }, L(`contact.kind.${m.kind}`)), h('span', { class: 'wk-msg-text' }, m.body)));
+        return b;
+      }
 
-      head.addEventListener('click', async () => {
-        const opening = detail.hidden;
-        detail.hidden = !opening;
-        card.classList.toggle('is-open', opening);
-        head.setAttribute('aria-expanded', String(opening));
-        if (!opening) return;
-        if (!detail.childElementCount) fillDetail();
-        // Opened is read: the sender sees "read" no differently, but the
-        // count of new ones goes down.
+      async function open(m, rowEl) {
+        selected = m.id;
+        for (const r of list.querySelectorAll('[aria-current]')) r.removeAttribute('aria-current');
+        rowEl.setAttribute('aria-current', 'true');
+        box.classList.add('is-reading');
+        fill(pane, detail(m, rowEl));
+        pane.scrollIntoView?.({ block: 'nearest' });
+        // Opened is read: the count of new ones goes down.
         if (m.status === 'new') {
           try {
             await account.markMessage(m.id, { status: 'read' });
             m.status = 'read';
-            card.classList.replace('is-new', 'is-read');
-            card.querySelector('.ws-dot')?.remove();
-            const pick = card.querySelector('.ws-state-pick');
+            rowEl.classList.replace('is-new', 'is-read');
+            rowEl.querySelector('.wk-dot')?.remove();
+            const pick = pane.querySelector('.wk-state-pick');
             if (pick) pick.value = 'read';
             await account.refresh().catch(() => {});
             badge();
           } catch (err) { shell.notify(err.message, 'error'); }
         }
-      });
+      }
 
-      function fillDetail() {
+      function detail(m, rowEl) {
         const facts = [
           m.reply_to ? h('a', { href: `mailto:${m.reply_to}?subject=${encodeURIComponent(L('ws.replySubject'))}` }, icon('mail'), m.reply_to) : null,
           m.page ? h('span', {}, L('ws.fromPage', { page: m.page })) : null,
-          h('span', {}, [m.lang, m.app].filter(Boolean).join(' · ')),
+          h('span', {}, [L(`contact.kind.${m.kind}`), m.lang, m.app, dates.date(m.created_at * 1000)].filter(Boolean).join(' · ')),
           m.handled_by ? h('span', {}, L('ws.handled', { name: m.handled_by, when: dates.ago(m.handled_at * 1000) })) : null,
         ].filter(Boolean);
 
-        const note = h('textarea', { class: 'ws-note', rows: 2, maxlength: 2000, placeholder: L('ws.notePlaceholder') }, m.note ?? '');
+        const note = h('textarea', { class: 'wk-note', rows: 2, maxlength: 2000, placeholder: L('ws.notePlaceholder') }, m.note ?? '');
         note.addEventListener('change', () => save({ note: note.value.trim() || null }, L('ws.noteSaved')));
-
         // Only a member has somewhere to read an answer: in the app, under Account.
-        const answer = m.member ? h('textarea', { class: 'ws-answer', rows: 3, maxlength: 2000, placeholder: L('ws.answerPlaceholder') }, m.answer ?? '') : null;
+        const answer = m.member ? h('textarea', { class: 'wk-answer', rows: 4, maxlength: 2000, placeholder: L('ws.answerPlaceholder') }, m.answer ?? '') : null;
         const sendAnswer = answer ? h('button', { type: 'button', class: 'btn small primary', onclick: () => {
           if (!answer.value.trim()) { answer.focus(); return; }
           save({ answer: answer.value }, L('ws.answerSent'));
         } }, L(m.answer ? 'ws.answerUpdate' : 'ws.answerSend')) : null;
-
-        const state = h('select', { class: 'ws-state-pick', 'aria-label': L('ws.state'), onchange: (e) => save({ status: e.currentTarget.value }) },
+        const state = h('select', { class: 'wk-state-pick', 'aria-label': L('ws.state'), onchange: (e) => save({ status: e.currentTarget.value }) },
           STATES.map((s) => h('option', { value: s, selected: s === m.status }, L(`ws.state.${s}`))));
         const remove = h('button', { type: 'button', class: 'btn small danger', onclick: async () => {
           if (!await shell.confirm({ title: L('ws.deleteTitle'), body: L('ws.deleteBody'), confirm: L('acct.remove'), danger: true })) return;
-          try { await account.deleteMessage(m.id); card.remove(); await account.refresh().catch(() => {}); badge(); } catch (err) { shell.notify(err.message, 'error'); }
+          try {
+            await account.deleteMessage(m.id);
+            rowEl.remove();
+            back();
+            await account.refresh().catch(() => {});
+            badge();
+          } catch (err) { shell.notify(err.message, 'error'); }
         } }, L('acct.remove'));
 
-        fill(detail,
-          h('p', { class: 'ws-msg-full' }, m.body),
-          h('div', { class: 'ws-facts acct-sub' }, facts),
+        async function save(change, said = null) {
+          try {
+            Object.assign(m, await account.markMessage(m.id, change));
+            if (said) shell.notify(said);
+            if (change.status || change.answer) load();
+          } catch (err) { shell.notify(err.message, 'error'); }
+        }
+
+        return h('article', { class: 'wk-read' },
+          h('button', { type: 'button', class: 'wk-back', onclick: back }, icon('chev-back'), L('ws.inbox')),
+          h('header', { class: 'wk-read-head' },
+            h('b', {}, m.member ?? L('ws.visitor')),
+            h('div', { class: 'wk-facts acct-sub' }, facts)),
+          h('p', { class: 'wk-msg-full' }, m.body),
           answer
-            ? h('label', { class: 'ws-field' }, h('span', {}, L('ws.answer'), m.answer_seen ? h('span', { class: 'acct-sub' }, ` · ${L('ws.answerSeen')}`) : null), answer)
+            ? h('label', { class: 'wk-field' }, h('span', {}, L('ws.answer'), m.answer_seen ? h('span', { class: 'acct-sub' }, ` · ${L('ws.answerSeen')}`) : null), answer)
             : h('p', { class: 'acct-note' }, L(m.reply_to ? 'ws.visitorByEmail' : 'ws.visitorNoAddress')),
-          h('label', { class: 'ws-field' }, h('span', {}, L('ws.note')), note),
-          h('div', { class: 'ws-msg-actions' }, sendAnswer, state, remove));
+          h('div', { class: 'wk-msg-actions' }, sendAnswer, state, remove),
+          h('label', { class: 'wk-field' }, h('span', {}, L('ws.note')), note));
       }
 
-      async function save(change, said = null) {
-        try {
-          const row = await account.markMessage(m.id, change);
-          Object.assign(m, row);
-          if (said) shell.notify(said);
-          if (change.status || change.answer) reload();
-        } catch (err) { shell.notify(err.message, 'error'); }
+      /** On a narrow page the message covers the list; this brings the list back. */
+      function back() {
+        box.classList.remove('is-reading');
+        selected = null;
+        for (const r of list.querySelectorAll('[aria-current]')) r.removeAttribute('aria-current');
+        fill(pane, h('p', { class: 'acct-note wk-pane-empty' }, L('ws.pickOne')));
       }
-      return card;
+
+      paintStates(null);
+      load();
     }
 
     // ------------------------------------------------------------ members

@@ -87,11 +87,13 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
   const headers = (extra = {}) => ({ ...(appHeader ? { 'x-laisiangtho-app': appHeader } : {}), ...extra });
 
   /** @param {string} path @param {RequestInit} [init] */
-  async function call(path, init = {}) {
-    const token = tokens?.get() ?? null;
+  async function call(path, init = {}, { anonymous = false } = {}) {
+    // A request that must not say who is asking (the daily count) goes
+    // without the session: no token, no cookie.
+    const token = anonymous ? null : (tokens?.get() ?? null);
     const res = await doFetch(url(path), tokens
       ? { ...init, headers: headers(init.headers), token }
-      : { credentials: 'same-origin', ...init, headers: headers(init.headers) });
+      : { credentials: anonymous ? 'omit' : 'same-origin', ...init, headers: headers(init.headers) });
     const body = await res.json().catch(() => null);
     if (!res.ok) {
       // The site no longer knows the token (the device was removed, or the
@@ -218,6 +220,16 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
     async sendMessage(message) {
       await call('/api/messages', { method: 'POST', headers: JSON_TYPE, body: JSON.stringify(message) });
     },
+    /**
+     * The day's count of use (worker/routes/usage.js), sent without the
+     * session, so it cannot be told whose it is.
+     * @param {{ chapters: number, reading: string[], downloads: string[], lang: string }} counts
+     */
+    async ping(counts) {
+      await call('/api/ping', { method: 'POST', headers: JSON_TYPE, body: JSON.stringify(counts) }, { anonymous: true });
+    },
+    /** Admins and owners: the statistics for the last `days` days. */
+    async stats(days = 7) { return call(`/api/stats?days=${days}`); },
     /** The member's own messages, with the answers. */
     async myMessages() { return (await call('/api/messages')).messages; },
     /** The member has read the answers: the count goes. */

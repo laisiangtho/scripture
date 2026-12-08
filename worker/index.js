@@ -13,6 +13,7 @@
  *        /api/members…       admins and owners (routes/members.js)
  *        /api/messages…      the contact form; /api/inbox… admins read it
  *                            (routes/messages.js)
+ *        /api/ping, /api/stats  daily totals of use (routes/usage.js)
  *        /api/settings       owners: the site's settings
  *
  * Accounts need the database (binding APP); a site without it answers the
@@ -31,6 +32,7 @@ import { auth, me, providersOffered } from './routes/auth.js';
 import { devices, link } from './routes/link.js';
 import { members } from './routes/members.js';
 import { inbox, messages } from './routes/messages.js';
+import { ping, stats } from './routes/usage.js';
 
 /**
  * @typedef {import('./routes/auth.js').AuthEnv & {
@@ -86,11 +88,13 @@ async function api(request, env, parts) {
   if (head === 'devices') return devices(request, env, parts);
   if (head === 'account') return account(request, env, parts);
   if (head === 'messages') return messages(request, env, parts);
-  if (head === 'members' || head === 'settings' || head === 'inbox') {
+  if (head === 'ping' && parts.length === 1 && request.method === 'POST') return ping(request, env);
+  if (head === 'members' || head === 'settings' || head === 'inbox' || head === 'stats') {
     const actor = await currentMember(request, env);
     if (!actor) throw new AppError('unauthorized', 'Sign in to do this.');
     if (head === 'members') return members(request, env, actor, parts);
     if (head === 'inbox') return inbox(request, env, actor, parts);
+    if (head === 'stats' && parts.length === 1 && request.method === 'GET') return stats(request, env, actor);
     return settings(request, env, actor, parts);
   }
   throw new AppError('not_found', `No API route for ${request.method} /api/${parts.join('/')}`);

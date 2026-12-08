@@ -26,6 +26,7 @@ import help from '../../app/features/help/index.js';
 import updates from '../../app/features/updates/index.js';
 import account from '../../app/features/account/index.js';
 import contact from '../../app/features/contact/index.js';
+import usage from '../../app/features/usage/index.js';
 import workspace from '../../app/features/workspace/index.js';
 import exportPassage from '../../app/features/export-passage/index.js';
 import projects from '../../app/features/projects/index.js';
@@ -42,6 +43,6 @@ import './theme.css'; // after boot.js so target tokens override the defaults
 start({
   root: document.getElementById('app'),
   createPlatform,
-  features: [library, settings, search, notes, bookmarks, composer, notesManager, tags, backlinks, outline, plans, graph, board, ink, speech, verseCard, help, updates, exportPassage, projects, report, compare, memory, wordstudy, reference, guide, welcome, account, contact, workspace],
+  features: [library, settings, search, notes, bookmarks, composer, notesManager, tags, backlinks, outline, plans, graph, board, ink, speech, verseCard, help, updates, exportPassage, projects, report, compare, memory, wordstudy, reference, guide, welcome, account, contact, workspace, usage],
   config: {},
 });

@@ -58,6 +58,15 @@ export function createPlatform() {
   // A phone's webview opens no print dialog.
   if (mobile) capabilities.print = false;
 
+  // The earlier Lai Siangtho's files, on the phones it ran on
+  // (src-tauri/src/legacy.rs, features/bringover).
+  if (mobile) {
+    capabilities.legacy = Object.freeze({
+      list: () => invoke('legacy_list'),
+      read: async (name) => new Uint8Array(await invoke('legacy_read', { name })),
+    });
+  }
+
   if (!mobile) {
     // { current, latest, url, newer, install }: install is whether this copy
     // can replace itself (not a .deb or .rpm; see src-tauri/src/update.rs).

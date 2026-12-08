@@ -1,10 +1,12 @@
 {
   "$schema": "../gen/schemas/mobile-schema.json",
   "identifier": "ios",
-  "description": "iOS: the website in Apple's sign-in sheet over the app (plugins/web-sheet, built for iOS only), where a reader signs in and approves the app. Other systems open the website in the browser.",
+  "description": "iOS: the website in Apple's sign-in sheet over the app (plugins/web-sheet, built for iOS only), where a reader signs in and approves the app. Other systems open the website in the browser. The earlier Lai Siangtho's files, read once to bring them over (src/legacy.rs).",
   "platforms": ["iOS"],
   "windows": ["main"],
   "permissions": [
-    "lai-web-sheet:default"
+    "lai-web-sheet:default",
+    "allow-legacy-list",
+    "allow-legacy-read"
   ]
 }

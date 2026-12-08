@@ -36,7 +36,7 @@ self.addEventListener('message', async ({ data }) => {
   const { id, type } = data;
   const post = (msg) => self.postMessage({ id, ...msg });
   try {
-    const jobs = { install, import: importFile, pack: importPack, export: exportFiles, probe, study: importStudy };
+    const jobs = { install, held: installHeld, import: importFile, pack: importPack, export: exportFiles, probe, study: importStudy };
     if (!jobs[type]) throw new Error(`library worker: unknown request type ${type}`);
     storePromise ??= openStore();
     category ??= parseCategory(data.category);
@@ -65,6 +65,27 @@ async function importStudy({ text, name, studyType }, post) {
   const store = await storePromise;
   await store.putStudySet(meta, parts);
   return { meta };
+}
+
+/**
+ * A catalog translation whose file is already on the device: the earlier
+ * Lai Siangtho kept the same file the catalog publishes
+ * (features/bringover). Nothing is downloaded and nothing is laid over it;
+ * it is held to the same check as one that was.
+ */
+async function installHeld({ identify, bytes }, post) {
+  post({ type: 'progress', phase: 'validate' });
+  let raw;
+  try {
+    raw = JSON.parse(new TextDecoder().decode(bytes));
+  } catch (err) {
+    throw new Error(`${identify}.json: invalid JSON (${err.message})`);
+  }
+  const parsed = parseTranslation(raw, { identify, category });
+  post({ type: 'progress', phase: 'write' });
+  const store = await storePromise;
+  await store.install(parsed, { bytes: bytes.byteLength });
+  return { identify, version: parsed.meta.version, stats: parsed.stats, diagnostics: parsed.diagnostics };
 }
 
 async function install({ identify, url, overlays = {} }, post) {

@@ -58,9 +58,25 @@ setting `contact.open` closes the form.
 ## The Workspace
 
 Admins and owners have one page for running the site
-(`app/features/workspace`): the Inbox, Members, the site's settings (owners)
-and Tools. It is a command like any other, so it can be a button of the
-ribbon; on a phone it is under the member at the head of More.
+(`app/features/workspace`), in one tab: the button left of its title opens
+the menu of its sections. The Overview is the home: the app's use from its
+own daily counts, whose cards open the sections. Then the Inbox (a list
+beside the message open in it, or the list then the message on a narrow
+page), Members, the site's settings (owners) and Tools. It is a command like
+any other, so it can be a button of the ribbon; on a phone it is under the
+member at the head of More.
+
+## Counting use
+
+Each device sends, once on each day it is used, plain numbers
+(`app/features/usage`, `POST /api/ping`): chapters opened, the translations
+read and downloaded, the interface language; the platform and version come
+from the app's header, or are the web at the site's version. It goes without
+the session. The Worker adds them to `daily_counts` (migration 0003): one row
+a day per metric and key, the totals only. `GET /api/stats?days=` gives
+admins the Overview's numbers, with the period before. A browser driven by a
+script sends nothing. The `RATE_PING` binding allows ten a minute from one
+address.
 
 ## Levels
 
@@ -168,6 +184,8 @@ from any branch but `master`.
 | `POST /api/messages` `{ kind, body, reply_to?, lang }` | anyone: the contact form |
 | `GET /api/messages`, `POST /api/messages/seen` | a member: their own messages and the answers |
 | `GET /api/inbox`, `POST /api/inbox/{id}`, `POST /api/inbox/{id}/delete` | admins and owners |
+| `POST /api/ping` | anyone, the site or the app: the day's count of use |
+| `GET /api/stats?days=1\|7\|30\|365` | admins and owners |
 
 Writes come only from the site's own pages (its `Origin`) or from the app;
 errors are JSON with a stable `code`.

@@ -9,6 +9,7 @@
 //! is exposed.
 
 mod commands;
+mod legacy;
 mod policy;
 #[cfg(desktop)]
 mod update;
@@ -158,5 +159,7 @@ fn handlers<R: Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Syn
         commands::fetch_bytes,
         commands::site_request,
         commands::exit_app,
+        legacy::legacy_list,
+        legacy::legacy_read,
     ]
 }

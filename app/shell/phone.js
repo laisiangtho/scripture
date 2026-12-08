@@ -573,7 +573,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     const unread = ctx.account.member.unread ?? 0;
     return row({
       glyph: doc.icon, title: doc.title,
-      value: unread ? h('span', { class: 'ws-badge' }, unread > 99 ? '99+' : String(unread)) : '',
+      value: unread ? h('span', { class: 'wk-badge' }, unread > 99 ? '99+' : String(unread)) : '',
       onclick: () => openFrom('more', () => workspace.openDoc('workspace')),
     });
   }

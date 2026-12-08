@@ -1,13 +1,15 @@
 {
   "$schema": "../gen/schemas/mobile-schema.json",
   "identifier": "android",
-  "description": "Android: the system Back button (handled by the page, which goes back a step and leaves the app only from the reading page), and read aloud through Android's own speech, since its webview has none (plugins/speech, built for Android only). iOS needs neither: no Back button, and its webview speaks.",
+  "description": "Android: the system Back button (handled by the page, which goes back a step and leaves the app only from the reading page), and read aloud through Android's own speech, since its webview has none (plugins/speech, built for Android only). iOS needs neither: no Back button, and its webview speaks. The earlier Lai Siangtho's files, read once to bring them over (src/legacy.rs).",
   "platforms": ["android"],
   "windows": ["main"],
   "permissions": [
     "core:app:allow-register-listener",
     "core:app:allow-remove-listener",
     "allow-exit-app",
-    "lai-speech:default"
+    "lai-speech:default",
+    "allow-legacy-list",
+    "allow-legacy-read"
   ]
 }
