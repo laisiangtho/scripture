@@ -2012,9 +2012,9 @@ label.set-row:hover { background: var(--bg-hover); }
 }
 .signin-provider:hover { border-color: var(--text-muted); }
 .signin-provider:active { opacity: .6; }
-.signin-provider svg { width: 17px; height: 17px; fill: currentColor; flex: 0 0 auto; }
-.signin-provider.is-apple { background: #000; border-color: #000; color: #fff; }
-html[data-theme="dark"] .signin-provider.is-apple { background: #fff; border-color: #fff; color: #000; }
+.signin-provider svg { width: 18px; height: 18px; flex: 0 0 auto; }
+/* Apple's mark sits a little high in its box; lowered to the text's line. */
+.signin-provider.is-apple svg { margin-top: -2px; }
 
 /* An app linking itself: one dialog over the app, from the code to the answer. */
 .signin-dialog {
@@ -2068,6 +2068,18 @@ html[data-theme="dark"] .signin-provider.is-apple { background: #fff; border-col
 .acct-email, .acct-role { color: var(--text-muted); font-size: var(--fs-ui-s); }
 .acct-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 6px 0 18px; }
 .acct-actions { display: flex; align-items: center; gap: 16px; margin: 18px 0 8px; }
+/* Deleting the account: folded away at the foot, opened on purpose. */
+.acct-delete { margin: 28px 0 8px; padding-top: 14px; border-top: 1px solid var(--border); }
+.acct-delete > summary { cursor: pointer; color: var(--c-red); font: 600 var(--fs-ui) var(--font-ui); list-style: none; background: none; padding: 4px 0; -webkit-tap-highlight-color: transparent; }
+.acct-delete > summary:focus:not(:focus-visible) { outline: none; }
+.acct-delete > summary::-webkit-details-marker { display: none; }
+.acct-delete-form { display: grid; gap: 10px; margin-top: 10px; max-width: 28rem; }
+.acct-delete-form > p { margin: 0; }
+.acct-delete-label { display: grid; gap: 6px; font-size: var(--fs-ui-s); }
+.acct-delete-field { font: inherit; font-size: 16px; padding: 9px 11px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-primary); color: var(--text-normal); }
+.acct-delete-form .btn.danger { justify-self: start; }
+.acct-delete-result:empty { display: none; }
+.acct-delete-result { color: var(--c-red); font-size: var(--fs-ui-s); margin: 0; }
 .acct-actions .btn svg { width: 16px; height: 16px; margin-inline-end: 6px; }
 .acct-list { list-style: none; padding: 0; margin: 6px 0; display: flex; flex-direction: column; gap: 6px; }
 .acct-list li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius, 8px); background: var(--bg-secondary); }

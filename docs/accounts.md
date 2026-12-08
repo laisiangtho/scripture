@@ -25,6 +25,15 @@ Unverified emails, and Apple's relayed ones (Hide My Email), are neither
 stored nor matched. A suspended member cannot sign in, and their sessions end
 at once. Browser sessions last 30 days, a linked app's a year.
 
+## Deleting an account
+
+A member deletes their own account on the Account page, in the app as on
+the site (both stores require it inside the app), by typing the account's
+email. Its sign-ins, sessions, linked apps, waiting codes and level history
+go at once; a level the member gave someone else, or a site setting they
+changed, stays without their name. The last active owner cannot delete
+themselves until another member is made owner (`worker/routes/account.js`).
+
 ## Levels
 
 `member`, `admin`, `owner`. An owner gives and takes every level and may
@@ -125,6 +134,7 @@ from any branch but `master`.
 | `POST /api/link/start`, `POST /api/link/poll` | the app (header `x-laisiangtho-app: android/26.10.18+1`) |
 | `GET`/`POST /api/link/code/{code}` | a member signed in on the site |
 | `GET /api/devices`, `POST /api/devices/{id}/remove` | a member |
+| `POST /api/account/delete` `{ confirm }` | a member: their own account, confirmed with its email (`DELETE` without one) |
 | `GET /api/members`, `POST /api/members/{id}` | admins and owners |
 | `GET`/`POST /api/settings` | owners |
 

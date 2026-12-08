@@ -348,7 +348,8 @@ export default {
         h('div', { class: 'acct-devices' }, h('p', { class: 'acct-note' }, L('acct.loading'))),
         h('div', { class: 'acct-actions' },
           h('button', { class: 'btn', onclick: () => signOut() }, icon('logout'), L('acct.signOut')),
-          h('span', { class: 'acct-note' }, privacyLink())));
+          h('span', { class: 'acct-note' }, privacyLink())),
+        deletion(member));
       fillDevices(panel.querySelector('.acct-devices'));
       if (member.role === 'admin' || member.role === 'owner') {
         const members = h('div', { class: 'acct-members' });
@@ -361,6 +362,37 @@ export default {
         fillSettings(settings);
       }
       return panel;
+    }
+
+    /**
+     * Deleting the account, behind the account's email typed out (DELETE for
+     * one without), never more than two taps from the page: both stores ask
+     * it of an app that makes accounts.
+     */
+    function deletion(member) {
+      const expected = member.email ?? 'DELETE';
+      const field = h('input', { type: 'text', class: 'acct-delete-field', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-describedby': 'acct-delete-help' });
+      const go = h('button', { type: 'submit', class: 'btn danger', disabled: true }, L('acct.delete'));
+      const result = h('p', { class: 'acct-delete-result', role: 'alert' });
+      field.addEventListener('input', () => { go.disabled = field.value.trim().toLowerCase() !== expected.toLowerCase(); });
+      const form = h('form', { class: 'acct-delete-form' },
+        h('p', { id: 'acct-delete-help', class: 'acct-note' }, L('acct.deleteBody')),
+        h('label', { class: 'acct-delete-label' }, h('span', {}, L('acct.deleteType', { text: expected })), field),
+        go,
+        result);
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        go.disabled = field.disabled = true;
+        result.textContent = '';
+        try {
+          await account.deleteAccount(field.value.trim());
+          shell.notify(L('acct.deleted'));
+        } catch (err) {
+          go.disabled = field.disabled = false;
+          result.textContent = err.message;
+        }
+      });
+      return h('details', { class: 'acct-delete' }, h('summary', {}, L('acct.delete')), form);
     }
 
     async function fillDevices(el) {

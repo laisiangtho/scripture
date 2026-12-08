@@ -424,6 +424,7 @@ body[data-phone] .sr-n { font-size: 14px; }
 /* The controls over a page already say what page it is: its own title, said
    again under them, only pushes the page down. */
 body[data-phone][data-phone-view="page"] h1.inline-title,
+body[data-phone][data-phone-view="page"] .doc.account > h1,
 body[data-phone][data-phone-view="page"] .pj-bar-title { display: none; }
 /* One of many, as a full row to press: the platform's own list opens. */
 body[data-phone] .set-row:has(> .set-select) { flex-wrap: wrap; }

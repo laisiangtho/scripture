@@ -9,6 +9,7 @@
  *        /api/auth/…         sign-in and sign-out (routes/auth.js)
  *        /api/link/…         linking the app (routes/link.js)
  *        /api/devices…       the member's linked apps (routes/link.js)
+ *        /api/account/…      the member's own account (routes/account.js)
  *        /api/members…       admins and owners (routes/members.js)
  *        /api/settings       owners: the site's settings
  *
@@ -23,6 +24,7 @@ import { AppError } from './lib/errors.js';
 import { body, errorResponse, json } from './lib/http.js';
 import { getSettings, setSetting } from './lib/settings.js';
 import { currentMember } from './lib/session.js';
+import { account } from './routes/account.js';
 import { auth, me, providersOffered } from './routes/auth.js';
 import { devices, link } from './routes/link.js';
 import { members } from './routes/members.js';
@@ -78,6 +80,7 @@ async function api(request, env, parts) {
   if (head === 'auth') return auth(request, env, parts);
   if (head === 'link') return link(request, env, parts);
   if (head === 'devices') return devices(request, env, parts);
+  if (head === 'account') return account(request, env, parts);
   if (head === 'members' || head === 'settings') {
     const actor = await currentMember(request, env);
     if (!actor) throw new AppError('unauthorized', 'Sign in to do this.');

@@ -144,6 +144,17 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
       member = null;
       emit();
     },
+    /**
+     * Deletes the account signed in, and everything the site keeps with it;
+     * `confirm` is the account's email (DELETE for one without), as typed.
+     * Every browser and app is signed out with it, this one too.
+     */
+    async deleteAccount(confirm) {
+      await call('/api/account/delete', { method: 'POST', body: JSON.stringify({ confirm }) });
+      tokens?.clear();
+      member = null;
+      emit();
+    },
     /** Whether this is an app, signed in by linking and not by the site's cookie. */
     get app() { return tokens !== null; },
     /** An address of the site, for a link that leaves an app. */
