@@ -1,6 +1,6 @@
 # Lai Siangtho — Phase 2 Architecture
 
-Status: the Phase 1 feature set and its shell behaviour are ported, and Phase 2 now goes past them (26.09.26.4) — see README.md for commands and layout. Phase 1 single-file `index.html` is preserved as git tag `v0.2.0`; Phase 2 intentionally drops the single-file / no-build-tools constraint.
+Status: the Phase 1 feature set and its shell behaviour are ported, and Phase 2 now goes past them (26.09.26.4) — see docs/README.md for commands and layout. Phase 1 single-file `index.html` is preserved as git tag `v0.2.0`; Phase 2 intentionally drops the single-file / no-build-tools constraint.
 
 Targets: web (PWA over HTTPS) and the app (Tauri: Windows, macOS, Linux, Android, iOS), sharing one UI codebase. The app replaced an Electron desktop build on 2026-11-30; section 9 says why and what changed.
 
