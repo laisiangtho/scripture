@@ -117,7 +117,8 @@ test('the account on a phone', { skip: !(await available()) }, async (t) => {
   });
 
   await t.test('a visitor writes through Contact, and may leave an address', async () => {
-    await page.locator('.ph-screen .ph-row', { hasText: 'Contact' }).scrollIntoViewIfNeeded();
+    // Signed out, More is drawn again as the site answers; the row is
+    // looked for afresh each try.
     await page.locator('.ph-screen .ph-row', { hasText: 'Contact' }).tap();
     await page.locator('.contact-kinds button[data-kind="translation"]').tap();
     await page.locator('.contact-form textarea').fill('Please add the Mara Bible.');
@@ -187,7 +188,7 @@ test('the Workspace on the desktop: a button of the rail, once an admin is signe
   await button.waitFor();
   assert.equal(await button.locator('use').getAttribute('href'), '#i-briefcase', 'its own icon, not the Settings one');
   await button.click();
-  await page.locator('.doc.workspace .ws-tab[data-id="inbox"][aria-selected="true"]').waitFor();
+  await page.locator('.doc.ws-page .ws-tab[data-id="inbox"][aria-selected="true"]').waitFor();
   await page.locator('.ws-empty').waitFor();
   assert.equal(await page.locator('.ws-tab[data-id="settings"]').count(), 0, 'site settings are the owners\'');
   await shot(page, 'workspace-desktop');
@@ -197,6 +198,8 @@ test('the Workspace on the desktop: a button of the rail, once an admin is signe
   await page.locator('.rib-add').click();
   await page.locator('.picker-item, [role=option]', { hasText: 'Contact' }).first().click();
   await page.locator('.rib[data-command="contact"]').waitFor();
+  // The settings are written to the device's database a moment later.
+  await page.waitForTimeout(600);
   await page.reload();
   await page.locator('.rib[data-command="workspace"]').waitFor();
   await page.locator('.rib[data-command="contact"]').waitFor();

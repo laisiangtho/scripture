@@ -88,7 +88,7 @@ export default {
         });
         return b;
       }));
-      fill(page, h('section', { class: 'doc workspace' }, h('h1', {}, L('doc.workspace')), tabs, body));
+      fill(page, h('section', { class: 'doc ws-page' }, h('h1', {}, L('doc.workspace')), tabs, body));
       badge();
       open.draw(body);
     }

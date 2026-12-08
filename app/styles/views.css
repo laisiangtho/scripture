@@ -2162,16 +2162,16 @@ label.set-row:hover { background: var(--bg-hover); }
 .ws-more[hidden], .ws-msg-detail[hidden] { display: none; }
 .ws-msg-head { -webkit-tap-highlight-color: transparent; }
 .ws-msg-head:focus:not(:focus-visible), .ws-tab:focus:not(:focus-visible), .ws-state:focus:not(:focus-visible) { outline: none; }
-.workspace .acct-search, .ws-state-pick, .workspace .acct-role-pick, .workspace .acct-list select {
+.ws-page .acct-search, .ws-state-pick, .ws-page .acct-role-pick, .ws-page .acct-list select {
   font: var(--fs-ui) var(--font-ui); color: var(--text-normal); background: var(--bg-primary);
   border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; min-height: 34px; box-sizing: border-box;
 }
-.workspace .acct-search { border-radius: 999px; padding-inline: 14px; }
-.workspace .acct-search:focus, .ws-field textarea:focus { outline: none; border-color: var(--accent-line); }
+.ws-page .acct-search { border-radius: 999px; padding-inline: 14px; }
+.ws-page .acct-search:focus, .ws-field textarea:focus { outline: none; border-color: var(--accent-line); }
 .ws-empty { padding: 18px 2px; }
 /* The Tools page brings its own heading; here the tab says it. */
-.workspace .tools-head h1 { display: none; }
-.workspace .tools-head p { margin-top: 0; }
+.ws-page .tools-head h1 { display: none; }
+.ws-page .tools-head p { margin-top: 0; }
 
 /* ---- Contact (features/contact) --------------------------------------------------- */
 .doc.contact { max-width: 40rem; }

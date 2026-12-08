@@ -197,7 +197,9 @@ test('the phone shell, by the finger', options, async (t) => {
     // The row is brought into sight first (the press would), and the list
     // is where it then stands.
     const settings = page.locator('.ph-screen .ph-row').filter({ hasText: 'Settings' }).first();
-    await settings.scrollIntoViewIfNeeded();
+    // In the middle of the screen, clear of the floating tab bar: a row
+    // under the bar is scrolled into the open by the press itself.
+    await settings.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     await page.waitForTimeout(300);
     const left = await page.locator('.ph-screen').evaluate((el) => el.scrollTop);
     assert.ok(left > 60, 'the list scrolls');
