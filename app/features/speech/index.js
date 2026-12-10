@@ -301,7 +301,7 @@ export default {
     function voicesDoc(el) {
       loadVoices();
       const wrap = h('div', { class: 'vx' });
-      el.append(h('section', { class: 'doc doc-full vx-doc' }, wrap));
+      el.append(h('section', { class: 'doc vx-doc' }, wrap));
 
       let filter = '';
       let sample = null;

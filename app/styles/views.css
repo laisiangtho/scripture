@@ -2136,13 +2136,20 @@ span.wk-crumb { cursor: default; }
 .wk-head-tools { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; }
 .wk-head-tools .acct-search { width: min(320px, 100%); margin: 0; }
 .wk-menu {
-  position: absolute; top: 52px; left: 0; z-index: 30; width: 260px; box-sizing: border-box; padding: 6px;
-  border: 1px solid var(--border); border-radius: 16px; background: var(--bg-elevated, var(--bg-secondary));
-  box-shadow: 0 16px 44px rgb(0 0 0 / .28); display: flex; flex-direction: column;
+  --wk-arrow: 24px;
+  position: fixed; z-index: 250; width: 260px; box-sizing: border-box; padding: 6px;
+  border: 1px solid var(--border-strong, var(--border)); border-radius: 16px; background: var(--bg-elevated, var(--bg-secondary));
+  box-shadow: 0 18px 48px rgb(0 0 0 / .32), 0 2px 6px rgb(0 0 0 / .12); display: flex; flex-direction: column;
+  -webkit-user-select: none; user-select: none; cursor: default;
+  transform-origin: var(--wk-arrow) 0; animation: wk-menu-in .16s cubic-bezier(.2, .8, .2, 1);
 }
-.wk-menu[hidden] { display: none; }
-/* Opened from the phone's bar: under that button, at the top right. */
-.wk-menu.is-docked { position: fixed; top: calc(var(--ph-top, 0px) + 46px); left: auto; right: 12px; z-index: 60; max-height: calc(100dvh - var(--ph-top, 0px) - 140px); overflow-y: auto; }
+/* The arrow: a square turned, the menu's own colour and edge, at the button's middle. */
+.wk-menu::before {
+  content: ""; position: absolute; top: -7px; left: calc(var(--wk-arrow) - 7px); width: 12px; height: 12px; box-sizing: border-box;
+  background: inherit; border: inherit; border-width: 1px 0 0 1px; border-radius: 3px 0 0 0; transform: rotate(45deg);
+}
+@keyframes wk-menu-in { from { opacity: 0; transform: translateY(-4px) scale(.97); } }
+@media (prefers-reduced-motion: reduce) { .wk-menu { animation: none; } }
 /* The page's own title says what the tab already says: kept for whoever
    reads it aloud, not shown twice. The Workspace keeps its way back. */
 .doc.account > h1, .doc.contact > h1, h1.inline-title, .doc.wk-page span.wk-crumb {

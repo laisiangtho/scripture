@@ -57,7 +57,7 @@ export default {
           paint();
           // Signed out, or no longer an admin, since the page was opened.
           const off = account.onChange(() => (may() ? badge() : fill(el)));
-          return () => { off(); page = null; toggle = null; };
+          return () => { off(); shut?.(); page = null; toggle = null; };
         },
         // On a phone the menu's button stands at the top, opposite Back,
         // where the bar has room for it; the page's own one is hidden there.
@@ -88,6 +88,8 @@ export default {
     let current = null;
     /** Opens or closes the menu, under the button that asked (the page's own, or the phone bar's). */
     let toggle = null;
+    /** Puts the open menu away, if one is open. */
+    let shut = null;
 
     function paint() {
       if (!page || !may()) return;
@@ -99,7 +101,10 @@ export default {
       }, icon('lines'), h('span', { class: 'wk-badge wk-menu-badge', hidden: true }));
       const tools = h('div', { class: 'wk-head-tools' });
       const body = h('div', { class: 'wk-body' });
-      const menu = h('div', { class: 'wk-menu', role: 'menu', hidden: true });
+      // The menu lives on the page's body while it is open, over everything
+      // (the phone's bar and large title included), pointing at its button.
+      shut?.();
+      const menu = h('div', { class: 'wk-menu', role: 'menu', 'aria-label': L('ws.menu') });
       const head = h('header', { class: 'wk-head' },
         menuButton,
         h('div', { class: 'wk-titles' },
@@ -108,20 +113,32 @@ export default {
             : h('button', { type: 'button', class: 'wk-crumb', onclick: () => go('overview') }, `${L('doc.workspace')} ›`),
           h('h1', {}, open.label)),
         tools);
-      fill(page, h('section', { class: `doc wk-page is-${open.id}` }, head, menu, body));
+      fill(page, h('section', { class: `doc wk-page is-${open.id}` }, head, body));
 
       let opener = menuButton;
-      const close = () => { menu.hidden = true; opener.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', outside, true); };
+      const close = () => {
+        if (!menu.isConnected) return;
+        menu.remove();
+        opener.setAttribute('aria-expanded', 'false');
+        document.removeEventListener('pointerdown', outside, true);
+        window.removeEventListener('resize', close);
+        document.removeEventListener('scroll', scrolled, true);
+        shut = null;
+      };
       const outside = (e) => { if (!menu.contains(e.target) && !opener.contains(e.target)) close(); };
+      // The page moved under it: the button is no longer where the menu points.
+      const scrolled = (e) => { if (!menu.contains(e.target)) close(); };
       toggle = (button) => {
-        if (!menu.hidden) { close(); return; }
+        if (menu.isConnected) { close(); return; }
         opener = button;
-        // From the phone bar the menu hangs under that button, at the top right.
-        menu.classList.toggle('is-docked', button !== menuButton);
         fillMenu(menu, all, open, (id) => { close(); go(id); });
-        menu.hidden = false;
+        document.body.append(menu);
+        place(menu, button);
         opener.setAttribute('aria-expanded', 'true');
         document.addEventListener('pointerdown', outside, true);
+        window.addEventListener('resize', close);
+        document.addEventListener('scroll', scrolled, true);
+        shut = close;
         menu.querySelector('[aria-current="page"], [role="menuitem"]')?.focus({ preventScroll: true });
       };
       menuButton.addEventListener('click', () => toggle(menuButton));
@@ -142,6 +159,21 @@ export default {
       remember(id);
       paint();
       page?.closest('.doc-scroll, .pane-body, .tab-body')?.scrollTo?.({ top: 0 });
+    }
+
+    /**
+     * Under its button, its arrow at the button's middle: from the button's
+     * start edge when the button is on the screen's start half, from its end
+     * edge otherwise (the phone bar's, at the top right), kept on the screen.
+     */
+    function place(menu, button) {
+      const at = button.getBoundingClientRect();
+      const width = menu.offsetWidth;
+      const room = document.documentElement.clientWidth;
+      const left = Math.round(Math.max(8, Math.min(room - width - 8, at.left + at.width / 2 < room / 2 ? at.left - 6 : at.right + 6 - width)));
+      menu.style.top = `${Math.round(at.bottom + 10)}px`;
+      menu.style.left = `${left}px`;
+      menu.style.setProperty('--wk-arrow', `${Math.round(at.left + at.width / 2 - left)}px`);
     }
 
     function fillMenu(menu, all, open, pick) {

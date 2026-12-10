@@ -413,7 +413,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
 
   // A page that is a canvas: drawn edge to edge, not a column of text that
   // scrolls (the voices are a list, full width, but read like any page).
-  const CANVAS = '.doc-full:not(.vx-doc)';
+  const CANVAS = '.doc-full';
   function paint() {
     const phone = on();
     if (phone) body.dataset.phone = 'on'; else delete body.dataset.phone;
@@ -637,6 +637,26 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   /** What is behind a sheet, taken out of reach while one is up. */
   const behind = () => [chrome.element, nav, rootTitle, tabs, screen];
   let opener = null;
+  // A button that opens a sheet also puts it away (Aa, ⋯, a translation's
+  // name). The press that lands on it while the sheet is up closes the sheet
+  // first (the box's own "pressed outside", the scrim), and the page behind is
+  // live again by the time the click arrives: without this, that click would
+  // open the sheet again at once, a flash. So the click that ends the press
+  // that closed the sheet does nothing more, on the button that opened it.
+  let pressed = null;
+  let sheetFrom = null;
+  let closedIn = null;
+  window.addEventListener('pointerdown', (event) => {
+    pressed = { el: event.target.closest?.('button, [role="button"]') ?? null, at: performance.now(), up: false };
+  }, true);
+  window.addEventListener('pointerup', () => { if (pressed) pressed.up = true; }, true);
+  window.addEventListener('click', (event) => {
+    const press = closedIn;
+    closedIn = null;
+    if (sheetOpen() || !press || press !== pressed || !sheetFrom?.isConnected || !sheetFrom.contains(event.target)) return;
+    event.stopPropagation();
+    event.preventDefault();
+  }, true);
 
   /** The most a sheet may stand: the screen, less the room at its top. */
   const tallest = () => Math.round(window.innerHeight * 0.94);
@@ -685,7 +705,11 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
 
   function openSheet(title, content, { tall = false, closed = null } = {}) {
     if (sheetOpen()) onClose?.();
-    else opener = document.activeElement;
+    else {
+      opener = document.activeElement;
+      // What was pressed to open it, if anything was just now (WebKit does not focus a button pressed).
+      sheetFrom = pressed && performance.now() - pressed.at < 1000 ? pressed.el : null;
+    }
     onClose = closed;
     sheetTitle.textContent = title;
     fill(sheetBody, ...content);
@@ -705,6 +729,8 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   }
   function closeSheet() {
     if (!sheetOpen()) return;
+    // Closed while a finger is still down: the click that follows is that press's.
+    closedIn = pressed && !pressed.up ? pressed : null;
     sheet.classList.remove('is-on');
     scrim.classList.remove('is-on');
     sheet.style.transform = '';

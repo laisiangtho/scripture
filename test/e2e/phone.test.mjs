@@ -48,6 +48,21 @@ test('the phone shell', options, async (t) => {
     assert.ok(text.width >= 388, 'the reading runs edge to edge');
   });
 
+  await t.test('a button that opens a sheet puts it away: pressed again, the sheet goes and stays gone', async () => {
+    const aa = await page.locator('.ph-aa').boundingBox();
+    const press = () => page.touchscreen.tap(aa.x + aa.width / 2, aa.y + aa.height / 2);
+    await press();
+    await sheet.waitFor();
+    await page.waitForTimeout(450);
+    await press();
+    await page.waitForFunction(() => !document.querySelector('.ph-sheet.is-on'));
+    await page.waitForTimeout(500);
+    assert.equal(await sheet.count(), 0, 'not opened again by the same press');
+    await press();
+    await sheet.waitFor();
+    await closeSheet();
+  });
+
   await t.test('the passage opens a sheet of books; a chapter pressed goes there', async () => {
     await page.locator('.ph-where').tap();
     await sheet.waitFor();
