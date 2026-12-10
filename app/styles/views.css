@@ -2298,16 +2298,33 @@ button.wk-tile { cursor: pointer; }
 .wk-page .tools-head p { margin-top: 0; }
 
 /* ---- Asking about usage statistics (services/analytics.js) ------------------------ */
-.consent {
-  position: fixed; z-index: 900; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%);
-  width: min(460px, calc(100% - 32px)); box-sizing: border-box; padding: 16px 18px; border: 1px solid var(--border); border-radius: 16px;
-  background: var(--bg-elevated, var(--bg-secondary)); color: var(--text-normal); box-shadow: 0 14px 40px rgb(0 0 0 / .28);
-  font: 15px/1.45 var(--font-ui);
+.consent-scrim {
+  position: fixed; inset: 0; z-index: 900; display: grid; place-items: center; padding: 24px;
+  background: rgb(10 8 20 / .34); -webkit-backdrop-filter: blur(6px) saturate(1.2); backdrop-filter: blur(6px) saturate(1.2);
+  opacity: 0; transition: opacity .22s ease; -webkit-user-select: none; user-select: none;
 }
-.consent p { margin: 0 0 12px; }
-.consent a { color: var(--accent-2); }
-.consent-actions { display: flex; gap: 8px; justify-content: flex-end; }
-body[data-phone] .consent { bottom: calc(96px + env(safe-area-inset-bottom)); }
+.consent-scrim.is-on { opacity: 1; }
+.consent {
+  width: min(340px, 100%); box-sizing: border-box; padding: 28px 26px 0; border-radius: 24px; overflow: hidden;
+  background: var(--bg-elevated, var(--bg-secondary)); border: .5px solid var(--border-strong, var(--border));
+  box-shadow: 0 30px 80px rgb(0 0 0 / .35), 0 2px 8px rgb(0 0 0 / .12);
+  display: flex; flex-direction: column; align-items: center; text-align: center; color: var(--text-normal);
+  transform: translateY(8px) scale(.97); transition: transform .32s cubic-bezier(.2, .9, .25, 1);
+}
+.consent-scrim.is-on .consent { transform: none; }
+.consent-mark { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; color: var(--accent-2); background: var(--accent-fade); margin-bottom: 14px; }
+.consent-mark svg { width: 22px; height: 22px; }
+.consent-t { margin: 0 0 8px; font: 500 21px/1.25 var(--font-text); letter-spacing: -.005em; }
+.consent-b { margin: 0; color: var(--text-muted); font: 14.5px/1.55 var(--font-ui); text-wrap: pretty; }
+.consent-more { margin: 10px 0 22px; color: var(--accent-2); font: 500 13.5px var(--font-ui); text-decoration: none; }
+.consent-more:hover { text-decoration: underline; }
+/* Two answers of the same weight, side by side across the foot, as a letter's reply. */
+.consent-actions { align-self: stretch; margin: 0 -26px; display: grid; grid-template-columns: 1fr 1fr; border-top: .5px solid var(--border-strong, var(--border)); }
+.consent-btn { height: 52px; border: 0; background: none; color: var(--text-normal); font: 500 16px var(--font-ui); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.consent-btn + .consent-btn { border-inline-start: .5px solid var(--border-strong, var(--border)); }
+.consent-btn:hover, .consent-btn:active { background: var(--bg-hover); }
+.consent-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+@media (prefers-reduced-motion: reduce) { .consent-scrim, .consent { transition: none; } .consent { transform: none; } }
 
 /* ---- Contact (features/contact) --------------------------------------------------- */
 .doc.contact { max-width: 40rem; }

@@ -8,7 +8,7 @@
  * (`account.consentRequired`, worker/lib/consent.js).
  *
  *   asked, and chose      as chosen
- *   not chosen, asked     a card asks; nothing loads before the answer
+ *   not chosen, asked     asked once settled (ask); nothing loads before the answer
  *   not chosen, not asked on, with a switch in Settings to turn it off
  *   the site not reached  nothing loads
  *
@@ -66,7 +66,6 @@ export function setChoice(choice) {
   } catch (err) {
     console.warn('analytics: the choice could not be kept on this device; it holds for this visit only:', err);
   }
-  document.querySelector('.consent')?.remove();
   if (choice === 'granted') load();
   else forget();
   window.dispatchEvent(new CustomEvent(EVENT, { detail: choice }));
@@ -172,12 +171,57 @@ export function startAnalytics({ account, platform, version }) {
   else if (choice === null) ask();
 }
 
+/**
+ * The question, once a reader is settled: never over the welcome or the
+ * tour, never over a sheet or a dialog, and only after some reading. It is
+ * a letter, not a banner: in the middle, in the reading's own type, two
+ * answers of equal weight. Put away without an answer (Escape, outside),
+ * nothing is sent, and it is asked again at the next start.
+ */
+let asking = false;
 function ask() {
-  if (document.querySelector('.consent')) return;
-  const card = h('aside', { class: 'consent', role: 'region', 'aria-label': L('an.region') },
-    h('p', {}, L('an.ask'), ' ', h('a', { href: state.privacy, target: '_blank', rel: 'noopener' }, L('an.privacy'))),
+  if (asking) return;
+  asking = true;
+  let calm = 0;
+  const timer = setInterval(() => {
+    calm = quiet() ? calm + 1 : 0;
+    if (calm < 4) return;
+    clearInterval(timer);
+    if (getChoice() === null) letter();
+  }, 1500);
+}
+
+/** A chapter in front and nothing over it: no tour, no sheet, no dialog, the page in view. */
+function quiet() {
+  if (document.visibilityState !== 'visible' || document.body.dataset.view !== 'reading') return false;
+  if (document.querySelector('.tour-card, .ph-sheet.is-on, .consent-scrim')) return false;
+  // A dialog kept in the page while closed is not one in front.
+  return ![...document.querySelectorAll('[aria-modal="true"]:not(.ph-sheet)')].some((el) => el.getClientRects().length > 0);
+}
+
+function letter() {
+  const close = () => {
+    scrim.classList.remove('is-on');
+    document.removeEventListener('keydown', keys, true);
+    setTimeout(() => scrim.remove(), 220);
+    back?.focus?.({ preventScroll: true });
+  };
+  const answer = (choice) => { setChoice(choice); close(); };
+  const keys = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  const back = document.activeElement;
+  const mark = h('span', { class: 'consent-mark', 'aria-hidden': 'true' });
+  mark.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V11"/><path d="M12 20V5"/><path d="M19 20v-6"/></svg>';
+  const card = h('div', { class: 'consent', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'consent-t', 'aria-describedby': 'consent-b' },
+    mark,
+    h('h2', { class: 'consent-t', id: 'consent-t' }, L('an.title')),
+    h('p', { class: 'consent-b', id: 'consent-b' }, L('an.ask')),
+    h('a', { class: 'consent-more', href: state.privacy, target: '_blank', rel: 'noopener' }, L('an.privacy')),
     h('div', { class: 'consent-actions' },
-      h('button', { type: 'button', class: 'btn', onclick: () => setChoice('denied') }, L('an.no')),
-      h('button', { type: 'button', class: 'btn primary', onclick: () => setChoice('granted') }, L('an.yes'))));
-  document.body.append(card);
+      h('button', { type: 'button', class: 'consent-btn', onclick: () => answer('denied') }, L('an.no')),
+      h('button', { type: 'button', class: 'consent-btn', onclick: () => answer('granted') }, L('an.yes'))));
+  const scrim = h('div', { class: 'consent-scrim', onclick: (e) => { if (e.target === scrim) close(); } }, card);
+  document.body.append(scrim);
+  document.addEventListener('keydown', keys, true);
+  requestAnimationFrame(() => requestAnimationFrame(() => scrim.classList.add('is-on')));
+  card.querySelector('.consent-btn')?.focus({ preventScroll: true });
 }

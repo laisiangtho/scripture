@@ -73,7 +73,10 @@ lai-siangtho property's web stream (`G-P493VRQXQJ`, the one the Flutter
 app reported to), on the website's own hosts and in the apps. `GET /api/site`
 says `consent: true` where the law asks first (`worker/lib/consent.js`: the
 EEA, the UK and Switzerland, by `cf-ipcountry`; an unknown country is asked).
-There a card asks and nothing loads before the answer; elsewhere it is on.
+There it is asked once the reader is settled (a chapter in front for a few
+seconds, no tour, sheet or dialog over it), in a dialog with two answers of
+equal weight; nothing loads before the answer, and put away unanswered it is
+asked again at the next start. Elsewhere it is on.
 The switch is in Settings, under Privacy; the choice is kept on the device.
 Pages are sent by view (`body[data-view]`), as neither the site nor the apps
 change address with them; the client id is the app's own, kept on the

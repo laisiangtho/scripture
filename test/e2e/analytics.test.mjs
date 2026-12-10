@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { available, launch } from './harness.mjs';
+import { available, installFromLibrary, launch } from './harness.mjs';
 
 test('usage statistics: asked where the law asks, and only loaded after a yes', { skip: !(await available()) }, async () => {
   const app = await launch({ viewport: { width: 390, height: 844 }, phone: true });
@@ -27,9 +27,23 @@ test('usage statistics: asked where the law asks, and only loaded after a yes', 
     r.fulfill({ status: res.status, headers: Object.fromEntries(res.headers), body: Buffer.from(await res.arrayBuffer()) });
   });
   await page.goto('https://beta.laisiangtho.com/');
-  await page.waitForSelector('.consent', { timeout: 20000 });
+  // A first run: the welcome, a translation, the reading, and the tour. The
+  // question waits for all of it, and asks only once the reader is settled.
+  await page.waitForSelector('.wl', { timeout: 20000 });
+  await page.locator('.wl .btn.primary').click();
+  await installFromLibrary(page, 'kjv1611');
+  await page.locator('.ph-tab[data-tab="read"]').tap();
+  await page.waitForSelector('.tour-card', { timeout: 10000 });
+  await page.waitForTimeout(7000);
+  assert.equal(await page.locator('.consent').count(), 0, 'not over the tour');
+  await page.getByText('Skip the tour').first().tap();
+  await page.waitForSelector('.consent-scrim.is-on .consent', { timeout: 15000 });
   assert.equal(tag, 0, 'nothing loaded before the answer');
-  await page.locator('.consent .btn.primary').click();
+  const answers = page.locator('.consent .consent-btn');
+  assert.deepEqual(await answers.allInnerTexts(), ['No thanks', 'Allow'], 'two answers of the same weight');
+  assert.equal(await answers.nth(0).getAttribute('class'), await answers.nth(1).getAttribute('class'));
+  await answers.nth(1).tap();
+  await page.waitForFunction(() => !document.querySelector('.consent-scrim'));
   await page.waitForFunction(() => window.__tag === true);
   const layer = await page.evaluate(() => window.dataLayer.map((a) => [...a][0] + ':' + JSON.stringify([...a][1]).slice(0, 60)));
   assert.ok(layer.some((x) => x.startsWith('event:"page_view"')));
@@ -38,6 +52,7 @@ test('usage statistics: asked where the law asks, and only loaded after a yes', 
   consent = false; tag = 0;
   await page.reload();
   await page.waitForFunction(() => window.__tag === true, null, { timeout: 20000 });
+  await page.waitForTimeout(500);
   assert.equal(await page.locator('.consent').count(), 0);
   await app.close();
 });
