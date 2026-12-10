@@ -52,7 +52,11 @@ export function createRegistry() {
   return {
     /**
      * A workspace tab.
-     * @param {{ id: string, title: string, icon?: string, mount(el: HTMLElement): (void | (() => void)) }} d
+     * @param {{ id: string, title: string, icon?: string, mount(el: HTMLElement): (void | (() => void)),
+     *           trail?: () => ({ label: string, icon: string, badge?: number, run(button: HTMLElement): void } | null) }} d
+     *        `trail`: the page's own button where a phone has room for one,
+     *        at the top, opposite Back (shell/phone.js). Asked each time the
+     *        bar is drawn, so it can carry a count.
      */
     doc(d) {
       if (!d?.id || !d.title || typeof d.mount !== 'function') throw new Error('registry.doc: expected { id, title, mount }');

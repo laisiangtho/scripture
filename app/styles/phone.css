@@ -556,6 +556,18 @@ body[data-phone][data-phone-view="page"] #app::before { opacity: 1; height: var(
 /* Back: a circle of glass. */
 body[data-phone] .ph-group:has(> .ph-back:only-child) { padding: 0; }
 body[data-phone] .ph-nav .ph-back { width: 38px; min-width: 38px; height: 38px; }
+/* A page's own button, opposite Back (registry.doc's `trail`). */
+body[data-phone] .ph-nav > .ph-group:last-child:not(:first-child) { justify-self: end; }
+body[data-phone] .ph-group:has(> .ph-trail-btn:only-child) { padding: 0; }
+body[data-phone] .ph-nav .ph-trail-btn { position: relative; width: 38px; min-width: 38px; height: 38px; }
+body[data-phone] .ph-nav .ph-trail-btn svg { width: 20px; height: 20px; }
+body[data-phone] .ph-nav .ph-trail-btn[aria-expanded="true"] { color: var(--accent-2); }
+body[data-phone] .ph-badge {
+  position: absolute; top: -4px; right: -4px; min-width: 17px; height: 17px; padding: 0 4px; box-sizing: border-box; display: grid; place-items: center;
+  border-radius: 999px; background: var(--c-red); color: #fff; font: 600 10.5px/1 var(--font-ui); font-variant-numeric: tabular-nums; pointer-events: none;
+}
+/* On a phone that button opens the Workspace's menu; the page's own is not needed. */
+body[data-phone][data-phone-view="page"] .wk-menu-btn { display: none; }
 /* Going in and coming back slide the page (shell/phone.js); what is under it
    must not show through its edge. */
 body[data-phone] .workspace { background: var(--ph-under); }
@@ -1388,6 +1400,9 @@ body[data-phone] .ph-group-f { margin: 7px 16px 0; font-size: 13px; line-height:
    names and labels are not text to select. */
 :where(body[data-phone], body[data-phone] *) { touch-action: manipulation; }
 body[data-phone] { -webkit-touch-callout: none; }
+/* The bar, the large title, the tab bar and the sheets are outside the app's
+   own element (shell.css selects nothing in it): they select nothing either. */
+body[data-phone] :is(.ph-nav, .ph-root-title, .ph-tabs, .ph-sheet, .ph-dock, .ph-place, .ph-scrim) { -webkit-user-select: none; user-select: none; cursor: default; }
 body[data-phone] :is(.doc, .about, .tri-body) { -webkit-user-select: none; user-select: none; }
 body[data-phone] :is(.md, .md-body, .note, .tri-body .md, .cf-p, .pj-v, .gd-verse, .ws, .sp-v-t, .sp-goto-text, .pv-say, .pv-kjv, .pv-tr, input, textarea, [contenteditable="true"]) {
   -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;

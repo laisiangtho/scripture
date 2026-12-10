@@ -204,6 +204,11 @@ input,textarea,select,[contenteditable="true"]{
 .doc button,.about button,.tri-body button,.note button,.md-body button,
 .doc a,.about a,.tri-body a,.note a{user-select:none;-webkit-user-select:none}
 input,textarea,[contenteditable="true"]{cursor:text}
+/* The app's own pages are controls laid out on a page, not a document: the
+   Account, Contact, Library, Settings, Tools and the Workspace select
+   nothing, but for what somebody wrote (a message, an answer) and the fields. */
+.doc:is(.account,.contact,.library,.settings,.tools-page,.wk-page){user-select:none;-webkit-user-select:none;cursor:default}
+.doc :is(.wk-msg-full,.acct-sent-body,.acct-answer,input,textarea,[contenteditable="true"]){user-select:text;-webkit-user-select:text}
 input[type="checkbox"],input[type="radio"],input[type="range"],input[type="color"],select{cursor:pointer}
 :focus-visible{outline:2px solid var(--accent-1);outline-offset:1px;border-radius:var(--radius-s)}
 :focus:not(:focus-visible){outline:none}
@@ -797,6 +802,12 @@ body[data-measure="full"] .note{max-width:none}
   font-family:var(--font-ui);font-size:52px;line-height:.9;font-weight:300;letter-spacing:-.04em;
   color:var(--accent-2);font-variant-numeric:lining-nums tabular-nums;
 }
+.ch-num.is-native{font-family:inherit;font-weight:400;letter-spacing:0;line-height:1;font-size:60px}
+/* Where the box can be cut to the letters' own height, it is, so the digits
+   stand in the middle of the caption beside them; a digit that reaches above
+   or below them (၆, ၂) reaches out of it evenly. */
+@supports (text-box:trim-both ex alphabetic){.ch-num.is-native{text-box:trim-both ex alphabetic;transform:translateY(-.08em)}}
+@supports not (text-box:trim-both ex alphabetic){.ch-num.is-native{transform:translateY(-.12em)}}
 .ch-meta{min-width:0;display:flex;flex-direction:column;gap:4px}
 .ch-caption{
   font-family:var(--font-ui);font-size:19px;font-weight:600;letter-spacing:-.01em;
@@ -1685,6 +1696,7 @@ body.has-drawer .scrim-mobile{opacity:1;pointer-events:auto}
   .source{padding:22px 18px 40vh}
   .inline-title{font-size:24px}
   .ch-num{font-size:42px}
+  .ch-num.is-native{font-size:50px}
   .ch-caption{font-size:17px}
   /* basis auto sizes a pane to its content, which leaves nothing to scroll;
      basis 0 with min-height 0 is what makes the inner scroller bounded. */

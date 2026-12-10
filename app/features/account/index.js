@@ -30,7 +30,7 @@
  */
 
 import { avatar } from '../../shell/avatar.js';
-import { PROVIDER_NAMES, onAppSignIn, providerLinks } from '../../shell/signin.js';
+import { PROVIDER_NAMES, mark, onAppSignIn, providerLinks } from '../../shell/signin.js';
 import { h, fill } from '../../shell/dom.js';
 import { icon } from '../../shell/icons.js';
 import { L, when as dates } from '../../shell/i18n.js';
@@ -47,6 +47,12 @@ const FAILURES = {
   suspended: 'acct.failSuspended',
   not_configured: 'acct.failNotConfigured',
 };
+
+/** The app in the stores (README.md links the same). */
+const STORES = Object.freeze({
+  apple: 'https://apps.apple.com/app/lai-siangtho/id600127635',
+  play: 'https://play.google.com/store/apps/details?id=com.laisiangtho.bible',
+});
 
 export default {
   id: 'account',
@@ -125,7 +131,28 @@ export default {
       const member = account.member;
       fill(page, h('section', { class: 'doc account' },
         h('h1', {}, L('doc.account')),
-        member ? signedIn(member) : signedOut()));
+        member ? signedIn(member) : [signedOut(), stores()]));
+    }
+
+    /**
+     * The app in the stores, from the website and the desktop app: the
+     * account is the same in all of them. An app on a phone is already
+     * there, and neither store wants the other named in it. The device's
+     * own store first.
+     */
+    function stores() {
+      const os = ctx.platform?.os;
+      if (os === 'ios' || os === 'android') return null;
+      const android = /Android/.test(navigator.userAgent);
+      const links = [
+        ['apple', STORES.apple, L('acct.storeApple'), 'App Store'],
+        ['play', STORES.play, L('acct.storePlay'), 'Google Play'],
+      ].map(([id, href, small, name]) => h('a', { class: `acct-store is-${id}`, href, target: '_blank', rel: 'noopener' },
+        mark(id), h('span', {}, h('small', {}, small), h('b', {}, name))));
+      return h('div', { class: 'acct-stores' },
+        h('h2', {}, L('acct.stores')),
+        h('p', { class: 'acct-note' }, L('acct.storesWhy')),
+        h('div', { class: 'acct-store-row' }, android ? links.reverse() : links));
     }
 
     /** An address of the site: the page's own on the website, absolute in an app. */
@@ -358,6 +385,7 @@ export default {
         h('div', { class: 'acct-actions' },
           h('button', { class: 'btn', onclick: () => signOut() }, icon('logout'), L('acct.signOut')),
           h('span', { class: 'acct-note' }, privacyLink())),
+        stores(),
         deletion(member));
       fillDevices(panel.querySelector('.acct-devices'));
       fillMessages(panel.querySelector('.acct-messages'), member);

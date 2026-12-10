@@ -455,8 +455,10 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     const named = list ? L(list === 'study' ? 'mob.study' : 'mob.more')
       : doc ? doc.title
         : !reading && now !== 'search' ? TABS.find((t) => t.id === now)?.name() ?? '' : '';
+    // The page's own button, opposite Back, when it has one (registry.doc's `trail`).
+    const trail = paged && typeof doc?.trail === 'function' ? doc.trail() : null;
     const drawn = reading && tab ? `read|${workspace.primaryName()}|${workspace.bookName(book)}|${workspace.number(chapter)}|${workspace.lang()}|${second() ? 2 : 1}|${state.get().syncScroll ? 'linked' : ''}`
-      : named ? `${paged ? 'page' : 'top'}|${named}` : '';
+      : named ? `${paged ? 'page' : 'top'}|${named}|${trail ? `${trail.icon}:${trail.badge ?? 0}` : ''}` : '';
     if (drawn !== nav.dataset.drawn) {
       nav.dataset.drawn = drawn;
       if (reading && tab) paintReadNav();
@@ -464,7 +466,12 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
         fill(nav,
           paged ? glass(navButton(L('mob.back'), icon('chev-back'), tapBack, 'ph-back')) : h('span', { class: 'ph-slot' }),
           h('div', { class: 'ph-title', role: 'heading', 'aria-level': '1' }, named),
-          h('span', { class: 'ph-slot ph-trail' }));
+          trail
+            ? glass((() => {
+              const b = navButton(trail.label, [icon(trail.icon), trail.badge ? h('span', { class: 'ph-badge' }, trail.badge > 99 ? '99+' : String(trail.badge)) : null], () => trail.run(b), 'ph-trail-btn');
+              return b;
+            })())
+            : h('span', { class: 'ph-slot ph-trail' }));
       } else fill(nav);
     }
     // A page that is a canvas (the link graph, the study board, the cards)

@@ -104,6 +104,13 @@ test('the account on a phone', { skip: !(await available()) }, async (t) => {
     await shot(page, 'account-messages-phone');
   });
 
+  await t.test('the app in both stores, from the website, before the deletion', async () => {
+    const stores = page.locator('.acct-stores a.acct-store');
+    assert.equal(await stores.count(), 2);
+    assert.deepEqual(await stores.evaluateAll((list) => list.map((a) => new URL(a.href).host)), ['apps.apple.com', 'play.google.com']);
+    assert.equal(await page.locator('.acct-stores + .acct-delete, .acct-stores ~ .acct-delete').count(), 1, 'the deletion stays last');
+  });
+
   await t.test('deleted from the account page, once its email is typed', async () => {
     await page.locator('.acct-devices', { hasText: 'No app is linked' }).waitFor();
     const fold = page.locator('.acct-delete');
@@ -165,8 +172,11 @@ test('the Workspace on a phone, for an admin', { skip: !(await available()) }, a
     await row.tap();
     await page.locator('.wk-page.is-overview .wk-tile').first().waitFor();
     assert.equal(await page.locator('.wk-titles h1').innerText(), 'Overview');
-    assert.equal(await page.locator('.wk-menu-badge').innerText(), '2', 'the unread count on the menu button');
+    assert.equal(await page.locator('.ph-nav .ph-trail-btn .ph-badge').innerText(), '2', 'the unread count on the menu button, top right');
+    assert.equal(await page.locator('.wk-menu-btn').isVisible(), false, 'the page\'s own button is the bar\'s on a phone');
     assert.equal(await page.locator('.wk-bar').count(), 7, 'a bar a day');
+    assert.equal(await page.locator('.wk-bar-n').count(), 7, 'a week: the number over each bar');
+    assert.match(await page.locator('.wk-readout').innerText(), /devices/, 'the last day read out');
     await page.locator('.wk-period button', { hasText: '30 days' }).tap();
     await page.waitForFunction(() => document.querySelectorAll('.wk-bar').length === 30);
     assert.deepEqual(state.statsAsked, [7, 30]);
@@ -176,7 +186,7 @@ test('the Workspace on a phone, for an admin', { skip: !(await available()) }, a
   });
 
   await t.test('the menu: its sections, grouped, the one open ticked', async () => {
-    await page.locator('.wk-menu-btn').tap();
+    await page.locator('.ph-trail-btn').tap();
     const items = await page.locator('.wk-menu [role="menuitem"]').allInnerTexts();
     assert.deepEqual(items.map((x) => x.split('\n')[0].trim()), ['Overview', 'Inbox', 'Members', 'Site settings', 'Tools']);
     assert.equal(await page.locator('.wk-menu [aria-current="page"]').innerText(), 'Overview');
@@ -209,7 +219,7 @@ test('the Workspace on a phone, for an admin', { skip: !(await available()) }, a
 
   await t.test('Members, Settings and Tools, from the menu; the title says which', async () => {
     for (const [label, sel] of [['Members', '.acct-members-list li'], ['Site settings', '.wk-body .acct-list li'], ['Tools', '.tools-page']]) {
-      await page.locator('.wk-menu-btn').tap();
+      await page.locator('.ph-trail-btn').tap();
       await page.locator('.wk-menu [role="menuitem"]', { hasText: label }).tap();
       await page.locator(sel).first().waitFor();
       assert.equal(await page.locator('.wk-titles h1').innerText(), label);
@@ -231,6 +241,9 @@ test('the Workspace on the desktop: a button of the rail, once an admin is signe
   await button.click();
   await page.locator('.wk-page.is-overview .wk-tile').first().waitFor();
   await shot(page, 'workspace-desktop');
+  assert.ok((await page.locator('.wk-crumb').boundingBox()).width <= 1, 'the tab already says "Workspace": the crumb is for a screen reader only');
+  await page.locator('.wk-bar').nth(2).hover();
+  assert.equal(await page.locator('.wk-bar.is-on').count(), 1, 'the bar pointed at is read out');
   await page.locator('.wk-menu-btn').click();
   assert.equal(await page.locator('.wk-menu [role="menuitem"]', { hasText: 'Site settings' }).count(), 0, 'site settings are the owners\'');
   await shot(page, 'workspace-menu-desktop');

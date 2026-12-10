@@ -2141,6 +2141,27 @@ span.wk-crumb { cursor: default; }
   box-shadow: 0 16px 44px rgb(0 0 0 / .28); display: flex; flex-direction: column;
 }
 .wk-menu[hidden] { display: none; }
+/* Opened from the phone's bar: under that button, at the top right. */
+.wk-menu.is-docked { position: fixed; top: calc(var(--ph-top, 0px) + 46px); left: auto; right: 12px; z-index: 60; max-height: calc(100dvh - var(--ph-top, 0px) - 140px); overflow-y: auto; }
+/* The page's own title says what the tab already says: kept for whoever
+   reads it aloud, not shown twice. The Workspace keeps its way back. */
+.doc.account > h1, .doc.contact > h1, h1.inline-title, .doc.wk-page span.wk-crumb {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+/* The app in the stores (features/account). */
+.acct-stores { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--border); }
+.acct-stores h2 { margin: 0 0 4px; }
+.acct-store-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.acct-store {
+  display: inline-flex; align-items: center; gap: 10px; min-width: 168px; padding: 8px 16px 8px 12px; box-sizing: border-box;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--bg-secondary); color: var(--text-normal); text-decoration: none;
+}
+.doc a.acct-store, .doc a.acct-store:visited { color: var(--text-normal); text-decoration: none; }
+.acct-store:hover { border-color: var(--text-muted); }
+.acct-store svg { width: 26px; height: 26px; flex: 0 0 auto; }
+.acct-store span { display: flex; flex-direction: column; line-height: 1.15; }
+.acct-store small { color: var(--text-muted); font-size: 11px; }
+.acct-store b { font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
 .wk-menu-group { padding: 10px 10px 4px 38px; color: var(--text-muted); font: 600 11px var(--font-ui); letter-spacing: .06em; text-transform: uppercase; }
 .wk-menu-item {
   display: flex; align-items: center; gap: 8px; width: 100%; min-height: 42px; padding: 0 10px; border: 0; border-radius: 10px;
@@ -2173,18 +2194,32 @@ button.wk-tile { cursor: pointer; }
 .wk-card { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; min-width: 0; }
 .wk-card h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .wk-bars { height: 150px; display: flex; align-items: flex-end; gap: 6px; border-bottom: 1px solid var(--border); }
-.wk-bar { flex: 1; height: 100%; display: flex; align-items: flex-end; min-width: 2px; }
+.wk-bars.is-numbered { height: 168px; padding-top: 18px; box-sizing: border-box; }
+.wk-bar { flex: 1; height: 100%; display: flex; align-items: flex-end; min-width: 2px; cursor: default; }
+.wk-bar-col { position: relative; width: 100%; min-height: 2px; display: flex; }
+.wk-bar-n { position: absolute; bottom: 100%; left: 0; right: 0; padding-bottom: 3px; text-align: center; color: var(--text-muted); font: 600 11.5px/1.2 var(--font-ui); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wk-bar.is-on .wk-bar-n { color: var(--text-normal); }
 .wk-bar-stack { width: 100%; min-height: 2px; display: flex; flex-direction: column-reverse; border-radius: 4px 4px 0 0; overflow: hidden; background: var(--bg-hover); }
+.wk-bars:hover .wk-bar:not(.is-on) .wk-bar-stack, .wk-bars:has(.is-on):active .wk-bar:not(.is-on) .wk-bar-stack { opacity: .55; }
+.wk-readout { margin: -4px 0 0; min-height: 1.4em; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; color: var(--text-muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.wk-readout b { color: var(--text-normal); font-weight: 600; }
+.wk-readout-p { display: inline-flex; align-items: center; gap: 5px; }
+.wk-readout-p i { display: block; width: 8px; height: 8px; border-radius: 2px; }
 .wk-bar-stack i { display: block; flex: 1 1 0; min-height: 1px; }
 .wk-legend i { display: block; }
 .wk-bar-days { display: flex; justify-content: space-between; color: var(--text-muted); font-size: 12px; }
+/* A week: each day under its own bar. */
+.wk-bar-days.is-each { gap: 6px; }
+.wk-bar-days.is-each span { flex: 1 1 0; min-width: 0; text-align: center; overflow: hidden; }
 .wk-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--text-muted); font-size: 12px; }
 .wk-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.wk-legend b { color: var(--text-normal); font-weight: 600; font-variant-numeric: tabular-nums; }
+.wk-legend .wk-legend-note { color: var(--text-faint, var(--text-muted)); }
 .wk-legend i { width: 10px; height: 10px; border-radius: 3px; }
-:is(.wk-bar-stack, .wk-legend) .is-android { background: #7c3aed; }
-:is(.wk-bar-stack, .wk-legend) .is-ios { background: #a98bf5; }
-:is(.wk-bar-stack, .wk-legend) .is-web { background: #2bb0b3; }
-:is(.wk-bar-stack, .wk-legend) .is-desktop { background: #e0a04a; }
+:is(.wk-bar-stack, .wk-legend, .wk-readout) .is-android { background: #7c3aed; }
+:is(.wk-bar-stack, .wk-legend, .wk-readout) .is-ios { background: #a98bf5; }
+:is(.wk-bar-stack, .wk-legend, .wk-readout) .is-web { background: #2bb0b3; }
+:is(.wk-bar-stack, .wk-legend, .wk-readout) .is-desktop { background: #e0a04a; }
 .wk-meters { display: grid; grid-template-columns: minmax(0, 1fr) 70px auto; gap: 8px 10px; align-items: center; font-size: 13px; }
 .wk-meters > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wk-meters > i { display: block; height: 6px; border-radius: 3px; background: var(--bg-hover); overflow: hidden; }

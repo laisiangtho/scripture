@@ -57,8 +57,11 @@ export default {
           paint();
           // Signed out, or no longer an admin, since the page was opened.
           const off = account.onChange(() => (may() ? badge() : fill(el)));
-          return () => { off(); page = null; };
+          return () => { off(); page = null; toggle = null; };
         },
+        // On a phone the menu's button stands at the top, opposite Back,
+        // where the bar has room for it; the page's own one is hidden there.
+        trail: () => ({ label: L('ws.menu'), icon: 'lines', badge: account.member?.unread ?? 0, run: (button) => toggle?.(button) }),
       });
       registry.command({ id: 'workspace', title: L('doc.workspace'), icon: 'briefcase', ribbon: true, opens: 'workspace', run: () => shell.openDoc('workspace') });
       shell.refreshCommands();
@@ -83,6 +86,8 @@ export default {
       ];
     }
     let current = null;
+    /** Opens or closes the menu, under the button that asked (the page's own, or the phone bar's). */
+    let toggle = null;
 
     function paint() {
       if (!page || !may()) return;
@@ -105,18 +110,23 @@ export default {
         tools);
       fill(page, h('section', { class: `doc wk-page is-${open.id}` }, head, menu, body));
 
-      const close = () => { menu.hidden = true; menuButton.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', outside, true); };
-      const outside = (e) => { if (!menu.contains(e.target) && !menuButton.contains(e.target)) close(); };
-      menuButton.addEventListener('click', () => {
+      let opener = menuButton;
+      const close = () => { menu.hidden = true; opener.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', outside, true); };
+      const outside = (e) => { if (!menu.contains(e.target) && !opener.contains(e.target)) close(); };
+      toggle = (button) => {
         if (!menu.hidden) { close(); return; }
+        opener = button;
+        // From the phone bar the menu hangs under that button, at the top right.
+        menu.classList.toggle('is-docked', button !== menuButton);
         fillMenu(menu, all, open, (id) => { close(); go(id); });
         menu.hidden = false;
-        menuButton.setAttribute('aria-expanded', 'true');
+        opener.setAttribute('aria-expanded', 'true');
         document.addEventListener('pointerdown', outside, true);
         menu.querySelector('[aria-current="page"], [role="menuitem"]')?.focus({ preventScroll: true });
-      });
+      };
+      menuButton.addEventListener('click', () => toggle(menuButton));
       menu.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') { close(); menuButton.focus(); return; }
+        if (e.key === 'Escape') { close(); opener.focus(); return; }
         if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
         e.preventDefault();
         const items = [...menu.querySelectorAll('[role="menuitem"]')];
@@ -173,6 +183,49 @@ export default {
       account.stats(period).then((s) => fill(el, overview(s)), (err) => fill(el, h('p', { class: 'acct-note' }, err.message)));
     }
 
+    /** "Thu 10 Dec": a day of the counts (UTC days, "2026-12-10"). */
+    const dayName = (day) => new Date(Date.parse(day)).toLocaleDateString(currentLocale(), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+    /**
+     * Devices a day, a bar each, a colour each platform. The number stands
+     * over each bar while there is room for it (a week); the line under the
+     * title reads the day pointed at or tapped, the last day until then;
+     * the legend has each platform's devices over the whole period.
+     */
+    function devicesChart(s, most) {
+      const totals = s.daily.map((d) => PLATFORMS.reduce((a, p) => a + d.devices[p], 0));
+      const numbered = s.daily.length <= 14;
+      const readout = h('p', { class: 'wk-readout', 'aria-live': 'polite' });
+      const read = (i) => {
+        const d = s.daily[i];
+        if (!d) { readout.textContent = ''; return; }
+        fill(readout, h('b', {}, dayName(d.day)), h('span', {}, L('ws.devicesN', { n: nf(totals[i]) })),
+          ...PLATFORMS.filter((p) => d.devices[p]).map((p) => h('span', { class: 'wk-readout-p' }, h('i', { class: `is-${p}` }), nf(d.devices[p]))));
+        bars.querySelectorAll('.wk-bar').forEach((bar, at) => bar.classList.toggle('is-on', at === i));
+      };
+      const bars = h('div', { class: `wk-bars${numbered ? ' is-numbered' : ''}`, role: 'img', 'aria-label': L('ws.devicesByDay') }, s.daily.map((d, i) => h('div', {
+        class: 'wk-bar', 'data-i': String(i), title: `${dayName(d.day)}: ${nf(totals[i])}`,
+      }, h('div', { class: 'wk-bar-col', style: { height: `${(totals[i] / most) * 100}%` } },
+        numbered ? h('b', { class: 'wk-bar-n' }, nf(totals[i])) : null,
+        h('div', { class: 'wk-bar-stack' },
+          PLATFORMS.map((p) => (d.devices[p] ? h('i', { class: `is-${p}`, style: { flexGrow: String(d.devices[p]) } }) : null)))))));
+      const at = (e) => e.target.closest?.('.wk-bar')?.dataset.i;
+      bars.addEventListener('pointerover', (e) => { const i = at(e); if (i != null) read(Number(i)); });
+      bars.addEventListener('click', (e) => { const i = at(e); if (i != null) read(Number(i)); });
+      bars.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') read(s.daily.length - 1); });
+      // The legend's numbers: devices a day on average, as the tile above counts them.
+      const days = Math.max(1, s.days);
+      const sum = Object.fromEntries(PLATFORMS.map((p) => [p, Math.round(s.daily.reduce((a, d) => a + d.devices[p], 0) / days)]));
+      read(s.daily.length - 1);
+      return h('section', { class: 'wk-card' },
+        h('h2', {}, L('ws.devicesByDay')),
+        readout,
+        bars,
+        h('div', { class: `wk-bar-days${s.daily.length <= 7 ? ' is-each' : ''}` }, s.daily.length <= 7 ? s.daily.map((d) => h('span', {}, dates.weekday(Date.parse(d.day)))) : [h('span', {}, dayName(s.daily[0]?.day ?? s.from)), h('span', {}, dayName(s.daily.at(-1)?.day ?? s.to))]),
+        h('div', { class: 'wk-legend' }, PLATFORMS.map((p) => h('span', {}, h('i', { class: `is-${p}` }), L(`ws.platform.${p}`), h('b', {}, nf(sum[p])))),
+          s.days > 1 ? h('span', { class: 'wk-legend-note' }, L('ws.aDayAverage')) : null));
+    }
+
     /** An interface language by its name: the app's own, else the system's, else the code. */
     function languageName(code) {
       const own = locales().find((l) => l.code === code)?.name;
@@ -209,16 +262,7 @@ export default {
           tile(L('ws.downloads'), nf(s.totals.downloads), s.totals.translations ? L('ws.acrossN', { n: s.totals.translations }) : null),
           tile(L('ws.inbox'), unread ? L('ws.nNew', { n: unread }) : L('ws.noneNewShort'), L('ws.openInbox'), { cls: 'wk-tile-inbox', onclick: () => go('inbox') })),
         h('div', { class: 'wk-row2' },
-          h('section', { class: 'wk-card' },
-            h('h2', {}, L('ws.devicesByDay')),
-            h('div', { class: 'wk-bars', role: 'img', 'aria-label': L('ws.devicesByDay') }, s.daily.map((d) => {
-              const total = PLATFORMS.reduce((a, p) => a + d.devices[p], 0);
-              return h('div', { class: 'wk-bar', title: `${d.day}: ${nf(total)}` },
-                h('div', { class: 'wk-bar-stack', style: { height: `${(total / most) * 100}%` } },
-                  PLATFORMS.map((p) => (d.devices[p] ? h('i', { class: `is-${p}`, style: { flexGrow: String(d.devices[p]) } }) : null))));
-            })),
-            h('div', { class: 'wk-bar-days' }, s.daily.length <= 7 ? s.daily.map((d) => h('span', {}, dates.weekday(Date.parse(d.day)))) : [h('span', {}, s.from), h('span', {}, s.to)]),
-            h('div', { class: 'wk-legend' }, PLATFORMS.map((p) => h('span', {}, h('i', { class: `is-${p}` }), L(`ws.platform.${p}`))))),
+          devicesChart(s, most),
           h('section', { class: 'wk-card' },
             h('h2', {}, L('ws.readMost')),
             s.reading.length
