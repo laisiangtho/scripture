@@ -28,7 +28,7 @@ binding = "ASSETS"
 not_found_handling = "none"
 # The Worker answers these; every other path is a file of the build, served
 # with the headers in dist/web/_headers (scripts/web-headers.mjs).
-run_worker_first = ["/health", "/link", "/contact", "/api/*"]
+run_worker_first = ["/health", "/link", "/contact", "/account", "/api/*"]
 
 [vars]
 ENV_NAME = "local"
