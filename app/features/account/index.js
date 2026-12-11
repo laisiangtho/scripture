@@ -108,7 +108,8 @@ export default {
     const query = new URLSearchParams(window.location.search);
     const failed = query.get('account');
     const missing = query.get('missing');
-    const reopen = query.get('doc') === 'account';
+    // The website's /account (the privacy page's way to deleting one) opens it too.
+    const reopen = query.get('doc') === 'account' || (!account.app && window.location.pathname === '/account');
     if (failed || missing || reopen) {
       for (const key of ['account', 'missing', 'doc']) query.delete(key);
       const clean = `${window.location.pathname}${query.size ? `?${query}` : ''}${window.location.hash}`;

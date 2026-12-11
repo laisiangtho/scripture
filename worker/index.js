@@ -51,9 +51,9 @@ export default {
       if (request.method !== 'GET' && request.method !== 'HEAD') return json({ error: { code: 'bad_request', message: 'GET /health' } }, { status: 405 });
       return json({ ok: true, version: VERSION, env: env.ENV_NAME ?? 'unknown', accounts: Boolean(env.APP) });
     }
-    // The app's page answers /link and /contact; the app reads which from
-    // the address.
-    if ((pathname === '/link' || pathname === '/contact') && (request.method === 'GET' || request.method === 'HEAD')) {
+    // The app's page answers /link, /contact and /account; the app reads
+    // which from the address.
+    if ((pathname === '/link' || pathname === '/contact' || pathname === '/account') && (request.method === 'GET' || request.method === 'HEAD')) {
       return env.ASSETS.fetch(new Request(new URL('/', url), request));
     }
     if (pathname === '/api' || pathname.startsWith('/api/')) {
