@@ -157,6 +157,19 @@ export const COMMANDS = Object.freeze([
     argv: (v, apply) => ['scripts/play-release.mjs', 'resume', '--track', String(v.track), ...(apply ? ['--apply'] : [])],
     summary: (v, apply) => `Google · release ▸ resume on ${TRACK_NAMES[String(v.track)]}${mode(apply)}`,
   },
+  {
+    words: ['google', 'listing'],
+    title: 'The store listing from store/play/',
+    runs: 'linux',
+    secrets: PLAY,
+    changes: true,
+    fields: {
+      part: { type: 'choice', choices: ['all', 'texts', 'screenshots', 'icon', 'feature'], default: 'all', label: 'What to send' },
+      language: { type: 'text', max: 10, default: 'all', label: 'Language', help: 'all, or a code such as en-US' },
+    },
+    argv: (v, apply) => ['scripts/play-listing.mjs', '--only', String(v.part), '--language', String(v.language), ...(apply ? ['--apply'] : [])],
+    summary: (v, apply) => `Google · listing ▸ ${v.part}${v.language !== 'all' ? ` (${v.language})` : ''}${mode(apply)}`,
+  },
   // App Store
   {
     words: ['apple', 'status'],
@@ -167,6 +180,16 @@ export const COMMANDS = Object.freeze([
     fields: {},
     argv: () => ['scripts/app-store.mjs', 'status'],
     summary: () => 'Apple · status',
+  },
+  {
+    words: ['apple', 'listing'],
+    title: 'The version being prepared, from store/app-store/',
+    runs: 'linux',
+    secrets: APPLE,
+    changes: true,
+    fields: { part: { type: 'choice', choices: ['all', 'texts', 'screenshots'], default: 'all', label: 'What to send' } },
+    argv: (v, apply) => ['scripts/app-store.mjs', 'listing', '--only', String(v.part), ...(apply ? ['--apply'] : [])],
+    summary: (v, apply) => `Apple · listing ▸ ${v.part}${mode(apply)}`,
   },
   {
     words: ['apple', 'build', 'testflight'],

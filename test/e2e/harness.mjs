@@ -57,7 +57,7 @@ export async function available() {
   return { ok: true };
 }
 
-function chromiumPath() {
+export function chromiumPath() {
   const candidates = [
     process.env.CHROMIUM_PATH,
     '/usr/bin/chromium',

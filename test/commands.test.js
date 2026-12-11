@@ -41,6 +41,7 @@ test('a line built from values is read back the same', () => {
     for (const [name, field] of Object.entries(command.fields)) {
       values[name] = field.choices ? field.choices.at(-1) : field.type === 'text' ? 'a "quoted" word' : field.min ?? 1;
       if (name === 'email') values[name] = 'reader@example.test';
+      if (field.type === 'text' && field.max !== undefined && values[name].length > field.max) values[name] = 'a "b" c'.slice(0, field.max);
     }
     const back = parse(line(command, values, command.changes, 'ab12'));
     assert.equal(back.command, command);

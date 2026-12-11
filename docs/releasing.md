@@ -210,7 +210,9 @@ fields:
 | `google release promote --from internal --to production --rollout 20 --apply` | A tested release onto another track, to a share of users first |
 | `google release rollout --track production --rollout 50 --apply` | A staged rollout widened; 100 completes it |
 | `google release halt` / `resume` `--track production --apply` | A staged rollout stopped, or started again |
+| `google listing --part texts --apply` | The listing from `store/play/<language>/` (`--part all|texts|screenshots|icon|feature`, `--language en-US`) |
 | `apple status` | The App Store versions and the newest builds |
+| `apple listing --part texts --apply` | Texts and screenshots from `store/app-store/en-US/`, onto the version being prepared (made when there is none) |
 | `apple build testflight` | The iOS app, to TestFlight |
 | `apple review build --apply` | The newest processed build chosen for the version being prepared (made when there is none) |
 | `apple review submit --apply` | That version sent for review, released by hand once approved |
@@ -227,6 +229,19 @@ given only the secrets that command names: the store ones from the
 repository, the Cloudflare ones from the `beta` environment. The same
 commands run by hand: `node scripts/run.mjs "google status"`, with the
 secrets in the environment.
+
+### The store listings
+
+The listings are kept in the repository, in `store/`: each store's texts as
+plain files and its pictures as PNG, sent by `google listing` and `apple
+listing` (`scripts/play-listing.mjs`, `scripts/app-store.mjs`; the files and
+each store's limits are listed at the top of each). A file left out leaves
+that part as the store has it. The screenshots are taken of the app itself,
+with real translations from the catalog, by `node scripts/store-shots.mjs`
+(after `npm run build`; `--only <set>` for one set). The feature graphic and
+the Play icon are drawn by `node scripts/store-art.mjs`. The App Privacy
+answers (Apple) and the Data safety form (Play) stay in each store's own
+console.
 
 **Tools**, a page of the app for admins and owners (`app/features/tools`),
 builds these lines from forms: the tool, the task, its fields, and Check only

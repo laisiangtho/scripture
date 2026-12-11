@@ -1,0 +1,7 @@
+Lai Siangtho is made again, from one codebase:
+• Any number of translations side by side
+• Search across the whole Bible, with instant suggestions
+• Strong's numbers and word study, where a translation has them
+• Bookmarks, highlights and notes, with an optional account to keep them across devices
+• Text from small to very large, light and dark
+Translations, bookmarks and notes kept by the earlier version can be brought over on the first start.
