@@ -6,12 +6,18 @@
  * review). Standard library only.
  *
  *   node scripts/app-store.mjs status
+ *   node scripts/app-store.mjs listing [--only texts|screenshots] [--apply]
  *   node scripts/app-store.mjs build [--build 203] [--apply]
  *   node scripts/app-store.mjs submit [--release manual|after-approval] [--apply]
  *   node scripts/app-store.mjs release [--apply]
  *
  *   status    the app's versions and their state, the newest builds and
  *             their processing. Changes nothing.
+ *   listing   the version being prepared given the texts and screenshots of
+ *             store/app-store/en-US/ (below); a version is made for the
+ *             newest build's version number when none is being prepared.
+ *             Only what differs is sent: a screenshot set is replaced
+ *             whole, in file-name order, when its pictures differ (MD5).
  *   build     the newest processed build (or --build, its build number)
  *             chosen for the version being prepared; a version is made for
  *             that build's version number when none is being prepared.
@@ -20,15 +26,52 @@
  *             is (after-approval).
  *   release   the approved version (waiting for its developer) released.
  *
- * The listing's texts and screenshots are kept in App Store Connect.
+ *   store/app-store/en-US/
+ *     name.txt               at most 30 characters   (the app's information)
+ *     subtitle.txt           at most 30              (the app's information)
+ *     privacy-url.txt                                (the app's information)
+ *     description.txt        at most 4000
+ *     keywords.txt           at most 100, commas between
+ *     promotional-text.txt   at most 170 (changeable at any time)
+ *     support-url.txt, marketing-url.txt
+ *     whats-new.txt          at most 4000 (not for a first version)
+ *     iphone-6.9/*.png       1320×2868 (or 1290×2796), up to 10
+ *     ipad-13/*.png          2064×2752 (or 2048×2732), up to 10
+ *   A file left out leaves that field as App Store Connect has it. The
+ *   screenshots are taken of the app by scripts/store-shots.mjs.
+ *
  * Without --apply each command prints what it would change and changes
  * nothing.
  */
-import { sign } from 'node:crypto';
+import { createHash, sign } from 'node:crypto';
+import { readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { result } from './lib/result.mjs';
 
 const BUNDLE = 'zotune.willsol.zo.laisiangtho';
 const API = 'https://api.appstoreconnect.apple.com/v1';
+const ROOT = new URL('../store/app-store/', import.meta.url).pathname;
+const LOCALE = 'en-US';
+/** Texts of the version's localization: file, field, longest. */
+const VERSION_TEXTS = /** @type {const} */ ([
+  ['description.txt', 'description', 4000],
+  ['keywords.txt', 'keywords', 100],
+  ['promotional-text.txt', 'promotionalText', 170],
+  ['support-url.txt', 'supportUrl', 255],
+  ['marketing-url.txt', 'marketingUrl', 255],
+  ['whats-new.txt', 'whatsNew', 4000],
+]);
+/** Texts of the app's information localization. */
+const INFO_TEXTS = /** @type {const} */ ([
+  ['name.txt', 'name', 30],
+  ['subtitle.txt', 'subtitle', 30],
+  ['privacy-url.txt', 'privacyPolicyUrl', 255],
+]);
+/** Screenshot folders: App Store Connect's display type, the sizes it takes. */
+const SHOTS = {
+  'iphone-6.9': { type: 'APP_IPHONE_67', sizes: ['1320x2868', '1290x2796'] },
+  'ipad-13': { type: 'APP_IPAD_PRO_3GEN_129', sizes: ['2064x2752', '2048x2732'] },
+};
 /** The versions that can still be changed. */
 const EDITABLE = ['PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'REJECTED', 'METADATA_REJECTED', 'INVALID_BINARY'];
 const args = process.argv.slice(2);
@@ -46,7 +89,7 @@ function fail(message) {
   process.exit(1);
 }
 
-if (!['status', 'build', 'submit', 'release'].includes(command)) fail('usage: node scripts/app-store.mjs status | build [--build N] | submit [--release manual|after-approval] | release [--apply]');
+if (!['status', 'listing', 'build', 'submit', 'release'].includes(command)) fail('usage: node scripts/app-store.mjs status | listing [--only texts|screenshots] | build [--build N] | submit [--release manual|after-approval] | release [--apply]');
 
 /** A token for the API: a JWT the key signs (ES256), good for 20 minutes. */
 function token() {
@@ -139,6 +182,150 @@ async function prepared(make) {
     body: { data: { type: 'appStoreVersions', attributes: { platform: 'IOS', versionString: make, releaseType: 'MANUAL' }, relationships: { app: { data: { type: 'apps', id: app.id } } } } },
   });
   return made.data;
+}
+
+if (command === 'listing') {
+  const only = option('--only');
+  if (only && !['texts', 'screenshots', 'all'].includes(only)) fail(`--only "${only}": texts or screenshots`);
+  const dir = join(ROOT, LOCALE);
+  const files = await readdir(dir).catch(() => fail(`no folder ${dir}`));
+  /** @param {string} file @param {number} max */
+  const text = async (file, max) => {
+    if (!files.includes(file)) return undefined;
+    const t = (await readFile(join(dir, file), 'utf8')).trim();
+    if (!t) fail(`${LOCALE}/${file} is empty`);
+    if ([...t].length > max) fail(`${LOCALE}/${file} has ${[...t].length} characters; the App Store takes at most ${max}`);
+    return t;
+  };
+  // The version being prepared; made, for the newest processed build's
+  // version number, when there is none.
+  let version = await editable();
+  if (!version) {
+    const newest = (await builds()).find((/** @type {any} */ b) => b.attributes.processingState === 'VALID');
+    if (!newest) fail('No version is being prepared, and no processed build gives a version number for one');
+    version = await prepared(await buildVersion(newest));
+  }
+  let changes = 0;
+
+  if (only !== 'screenshots') {
+    // The app's information: name, subtitle, privacy policy.
+    const infos = (await call('Reading the app information', `/apps/${app.id}/appInfos`)).data ?? [];
+    const info = infos.find((/** @type {any} */ i) => !['READY_FOR_DISTRIBUTION', 'REPLACED_WITH_NEW_INFO'].includes(i.attributes.state ?? i.attributes.appStoreState)) ?? infos[0];
+    const infoLoc = (await call('Reading its languages', `/appInfos/${info.id}/appInfoLocalizations`)).data.find((/** @type {any} */ l) => l.attributes.locale === LOCALE);
+    /** @type {Record<string, string>} */
+    const infoChange = {};
+    for (const [file, field, max] of INFO_TEXTS) {
+      const t = await text(file, max);
+      if (t !== undefined && infoLoc?.attributes[field] !== t) infoChange[field] = t;
+    }
+    if (Object.keys(infoChange).length) {
+      changes++;
+      console.log(`app information (${LOCALE}): ${Object.keys(infoChange).join(', ')}`);
+      for (const [field, t] of Object.entries(infoChange)) console.log(`  ${field}: ${infoLoc?.attributes[field] ?? '(none)'}  →  ${t}`);
+      if (apply) {
+        if (!infoLoc) fail(`the app information has no ${LOCALE} language to change`);
+        await call('Changing the app information', `/appInfoLocalizations/${infoLoc.id}`, { method: 'PATCH', body: patch('appInfoLocalizations', infoLoc.id, infoChange) });
+      }
+    }
+  }
+
+  if (!version) {
+    console.log(`Dry run: ${changes} change(s) to the app information; the version's texts and screenshots follow once it exists. Add --apply.`);
+    process.exit(0);
+  }
+  console.log(`version ${version.attributes.versionString} (${state(version)})`);
+  const locs = (await call('Reading the version\'s languages', `/appStoreVersions/${version.id}/appStoreVersionLocalizations`)).data ?? [];
+  let loc = locs.find((/** @type {any} */ l) => l.attributes.locale === LOCALE);
+
+  if (only !== 'screenshots') {
+    /** @type {Record<string, string>} */
+    const change = {};
+    const first = (await versions()).length === 1;
+    for (const [file, field, max] of VERSION_TEXTS) {
+      if (field === 'whatsNew' && first) continue;
+      const t = await text(file, max);
+      if (t !== undefined && loc?.attributes[field] !== t) change[field] = t;
+    }
+    if (Object.keys(change).length) {
+      changes++;
+      console.log(`version texts (${LOCALE}): ${Object.keys(change).join(', ')}`);
+      if (apply) {
+        if (loc) await call('Changing the version texts', `/appStoreVersionLocalizations/${loc.id}`, { method: 'PATCH', body: patch('appStoreVersionLocalizations', loc.id, change) });
+        else
+          loc = (
+            await call('Adding the version language', '/appStoreVersionLocalizations', {
+              method: 'POST',
+              body: { data: { type: 'appStoreVersionLocalizations', attributes: { locale: LOCALE, ...change }, relationships: { appStoreVersion: { data: { type: 'appStoreVersions', id: version.id } } } } },
+            })
+          ).data;
+      }
+    }
+  }
+
+  if (only !== 'texts') {
+    if (!loc) fail(`version ${version.attributes.versionString} has no ${LOCALE} language for screenshots yet: send the texts first`);
+    const sets = (await call('Reading the screenshot sets', `/appStoreVersionLocalizations/${loc.id}/appScreenshotSets?include=appScreenshots&limit=50`)).data ?? [];
+    for (const [folder, { type, sizes }] of Object.entries(SHOTS)) {
+      if (!files.includes(folder)) continue;
+      const names = (await readdir(join(dir, folder))).filter((f) => /\.png$/i.test(f)).sort();
+      if (!names.length || names.length > 10) fail(`${LOCALE}/${folder} holds ${names.length} pictures; the App Store takes 1–10`);
+      const pictures = await Promise.all(
+        names.map(async (name) => {
+          const data = await readFile(join(dir, folder, name));
+          const size = `${data.readUInt32BE(16)}x${data.readUInt32BE(20)}`;
+          if (!sizes.includes(size)) fail(`${LOCALE}/${folder}/${name} is ${size}; ${type} takes ${sizes.join(' or ')}`);
+          return { name, data, md5: createHash('md5').update(data).digest('hex') };
+        }),
+      );
+      let set = sets.find((/** @type {any} */ x) => x.attributes.screenshotDisplayType === type);
+      const now = set ? ((await call('Reading the screenshots', `/appScreenshotSets/${set.id}/appScreenshots?limit=10`)).data ?? []) : [];
+      const same = now.length === pictures.length && now.every((/** @type {any} */ x, /** @type {number} */ i) => x.attributes.sourceFileChecksum === pictures[i].md5);
+      if (same) continue;
+      changes++;
+      console.log(`${folder}: ${pictures.length} screenshots (now ${now.length})`);
+      if (!apply) continue;
+      if (!set)
+        set = (
+          await call(`Making the ${type} set`, '/appScreenshotSets', {
+            method: 'POST',
+            body: { data: { type: 'appScreenshotSets', attributes: { screenshotDisplayType: type }, relationships: { appStoreVersionLocalization: { data: { type: 'appStoreVersionLocalizations', id: loc.id } } } } },
+          })
+        ).data;
+      for (const x of now) await call('Removing a screenshot', `/appScreenshots/${x.id}`, { method: 'DELETE' });
+      for (const p of pictures) {
+        const made = (
+          await call(`Reserving ${p.name}`, '/appScreenshots', {
+            method: 'POST',
+            body: { data: { type: 'appScreenshots', attributes: { fileName: p.name, fileSize: p.data.length }, relationships: { appScreenshotSet: { data: { type: 'appScreenshotSets', id: set.id } } } } },
+          })
+        ).data;
+        for (const op of made.attributes.uploadOperations) {
+          const res = await fetch(op.url, {
+            method: op.method,
+            headers: Object.fromEntries(op.requestHeaders.map((/** @type {{ name: string, value: string }} */ h) => [h.name, h.value])),
+            body: p.data.subarray(op.offset, op.offset + op.length),
+          });
+          if (!res.ok) fail(`Uploading ${p.name}: ${res.status} ${await res.text()}`);
+        }
+        await call(`Finishing ${p.name}`, `/appScreenshots/${made.id}`, { method: 'PATCH', body: patch('appScreenshots', made.id, { uploaded: true, sourceFileChecksum: p.md5 }) });
+      }
+      console.log(`${folder}: sent; Apple processes them in a few minutes`);
+    }
+  }
+  if (only !== 'texts' && loc) {
+    // Sets of older sizes, carried over from an earlier version: removed,
+    // so the App Store scales the 6.9" and 13" pictures down instead of
+    // showing old ones.
+    const ours = Object.values(SHOTS).map((x) => x.type);
+    const sets = (await call('Reading the screenshot sets', `/appStoreVersionLocalizations/${loc.id}/appScreenshotSets?limit=50`)).data ?? [];
+    for (const set of sets.filter((/** @type {any} */ x) => !ours.includes(x.attributes.screenshotDisplayType) && /^APP_(IPHONE|IPAD)/.test(x.attributes.screenshotDisplayType))) {
+      changes++;
+      console.log(`${set.attributes.screenshotDisplayType}: ${apply ? 'removed' : 'would be removed'} (an older size; scaled from ours instead)`);
+      if (apply) await call(`Removing the ${set.attributes.screenshotDisplayType} set`, `/appScreenshotSets/${set.id}`, { method: 'DELETE' });
+    }
+  }
+  console.log(apply ? `Done: ${changes} change(s).` : `Dry run: ${changes} change(s); nothing sent. Add --apply.`);
+  process.exit(0);
 }
 
 if (command === 'build') {

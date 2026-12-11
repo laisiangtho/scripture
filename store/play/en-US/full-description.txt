@@ -1,0 +1,18 @@
+Lai Siangtho is 'the Holy Bible' app, and the continuous version of what we have released in 2008. It has been made again from one codebase that runs on Android, the web and the desktop.
+
+64 translations in 29 languages, and more come to the catalog over time: Tedim, Sizang, Paite, Falam, Hakha, Mizo, Mara, Matu, Zo and Thadou; four Burmese translations; Jinghpaw; 21 in English; and Danish, Norwegian, Swedish, Finnish, French, German, Spanish, Hebrew, Arabic, Hindi, Tamil, Thai, Chinese, Japanese, Korean and Tagalog. Each is read in its own script.
+
+FEATURES
+• Parallel: any number of translations side by side
+• Offline: a translation, once on the device, is read without a connection
+• Search, with instant suggestions and results, across the whole Bible
+• Strong's numbers and word study in the Hebrew and Greek, where a translation has them
+• Bookmarks, highlights and notes to verses
+• Text size from small to very large, light and dark
+• No account needed to read. Signing in (Google, GitHub or Apple) is there only to keep the same notes across devices
+• No ads, free, and open source
+
+LAI SIANGTHO
+"Lai Siangtho" means "the Holy Bible" in Zolai, the written language of the Zomi people of Myanmar and India, known also as Chin, Tedim, Falam, Hakha, Paite, Mizo, Kuki and many more. Each has its own dialect and tradition, and many read one another's. This is where Lai Siangtho is needed.
+
+As it is active in development, please feel free to rate and write your review, so that we can bring a better Bible app, or write to us through the contact page in the app.
