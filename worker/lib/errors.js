@@ -3,7 +3,7 @@
  * without reading the message; nothing is swallowed.
  */
 
-/** @typedef {'bad_request' | 'unauthorized' | 'forbidden' | 'not_found' | 'conflict' | 'unavailable' | 'internal'} ErrorCode */
+/** @typedef {'bad_request' | 'unauthorized' | 'forbidden' | 'not_found' | 'conflict' | 'rate_limited' | 'unavailable' | 'internal'} ErrorCode */
 
 export const STATUS = Object.freeze({
   bad_request: 400,
@@ -11,6 +11,7 @@ export const STATUS = Object.freeze({
   forbidden: 403,
   not_found: 404,
   conflict: 409,
+  rate_limited: 429,
   unavailable: 503,
   internal: 500,
 });

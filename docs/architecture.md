@@ -1,6 +1,6 @@
 # Lai Siangtho — Phase 2 Architecture
 
-Status: the Phase 1 feature set and its shell behaviour are ported, and Phase 2 now goes past them (26.09.26.4) — see README.md for commands and layout. Phase 1 single-file `index.html` is preserved as git tag `v0.2.0`; Phase 2 intentionally drops the single-file / no-build-tools constraint.
+Status: the Phase 1 feature set and its shell behaviour are ported, and Phase 2 now goes past them (26.09.26.4) — see docs/README.md for commands and layout. Phase 1 single-file `index.html` is preserved as git tag `v0.2.0`; Phase 2 intentionally drops the single-file / no-build-tools constraint.
 
 Targets: web (PWA over HTTPS) and the app (Tauri: Windows, macOS, Linux, Android, iOS), sharing one UI codebase. The app replaced an Electron desktop build on 2026-11-30; section 9 says why and what changed.
 
@@ -452,7 +452,7 @@ Two rules keep the rest honest. A stored id this build no longer has is dropped 
 
 ## 3d. Workspace, source mode and chrome
 
-- **Versioning**: `yy.mm.dd.build`. `scripts/version.mjs` writes `app/version.js` (display, and what the updater compares), `package.json` and `tauri.conf.json` (`yy.m.d`, the semver npm and the installers need), and the stores' build number, `yymmddbb`, into `bundle.android.versionCode` and `bundle.iOS.bundleVersion`. The Linux packages and the updater's manifest carry the build in semver's build metadata (`26.10.18+2`), which dpkg and rpm order after the day's earlier builds. The version appears in Settings, in the About command and in the export envelope.
+- **Versioning**: `yy.mm.dd.build`. `package.json` is the source, as `yy.mm.dd+build` (`26.12.04+200`). `scripts/version.mjs` stamps it and writes from it `app/version.js` (display, and what the updater compares) and `tauri.conf.json` (`yy.m.d`, the semver the installers need), and the build number (the last part: one counter for every target, never reset) into `bundle.android.versionCode` and `bundle.iOS.bundleVersion`. The Linux packages and the updater's manifest carry the build in semver's build metadata (`26.10.18+2`), which dpkg and rpm order after the day's earlier builds. The version appears in Settings, in the About command and in the export envelope.
 - **Tabs** each carry their own passage; the active tab mirrors into the shared state that the tree, status bar and panes read. Tabs, the active index, sidebar widths, chrome toggles, typography and mode are all in settings, so a session reopens as it was left.
 - **Detached windows** are in-app frames (`shell/floats.js`) holding the same leaf — or the same doc, mounted a second time — that the workspace builds. Not a second OS window: the web build has none, and one renderer keeps docked and floating from drifting apart.
 - **Dragging** (`shell/dragdrop.js`) is pointer-event based throughout: tab reorder, tab out of the strip (> 52 px below it) to detach with a preview of the window it would become, a detached window dragged back over the strip to dock, sidebar pane tabs reordered / moved to another row / moved to the other sidebar / dropped into a body half to split it, pane heads to swap panes, sidebar edges and row dividers to resize. Two rules hold every drag together, and both were learned from defects:
@@ -1040,21 +1040,22 @@ strip, with the browser counting clicks at the system's own speed.
 
 ## 3d-xii. Icons
 
-The icon is a lit candle in a dark disc. As drawn, the candle is a hole in
-the disc, which vanishes on a dark surface — a dark browser tab bar, a dark
-taskbar, the app's dark theme — and takes the candle with it. So the SVG fills
-the candle white under the disc (the disc's own path is untouched, and the
-candle runs a little under it so no seam of the background shows), and where
-the viewer asks for a dark scheme the two colours change places; a browser
-applies that to an SVG favicon. The PNGs are drawn in the light scheme: a dark
-disc with a white candle, which still reads on a dark taskbar by the candle
-alone. With no background of its own, the desktop icons are set in from the
-edge as a desktop's own are (84 % for macOS and Windows, 90 % for the larger
-Linux sizes). Android's adaptive icon puts the mark at 80 % on the disc's own
-colour, so whatever shape the launcher cuts becomes the disc, and the candle
-stays inside the safe zone. Before it came an open book with a red ribbon, and
-before that a book cover that printed "the HOLY BIBLE", legible at 128 px and
-grey noise below 32.
+The icon is the mark the earlier apps carried in the stores: a closed Bible
+seen cover up, grey, lettered "the HOLY BIBLE … LAI SIANGTHO", with a red
+ribbon. It is kept because readers already know it. Its lettering is stored as
+outlines, so the SVG draws the same where its fonts (URW Bookman, Nimbus
+Roman) are not installed. The cost is known: the lettering is legible from
+about 64 px and a grey tile with a red corner below that, which is what a
+browser tab shows.
+The book has rounded corners and fills its square, so each system gets it in
+the shape that system expects. A desktop shows the icon as it is: the book on
+nothing, at 84 %. iOS cuts a rounded square rounder than the book's, so the
+book is drawn just past the edge and the cut falls inside the cover. Android
+and a maskable web icon may be cut to a circle, so the whole book is set
+inside that circle (half of Android's layer, 62 % of the maskable icon) on a
+tile of the grey the mark was always exported on, `#757474`. A lit candle in a
+dark disc stood here for a while, and an open book with a red ribbon before
+it.
 The app does not show its own mark in its chrome: the ribbon's corner is the
 window's drag handle, and the window, the taskbar and the browser tab already
 say which app this is.

@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Lai Siangtho",
   "mainBinaryName": "lai-siangtho",
-  "version": "26.10.18",
+  "version": "26.12.10",
   "identifier": "org.laisiangtho.app",
   "build": {
     "frontendDist": "../../../dist/tauri",
@@ -16,9 +16,9 @@
     "security": {
       "csp": {
         "default-src": "'self'",
-        "script-src": "'self'",
+        "script-src": "'self' https://www.googletagmanager.com",
         "style-src": "'self'",
-        "img-src": "'self' data:",
+        "img-src": "'self' data: https://*.googleusercontent.com https://avatars.githubusercontent.com https://*.google-analytics.com https://*.googletagmanager.com",
         "connect-src": "'self' https:",
         "worker-src": "'self'",
         "object-src": "'none'",
@@ -27,7 +27,8 @@
       "capabilities": [
         "app",
         "desktop",
-        "android"
+        "android",
+        "ios"
       ]
     }
   },
@@ -79,11 +80,11 @@
     },
     "android": {
       "minSdkVersion": 26,
-      "versionCode": 26101801
+      "versionCode": 227
     },
     "iOS": {
       "minimumSystemVersion": "16.4",
-      "bundleVersion": "26101801"
+      "bundleVersion": "227"
     }
   },
   "plugins": {

@@ -86,7 +86,7 @@ Linux formats:
   itself.
 - **.deb / .rpm** — installed by the system's own installer, with a menu entry,
   an uninstaller and the WebKitGTK they need as a dependency. Their version
-  carries the build of the day (`26.10.18+2`), which dpkg and rpm order after
+  carries the build number (`26.12.4+200`), which dpkg and rpm order after
   the day's earlier builds, so a second build on one day installs as an
   upgrade. The updater leaves them to the package manager and offers the
   release page instead.
@@ -171,7 +171,7 @@ build per run.
 | Build | Result |
 |---|---|
 | `test-apk` | An APK among the run's artifacts, signed with a key made for that run: it installs on a phone for testing (allow installing from the browser or file manager it was opened in) and cannot update an install from Play |
-| `play-aab` | The bundle for Google Play among the run's artifacts, signed with the upload key, to upload in Play Console → *Test and release → Testing → Internal testing → Create new release* |
+| `play-aab` | The bundle for Google Play, signed with the upload key and put on Play's **Internal testing** track (`scripts/play-upload.mjs`, as the service account in secret `GOOGLE_PLAY_ACCOUNT`); testers only, no other track is touched. Also kept among the run's artifacts |
 | `ios-testflight` | The iOS app, signed and uploaded to App Store Connect; after Apple's processing (minutes to an hour, with an email) it is under **TestFlight** |
 
 The store builds take the existing listings, first published from the earlier
@@ -181,10 +181,12 @@ Flutter app: `com.laisiangtho.bible` on Google Play
 Each build is an update to them. The desktop builds keep
 `org.laisiangtho.app`.
 
-Each store accepts a build number once. The number is the stamp's `yymmddbb`
-(Android's `versionCode`, iOS's build), so the next store build comes from a
+Each store accepts a build number once. The number is the build in `package.json`'s
+version (`26.12.04+200` is build 200: Android's `versionCode`, iOS's build), one
+counter for every target that goes up with each stamp and never starts again, so the next store build comes from a
 new stamp: `node scripts/version.mjs --apply`, merged before the run. It must
-also be higher than every build the Flutter app uploaded.
+also be higher than every build the Flutter app uploaded (the last was 105),
+which is why the counter starts at 200.
 
 What a run refuses, before building anything: a missing secret, or a keystore
 that does not open with its password and alias. What it refuses after
@@ -192,6 +194,45 @@ building: an Android target below API 36 (Play's floor from 31 August 2026),
 a 64-bit native library not aligned for 16 KB memory pages (Play's rule since
 1 November 2025), and an iOS SDK below 27 (App Store Connect's floor from
 April 2027; the job runs on GitHub's `xcode-27` image).
+
+### Run: one command line
+
+**Actions → Run → Run workflow** takes one command line and does that one
+thing (`.github/workflows/run.yml`). The commands are described once, in
+`shared/commands.js`; `node scripts/run.mjs list` prints them with their
+fields:
+
+| Command | What it does |
+|---|---|
+| `google status` | What every Play track holds |
+| `google build apk` | A test APK among the run's artifacts |
+| `google build bundle --track internal --apply` | The Play bundle, built and put on a track; without `--apply`, built and kept as an artifact only |
+| `google release promote --from internal --to production --rollout 20 --apply` | A tested release onto another track, to a share of users first |
+| `google release rollout --track production --rollout 50 --apply` | A staged rollout widened; 100 completes it |
+| `google release halt` / `resume` `--track production --apply` | A staged rollout stopped, or started again |
+| `apple status` | The App Store versions and the newest builds |
+| `apple build testflight` | The iOS app, to TestFlight |
+| `apple review build --apply` | The newest processed build chosen for the version being prepared (made when there is none) |
+| `apple review submit --apply` | That version sent for review, released by hand once approved |
+| `apple release --apply` | The approved version released |
+| `database status` | The accounts database's migrations: applied and waiting |
+| `database migrate --apply` | The waiting migrations applied |
+| `database grant --email … --role owner --apply` | A member given a level |
+
+The builds take `--server beta|live`, the site the app signs in to (beta
+until the live site has accounts). A command that changes something only
+shows what it would do without `--apply`. The line is checked word by word
+before anything starts (`scripts/run.mjs plan`), and a command's script is
+given only the secrets that command names: the store ones from the
+repository, the Cloudflare ones from the `beta` environment. The same
+commands run by hand: `node scripts/run.mjs "google status"`, with the
+secrets in the environment.
+
+**Tools**, a page of the app for admins and owners (`app/features/tools`),
+builds these lines from forms: the tool, the task, its fields, and Check only
+or Do it. It copies the line and opens the Run workflow; it holds no key and
+runs nothing itself. Under the forms it lists the workflow's recent runs and
+what each found, read from GitHub's public API.
 
 ### Google Play: the upload key
 

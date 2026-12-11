@@ -16,6 +16,10 @@ import { wireFades } from './fade.js';
 import { fitStrip, watchStrip } from './overflow.js';
 import { applyAccent, applyTheme, THEME_ICON, watchSystemTheme } from './theme.js';
 import { MAX_ROWS } from '../core/settings.js';
+import { avatar } from './avatar.js';
+
+/** A member as a small mark: their picture, or their initial. */
+const memberMark = (member) => avatar(member, 'rib-avatar');
 
 /** The shortest a sidebar row may be dragged. */
 const MIN_ROW_PX = 96;
@@ -59,7 +63,17 @@ export function createChrome(root, ctx) {
     class: 'rib rib-add', title: L('cmd.ribbonAdd'), 'aria-label': L('cmd.ribbonAdd'),
     onclick: (e) => openRibbonAdd(e.currentTarget),
   }, icon('plus'), h('span', { class: 'rib-bin' }, icon('bin-open')));
-  const ribFoot = h('div', { class: 'rib-foot' }, ribMore, ribAdd);
+  /**
+   * The reader's account, above the ribbon's own controls: the one button
+   * on the rail that is about the reader rather than the reading. Shown
+   * once the site has said it has accounts; its glyph becomes the member's
+   * picture or initial when they sign in (refreshCommands redraws it).
+   */
+  const ribAccount = h('button', {
+    class: 'rib rib-account', hidden: true, title: L('doc.account'), 'aria-label': L('doc.account'),
+    onclick: () => run('account'),
+  }, icon('user'));
+  const ribFoot = h('div', { class: 'rib-foot' }, ribAccount, ribMore, ribAdd);
   const tabStrip = h('div', { class: 'tabstrip', id: 'tabStrip', role: 'tablist' });
   const panes = h('div', { class: 'panes', id: 'panes', role: 'tabpanel' });
   const statusLeft = h('div', { class: 'sb-group' });
@@ -841,6 +855,8 @@ export function createChrome(root, ctx) {
    */
   function setChapterMode(on, kind = null) {
     document.body.dataset.tab = on ? 'chapter' : 'doc';
+    // What is in front, by name, for whoever counts pages (services/analytics.js).
+    document.body.dataset.view = on ? 'reading' : (kind ?? 'doc');
     openDocId = on ? null : kind;
     refreshRibbonState();
     paintMobileBar();
@@ -884,7 +900,11 @@ export function createChrome(root, ctx) {
     return wanted.map((id) => registry.commands().find((c) => c.id === id)).filter(Boolean);
   }
 
-  function setRibbon(ids) {
+  function setRibbon(chosen) {
+    // A button whose command is not there now (the Workspace, signed out or
+    // before the site has answered) keeps its place for when it comes back.
+    const absent = (settings.get().ribbonItems ?? []).filter((id) => !registry.hasCommand(id) && !chosen.includes(id));
+    const ids = [...chosen, ...absent];
     const same = ids.length === defaultRibbon().length && ids.every((id, i) => id === defaultRibbon()[i]);
     state.set({ ribbonItems: same ? null : ids });
     buildRibbon();
@@ -929,7 +949,26 @@ export function createChrome(root, ctx) {
    * that is on or off, `opens` for something that brings up a document — and
    * the button lights when it is the thing currently true.
    */
+  /** The account button: who is signed in, or that nobody is. */
+  function paintAccount() {
+    const account = ctx.account;
+    const on = Boolean(account?.available) && registry.commands().some((c) => c.id === 'account');
+    ribAccount.hidden = !on;
+    if (!on) return;
+    const member = account.member;
+    ribAccount.classList.toggle('is-signed-in', Boolean(member));
+    ribAccount.classList.toggle('is-active', openDocId === 'account');
+    ribAccount.title = member ? member.name : L('doc.account');
+    ribAccount.setAttribute('aria-label', ribAccount.title);
+    fill(ribAccount, member ? memberMark(member) : icon('user'));
+  }
+
   function refreshRibbonState() {
+    paintAccount();
+    // A command that came or went since the rail was drawn (one a sign-in
+    // brings, such as the Workspace): the rail is drawn again.
+    const drawn = [...ribRail.querySelectorAll('.rib[data-command]')].map((b) => b.dataset.command).join(' ');
+    if (drawn !== ribbonItems().map((c) => c.id).join(' ')) buildRibbon();
     for (const button of ribRail.querySelectorAll('.rib[data-command]')) {
       const command = registry.commands().find((c) => c.id === button.dataset.command);
       if (!command) continue;
@@ -1004,10 +1043,12 @@ export function createChrome(root, ctx) {
   }
 
   /** The app's menu: each row a command this build has, in the order a reader looks for it. */
-  const APP_MENU = Object.freeze(['welcome.open', 'welcome.tour', 'help.open', 'help.shortcuts', 'settings.open', 'library.open', 'library.check', 'help.about']);
+  const APP_MENU = Object.freeze(['welcome.open', 'welcome.tour', 'help.open', 'help.shortcuts', 'settings.open', 'account', 'library.open', 'library.check', 'help.about']);
   function openAppMenu(anchor) {
     const commands = registry.commands();
+    // The account is listed once the site has said it has accounts.
     openMenu(anchor, APP_MENU
+      .filter((id) => id !== 'account' || Boolean(ctx.account?.available))
       .map((id) => commands.find((c) => c.id === id))
       .filter(Boolean)
       .map((c) => ({ id: c.id, title: c.title, icon: c.icon ?? 'cmd', run: () => run(c.id) })));

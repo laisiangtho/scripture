@@ -17,12 +17,18 @@ function same(a, b) {
   return a === b;
 }
 
-export async function createSettings({ store, category }) {
+/**
+ * @param {{ store, category, firstReadingSize?: number|null }} p
+ *   firstReadingSize: the text's size on a first run, from the device's own
+ *   text size where it says one (shell/systemsize.js); settings once kept are
+ *   never overruled by it.
+ */
+export async function createSettings({ store, category, firstReadingSize = null }) {
   const stored = await store.getSettings();
   const migrated = stored ? migrateSettings(stored) : { raw: null, notes: [] };
   let value = migrated.raw
     ? parseSettings(migrated.raw, { source: 'stored settings', category })
-    : Object.freeze({ ...defaultSettings });
+    : parseSettings({ ...defaultSettings, ...(firstReadingSize ? { readingSize: firstReadingSize } : {}) }, { source: 'first settings', category });
   let timer = null;
   let onError = (err) => console.error(`settings: ${err.message}`);
 

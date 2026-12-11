@@ -21,6 +21,7 @@ const ACCENTS = Object.freeze(['#7c3aed', '#2563eb', '#0ea5e9', '#14b8a6', '#e99
 import { BUILT_AT, VERSION } from '../../version.js';
 import { formatBytes, h, keepPlace } from '../../shell/dom.js';
 import { downloadJson, pickJson } from '../../services/transfer.js';
+import { analyticsAvailable, analyticsOn, consentAsked, onChoice, setChoice } from '../../services/analytics.js';
 
 export default {
   id: 'settings',
@@ -32,6 +33,7 @@ export default {
     let busy = null;
     const listeners = new Set();
     const refresh = () => { for (const fn of listeners) fn(); };
+    onChoice(() => refresh());
 
     /** The accent is applied at once and remembered; null restores the theme's own. */
     function setAccent(colour) {
@@ -154,6 +156,7 @@ export default {
           ['study', 'set.study', 'files'],
           ['keys', 'set.keys', 'cmd'],
           ['storage', 'set.storage', 'db'],
+          ['privacy', 'set.privacy', 'info'],
           ['material', 'set.material', 'download'],
         ];
 
@@ -353,11 +356,15 @@ export default {
          * or back to the row it was opened from, so a keyboard and a screen
          * reader are where the eye is.
          */
+        /** Where the list of sections was scrolled to, to come back to there. */
+        let listTop = 0;
         function openSection(id) {
           const from = opened;
+          const scroller = el.closest('.leaf-scroll, .pane-body') ?? el;
+          if (!from) listTop = scroller.scrollTop;
           opened = id;
           showSection();
-          el.scrollTop = 0;
+          scroller.scrollTop = id ? 0 : listTop;
           const to = id ? el.querySelector(`#set-${id} .settings-h`) : el.querySelector(`.set-nav-item[href="#set-${from}"]`);
           to?.focus({ preventScroll: true });
         }
@@ -367,7 +374,7 @@ export default {
           if (!opened || !el.isConnected || !shell.phone.on) return false;
           openSection(null);
           return true;
-        });
+        }, () => Boolean(opened && el.isConnected));
         const deskOnly = (row) => { row?.classList?.add('desk-only'); return row; };
 
         // What the catalog repository offers besides the built-in languages,
@@ -562,6 +569,20 @@ export default {
                       value: '',
                     })),
                   h('p', { class: 'muted set-after' }, L('set.storageNote'))),
+
+                section('privacy', 'set.privacy',
+                  h('div', { class: 'set-group' },
+                    analyticsAvailable()
+                      ? ui.toggle({
+                        name: L('an.switch'), hint: L(consentAsked() ? 'an.hintAsked' : 'an.hint'),
+                        value: analyticsOn(), onChange: (on) => setChoice(on ? 'granted' : 'denied'),
+                      })
+                      : ui.readout({ name: L('an.switch'), hint: L('an.notHere'), value: L('acct.option.off') }),
+                    ui.action({
+                      name: L('an.policy'), hint: L('an.policyHint'),
+                      label: L('cmd.open'), glyph: 'info',
+                      onClick: () => ctx.platform.capabilities.openExternal(ctx.account?.app ? ctx.account.siteUrl('/privacy') : new URL('/privacy', window.location.href).href),
+                    }))),
 
                 section('material', 'set.material',
                   h('div', { class: 'set-group' },

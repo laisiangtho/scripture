@@ -9,7 +9,11 @@
  *        /api/auth/…         sign-in and sign-out (routes/auth.js)
  *        /api/link/…         linking the app (routes/link.js)
  *        /api/devices…       the member's linked apps (routes/link.js)
+ *        /api/account/…      the member's own account (routes/account.js)
  *        /api/members…       admins and owners (routes/members.js)
+ *        /api/messages…      the contact form; /api/inbox… admins read it
+ *                            (routes/messages.js)
+ *        /api/ping, /api/stats  daily totals of use (routes/usage.js)
  *        /api/settings       owners: the site's settings
  *
  * Accounts need the database (binding APP); a site without it answers the
@@ -19,13 +23,17 @@
  */
 import { VERSION } from '../app/version.js';
 import { trustedWrite } from './lib/app.js';
+import { consentRequired } from './lib/consent.js';
 import { AppError } from './lib/errors.js';
 import { body, errorResponse, json } from './lib/http.js';
-import { getSettings, setSetting } from './lib/settings.js';
+import { getSetting, getSettings, setSetting } from './lib/settings.js';
 import { currentMember } from './lib/session.js';
+import { account } from './routes/account.js';
 import { auth, me, providersOffered } from './routes/auth.js';
 import { devices, link } from './routes/link.js';
 import { members } from './routes/members.js';
+import { inbox, messages } from './routes/messages.js';
+import { ping, stats } from './routes/usage.js';
 
 /**
  * @typedef {import('./routes/auth.js').AuthEnv & {
@@ -43,8 +51,9 @@ export default {
       if (request.method !== 'GET' && request.method !== 'HEAD') return json({ error: { code: 'bad_request', message: 'GET /health' } }, { status: 405 });
       return json({ ok: true, version: VERSION, env: env.ENV_NAME ?? 'unknown', accounts: Boolean(env.APP) });
     }
-    // The app's page answers /link; the app reads the code from the address.
-    if (pathname === '/link' && (request.method === 'GET' || request.method === 'HEAD')) {
+    // The app's page answers /link and /contact; the app reads which from
+    // the address.
+    if ((pathname === '/link' || pathname === '/contact') && (request.method === 'GET' || request.method === 'HEAD')) {
       return env.ASSETS.fetch(new Request(new URL('/', url), request));
     }
     if (pathname === '/api' || pathname.startsWith('/api/')) {
@@ -72,16 +81,21 @@ async function api(request, env, parts) {
   if (!env.APP) throw new AppError('unavailable', 'Accounts are not set up on this site yet: the database (binding APP) is missing (docs/accounts.md).');
 
   if (head === 'site' && parts.length === 1 && request.method === 'GET') {
-    return json({ version: VERSION, env: env.ENV_NAME ?? 'unknown', signin: await providersOffered(env) });
+    return json({ version: VERSION, env: env.ENV_NAME ?? 'unknown', signin: await providersOffered(env), contact: await getSetting(env, 'contact.open') === 'on', consent: consentRequired(request) }, { headers: { 'cache-control': 'no-store' } });
   }
   if (head === 'me' && parts.length === 1 && request.method === 'GET') return me(request, env);
   if (head === 'auth') return auth(request, env, parts);
   if (head === 'link') return link(request, env, parts);
   if (head === 'devices') return devices(request, env, parts);
-  if (head === 'members' || head === 'settings') {
+  if (head === 'account') return account(request, env, parts);
+  if (head === 'messages') return messages(request, env, parts);
+  if (head === 'ping' && parts.length === 1 && request.method === 'POST') return ping(request, env);
+  if (head === 'members' || head === 'settings' || head === 'inbox' || head === 'stats') {
     const actor = await currentMember(request, env);
     if (!actor) throw new AppError('unauthorized', 'Sign in to do this.');
     if (head === 'members') return members(request, env, actor, parts);
+    if (head === 'inbox') return inbox(request, env, actor, parts);
+    if (head === 'stats' && parts.length === 1 && request.method === 'GET') return stats(request, env, actor);
     return settings(request, env, actor, parts);
   }
   throw new AppError('not_found', `No API route for ${request.method} /api/${parts.join('/')}`);

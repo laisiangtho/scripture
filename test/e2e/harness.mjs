@@ -78,10 +78,23 @@ function chromiumPath() {
   return '';
 }
 
-/** Serve the built app; returns its origin and a way to stop it. */
+/**
+ * Serve the built app; returns its origin and a way to stop it.
+ *
+ * The site's API (worker/) is not here: this is the build on a plain file
+ * server, which is what a static copy of it is. The two routes the app asks
+ * at start are answered as the Worker does on a site with no accounts
+ * (`unavailable`), so the suites see the app without accounts, as a reader
+ * of such a copy does, and no request of the app's goes unanswered.
+ */
 export async function serve() {
   const server = createServer((req, res) => {
     const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+    if (path === '/api' || path.startsWith('/api/')) {
+      res.writeHead(503, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: { code: 'unavailable', message: 'the browser suites serve the build without its API' } }));
+      return;
+    }
     const file = join(DIST, path === '/' ? 'index.html' : path.replace(/^\/+/, ''));
     if (!file.startsWith(DIST) || !existsSync(file)) { res.writeHead(404); res.end('not found'); return; }
     res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });
@@ -190,7 +203,10 @@ export async function launch(options = {}) {
   // no detail in it. The response is the useful record, so it is kept apart and
   // the console line dropped — otherwise every deliberately absent fixture
   // (a language pack no repository carries) reads as an application fault.
-  page.on('response', (r) => { if (r.status() >= 400) missing.push(`${r.status()} ${r.url()}`); });
+  page.on('response', (r) => {
+    // The API's "no accounts here" answer (serve, above) is the harness's own.
+    if (r.status() >= 400 && !/\/api(\/|$)/.test(new URL(r.url()).pathname)) missing.push(`${r.status()} ${r.url()}`);
+  });
   // A request that never got an answer at all (refused, blocked, cut off),
   // with the browser's own reason: the record that explains a fixture the
   // page never received.

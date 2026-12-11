@@ -112,6 +112,39 @@ test('admins suspend members; only owners give levels; the site keeps an owner',
   assert.equal((await post(owner, admin, { role: 'member' })).status, 403, 'a former owner gives no levels');
 });
 
+test('a member deletes their own account, from the site or the app, with everything kept with it', async () => {
+  const env = envOf();
+  env.APP.raw.exec('PRAGMA foreign_keys = ON');
+  const owner = await memberFor(env, 'google', profile('g1', 'owner@example.com', 'Owner'), null);
+  const member = await memberFor(env, 'google', profile('g2', 'member@example.com', 'Member'), null);
+  await memberFor(env, 'apple', profile('a2', 'member@example.com', 'Member'), member);
+  env.APP.raw.exec(`UPDATE users SET role = 'owner' WHERE id = ${owner}`);
+  const as = async (id) => cookieOf(await startSession(env, id));
+  const ownerCookie = await as(owner);
+  const third = await memberFor(env, 'github', profile('h3', 'third@example.com', 'Third'), null);
+  const del = async (cookie, confirm) => call(env, '/api/account/delete', { method: 'POST', headers: own(cookie), body: JSON.stringify({ confirm }) });
+
+  assert.equal((await call(env, '/api/account/delete', { method: 'POST', headers: own(), body: '{"confirm":"x"}' })).status, 401, 'signed in only');
+  const cookie = await as(member);
+  const other = await as(member);
+  assert.equal((await del(cookie, 'someone@example.com')).status, 400, 'the account\'s own email confirms it');
+  assert.equal((await del(ownerCookie, 'owner@example.com')).status, 409, 'the only owner stays');
+
+  // A second owner, who gives a level and then goes: the record of the level
+  // stays, without the name.
+  assert.equal((await call(env, `/api/members/${member}`, { method: 'POST', headers: own(ownerCookie), body: '{"role":"owner"}' })).status, 200);
+  assert.equal((await call(env, `/api/members/${third}`, { method: 'POST', headers: own(cookie), body: '{"role":"admin"}' })).status, 200);
+  const gone = await del(cookie, ' Member@Example.com ');
+  assert.equal(gone.status, 200);
+  assert.match(gone.headers.get('set-cookie'), /Max-Age=0/);
+  for (const table of ['users WHERE id = ?', 'identities WHERE user_id = ?', 'sessions WHERE user_id = ?', 'role_grants WHERE user_id = ?']) {
+    assert.equal(env.APP.raw.prepare(`SELECT count(*) AS n FROM ${table}`).get(member).n, 0, table);
+  }
+  assert.deepEqual(await (await call(env, '/api/me', { headers: { cookie: other } })).json(), { member: null }, 'signed out everywhere');
+  assert.deepEqual({ ...env.APP.raw.prepare('SELECT role, granted_by FROM role_grants WHERE user_id = ?').get(third) }, { role: 'admin', granted_by: null });
+  assert.equal((await (await call(env, '/api/me', { headers: { cookie: ownerCookie } })).json()).member.id, owner, 'nobody else');
+});
+
 test('the API refuses, by name, what it cannot do', async () => {
   const bare = { ASSETS: files, ENV_NAME: 'beta' };
   const missing = await call(bare, '/api/me');

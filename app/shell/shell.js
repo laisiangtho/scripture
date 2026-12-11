@@ -217,7 +217,17 @@ export function createShell(root, ctx) {
     chrome.start();
     wireKeys();
 
-    ctx.state.subscribe(() => { refresh(); });
+    // How far the second translation is brought up, and how tall it was left,
+    // change only its sheet: drawing the reading again for them would put
+    // both translations back where they were, under the reader's finger.
+    const QUIET = new Set(['besideOpen', 'besideShare', 'besideLast']);
+    let seen = ctx.state.get();
+    ctx.state.subscribe((value) => {
+      const changed = Object.keys(value).filter((k) => value[k] !== seen[k]);
+      seen = value;
+      if (changed.length && changed.every((k) => QUIET.has(k))) { phone?.rowsDrawn(); return; }
+      refresh();
+    });
     ctx.library.on('change', () => { refresh(); measureStorage(); });
     measureStorage();
     ctx.annotations.on('change', () => workspace.render());
@@ -540,8 +550,22 @@ export function createShell(root, ctx) {
         },
       }, icon('study'), L('ws.open')))
       : null);
+    // The word in the reading the number is on, and where: what the reader
+    // pressed, said back to them, so the box is about that word and not a
+    // number alone.
+    const said = anchor instanceof Element
+      ? [...anchor.childNodes].filter((n) => !(n instanceof Element && n.matches('sup'))).map((n) => n.textContent).join('').trim()
+      : '';
+    const at = where?.book && where?.chapter && where?.verse
+      ? `${workspace.bookName(where.book)} ${workspace.number(where.chapter)}:${workspace.number(where.verse)}`
+      : '';
+    const word = () => (said
+      ? h('div', { class: 'pv-word' }, h('span', { class: 'pv-word-t' }, `“${said}”`), at ? h('span', { class: 'pv-word-at' }, at) : null)
+      : null);
     const paint = (...children) => {
-      fill(strongsPopover, header(), ...children, study());
+      // A sheet that holds the box is named by the number it shows.
+      strongsPopover.dataset.sheetTitle = code;
+      fill(strongsPopover, word(), header(), ...children, study());
       place();
     };
     const place = () => {

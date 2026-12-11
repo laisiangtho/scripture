@@ -1,0 +1,260 @@
+/**
+ * The reader's account on the website (docs/accounts.md): who is signed in,
+ * which providers the site offers, linked devices, and for admins the
+ * members. Pure fetch against `/api`, so it runs in the web build as it is;
+ * a build served from elsewhere (the desktop app, a phone) reaches the site
+ * through the `apiBase` the platform gives it.
+ *
+ * Nothing here is cached beyond the member last seen: `refresh()` asks
+ * again, and every change goes through the API and then asks again, so what
+ * the app shows is what the server holds. An API error is surfaced with its
+ * code and message, never swallowed.
+ *
+ * The web build is signed in by the site's cookie. An app (desktop, phone) is
+ * not a page of the site and gets no cookie: it is linked to an account
+ * instead (worker/routes/link.js). It shows a code, the reader approves the
+ * code on the website, and the site hands the app a session token of its
+ * own, which the app keeps (`tokens`) and sends with every request. Removing
+ * the device on the Account page, or signing out in the app, ends it.
+ *
+ * `available` is false when the build has no site to talk to (the API
+ * answers `unavailable`, or there is no `apiBase` and no same-origin site):
+ * the account feature then registers nothing, and the app is as it was.
+ */
+
+/**
+ * @typedef {{ id: number, name: string, email: string | null, avatar_url: string | null,
+ *             role: 'member' | 'admin' | 'owner', providers: string[],
+ *             answers?: number, unread?: number }} Member
+ *        answers: answers to their messages not read yet; unread: for admins,
+ *        messages in the Inbox not opened yet.
+ * @typedef {{ id: number, device: string, created_at: number, expires_at: number }} Device
+ */
+
+export class AccountError extends Error {
+  /** @param {string} code @param {string} message @param {number} status */
+  constructor(code, message, status) {
+    super(message);
+    this.name = 'AccountError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
+/** Where an app keeps its session token. */
+const TOKEN_KEY = 'laisiangtho:app-token';
+
+/**
+ * The app's session token, kept in the webview's own storage, which the
+ * system keeps for the app alone. Not part of the reader's library: it is
+ * never exported or backed up with it.
+ *
+ * @param {Storage} [storage]
+ * @returns {{ get(): string | null, set(token: string): void, clear(): void }}
+ */
+export function tokenStore(storage = globalThis.localStorage) {
+  if (!storage) throw new Error('account: no storage to keep the app\'s session in');
+  return Object.freeze({
+    get: () => storage.getItem(TOKEN_KEY),
+    set: (token) => storage.setItem(TOKEN_KEY, token),
+    clear: () => storage.removeItem(TOKEN_KEY),
+  });
+}
+
+/**
+ * @param {{ apiBase?: string, fetch?: typeof fetch, appHeader?: string | null,
+ *           tokens?: ReturnType<typeof tokenStore> | null }} [options]
+ *        `apiBase`: the site's origin when the page is not served from it.
+ *        `appHeader`: the value of `x-laisiangtho-app`, where the page sends
+ *        it itself (an app's shell adds its own).
+ *        `tokens`: given by an app; its presence is what makes this an app,
+ *        signed in by a linked token and not by the site's cookie.
+ */
+const JSON_TYPE = Object.freeze({ 'content-type': 'application/json' });
+
+export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?.bind(globalThis), appHeader = null, tokens = null } = {}) {
+  if (typeof doFetch !== 'function') throw new Error('account: no fetch');
+  /** @type {Member | null} */
+  let member = null;
+  /** @type {string[]} */
+  let providers = [];
+  let available = null;
+  /** Whether the site's contact form takes messages, as last seen. */
+  let contactOpen = false;
+  /** Whether the law where the reader is asks for consent before analytics; null until the site says. */
+  let consentRequired = null;
+  const listeners = new Set();
+
+  const url = (path) => `${apiBase}${path}`;
+  const headers = (extra = {}) => ({ ...(appHeader ? { 'x-laisiangtho-app': appHeader } : {}), ...extra });
+
+  /** @param {string} path @param {RequestInit} [init] */
+  async function call(path, init = {}, { anonymous = false } = {}) {
+    // A request that must not say who is asking (the daily count) goes
+    // without the session: no token, no cookie.
+    const token = anonymous ? null : (tokens?.get() ?? null);
+    const res = await doFetch(url(path), tokens
+      ? { ...init, headers: headers(init.headers), token }
+      : { credentials: anonymous ? 'omit' : 'same-origin', ...init, headers: headers(init.headers) });
+    const body = await res.json().catch(() => null);
+    if (!res.ok) {
+      // The site no longer knows the token (the device was removed, or the
+      // year ran out): it is spent, and the app is signed out.
+      if (res.status === 401 && token) tokens.clear();
+      // A 404 that is not the API's own JSON is a host with no API at all:
+      // a static copy of the build, or a file server. Named as such, so the
+      // app can tell "no site" from "the site refused".
+      if (res.status === 404 && !body?.error) throw new AccountError('unavailable', `No API at ${url(path)}`, 404);
+      const err = body?.error ?? {};
+      throw new AccountError(err.code ?? 'http', err.message ?? `${res.status} from ${path}`, res.status);
+    }
+    return body;
+  }
+
+  const emit = () => { for (const fn of listeners) fn(member); };
+
+  /**
+   * Asks the site who is signed in and what it offers. A site with no
+   * accounts, no API, or no network at all leaves `available` false and
+   * says nothing: reading needs none of it. Only an answer the site did
+   * give and the app cannot use is an error.
+   */
+  async function refresh() {
+    try {
+      const [site, me] = await Promise.all([call('/api/site'), call('/api/me')]);
+      providers = Array.isArray(site.signin) ? site.signin : [];
+      contactOpen = site.contact === true;
+      consentRequired = site.consent !== false;
+      member = me.member ?? null;
+      available = true;
+    } catch (err) {
+      const silent = (err instanceof AccountError && err.code === 'unavailable') || err instanceof TypeError;
+      if (!silent) throw err;
+      available = false; member = null; providers = []; contactOpen = false; consentRequired = null;
+    }
+    emit();
+    return member;
+  }
+
+  return Object.freeze({
+    /** The member signed in, as last seen. */
+    get member() { return member; },
+    /** The providers the site offers, as last seen. */
+    get providers() { return providers; },
+    /** Whether the site's contact form takes messages. */
+    get contactOpen() { return contactOpen; },
+    /** Whether analytics waits for the reader's yes where they are (worker/lib/consent.js); null before the site answered. */
+    get consentRequired() { return consentRequired; },
+    /** Whether the site has accounts at all; null before the first refresh. */
+    get available() { return available; },
+    refresh,
+    /** @param {(member: Member | null) => void} fn */
+    onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    /** Where a page navigation starts a sign-in, coming back to `returnTo`. */
+    signInUrl(provider, returnTo = '/') {
+      if (!providers.includes(provider)) throw new AccountError('not_offered', `This site does not offer ${provider} sign-in`, 0);
+      return url(`/api/auth/${provider}/start?return=${encodeURIComponent(returnTo)}`);
+    },
+    async signOut() {
+      await call('/api/auth/signout', { method: 'POST' });
+      tokens?.clear();
+      member = null;
+      emit();
+    },
+    /**
+     * Deletes the account signed in, and everything the site keeps with it;
+     * `confirm` is the account's email (DELETE for one without), as typed.
+     * Every browser and app is signed out with it, this one too.
+     */
+    async deleteAccount(confirm) {
+      await call('/api/account/delete', { method: 'POST', headers: JSON_TYPE, body: JSON.stringify({ confirm }) });
+      tokens?.clear();
+      member = null;
+      emit();
+    },
+    /** Whether this is an app, signed in by linking and not by the site's cookie. */
+    get app() { return tokens !== null; },
+    /** An address of the site, for a link that leaves an app. */
+    siteUrl(path = '/') { return url(path); },
+    /**
+     * An app asks for a code to show.
+     * @returns {Promise<{ device_code: string, user_code: string, url: string, expires_in: number, interval: number }>}
+     */
+    async startLink() {
+      if (!tokens) throw new AccountError('not_an_app', 'Only an app links itself; the website signs in directly', 0);
+      return call('/api/link/start', { method: 'POST' });
+    },
+    /**
+     * An app asks after its code. Approved: the token is kept and the member
+     * read, and listeners hear of it.
+     * @returns {Promise<'pending' | 'approved' | 'denied' | 'expired'>}
+     */
+    async pollLink(deviceCode) {
+      if (!tokens) throw new AccountError('not_an_app', 'Only an app links itself; the website signs in directly', 0);
+      const answer = await call('/api/link/poll', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device_code: deviceCode }) });
+      if (answer.status === 'approved') {
+        if (typeof answer.token !== 'string' || !answer.token) throw new AccountError('bad_answer', 'The site approved the app but sent no session', 0);
+        tokens.set(answer.token);
+        await refresh();
+      }
+      return answer.status;
+    },
+    /** The website, signed in: which device a code belongs to. */
+    async linkRequest(code) { return call(`/api/link/code/${encodeURIComponent(code)}`); },
+    /** The website, signed in: the member's answer to a code. */
+    async answerLink(code, approve) {
+      return call(`/api/link/code/${encodeURIComponent(code)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ approve: approve === true }) });
+    },
+    /** @returns {Promise<Device[]>} */
+    async devices() { return (await call('/api/devices')).devices; },
+    async removeDevice(id) { await call(`/api/devices/${id}/remove`, { method: 'POST' }); },
+    /** Admins and owners. */
+    async members(query = {}) {
+      const params = new URLSearchParams(Object.entries(query).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, String(v)]));
+      const q = params.toString();
+      return call(`/api/members${q ? `?${q}` : ''}`);
+    },
+    async changeMember(id, change) {
+      return (await call(`/api/members/${id}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(change) })).member;
+    },
+    async settings() { return (await call('/api/settings')).settings; },
+    /**
+     * A message through the contact form; anyone, signed in or not.
+     * @param {{ kind: string, body: string, reply_to?: string, page?: string, lang: string, website?: string }} message
+     */
+    async sendMessage(message) {
+      await call('/api/messages', { method: 'POST', headers: JSON_TYPE, body: JSON.stringify(message) });
+    },
+    /**
+     * The day's count of use (worker/routes/usage.js), sent without the
+     * session, so it cannot be told whose it is.
+     * @param {{ chapters: number, reading: string[], downloads: string[], lang: string }} counts
+     */
+    async ping(counts) {
+      await call('/api/ping', { method: 'POST', headers: JSON_TYPE, body: JSON.stringify(counts) }, { anonymous: true });
+    },
+    /** Admins and owners: the statistics for the last `days` days. */
+    async stats(days = 7) { return call(`/api/stats?days=${days}`); },
+    /** The member's own messages, with the answers. */
+    async myMessages() { return (await call('/api/messages')).messages; },
+    /** The member has read the answers: the count goes. */
+    async seenMessages() {
+      await call('/api/messages/seen', { method: 'POST' });
+      if (member?.answers) { member = { ...member, answers: 0 }; emit(); }
+    },
+    /** Admins and owners: the Inbox, a page of it. */
+    async inbox(query = {}) {
+      const params = new URLSearchParams(Object.entries(query).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, String(v)]));
+      const q = params.toString();
+      return call(`/api/inbox${q ? `?${q}` : ''}`);
+    },
+    /** Admins and owners: a message's state, note or answer. */
+    async markMessage(id, change) {
+      return call(`/api/inbox/${id}`, { method: 'POST', headers: JSON_TYPE, body: JSON.stringify(change) });
+    },
+    async deleteMessage(id) { await call(`/api/inbox/${id}/delete`, { method: 'POST' }); },
+    async setSetting(key, value) {
+      return (await call('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, value }) })).settings;
+    },
+  });
+}

@@ -97,8 +97,10 @@ test('the app in a browser', options, async (t) => {
     const before = await page.locator('.verse').first().evaluate((n) => getComputedStyle(n).fontSize);
     await page.locator('.statusbar .sb-reading').click();
     const slider = page.locator('.rpanel input[type=range]').first();
-    await slider.evaluate((n) => { n.value = '24'; n.dispatchEvent(new Event('input', { bubbles: true })); });
+    // The size slider runs over its stops, not over pixels: 24px is the 15th.
+    await slider.evaluate((n) => { n.value = '14'; n.dispatchEvent(new Event('input', { bubbles: true })); });
     await page.waitForTimeout(300);
+    assert.equal(await slider.getAttribute('aria-valuetext'), '24 px', 'said as the size');
     const after = await page.locator('.verse').first().evaluate((n) => getComputedStyle(n).fontSize);
     assert.notEqual(before, after);
     assert.equal(after, '24px');
@@ -346,7 +348,7 @@ test('the app in a browser', options, async (t) => {
     await switchTo('King James');
     await page.keyboard.press('Control+f');
     await page.waitForSelector('.search-pane');
-    const field = page.locator('.search-pane > .field input').first();
+    const field = page.locator('.search-pane .search-field input').first();
     const status = () => page.locator('.search-pane .empty-hint').innerText();
 
     const before = await searchRuns();
@@ -367,7 +369,7 @@ test('the app in a browser', options, async (t) => {
   });
 
   await t.test('search matches whole words, and says when a pattern is wrong', async () => {
-    const field = page.locator('.search-pane > .field input').first();
+    const field = page.locator('.search-pane .search-field input').first();
     let before = await searchRuns();
     await field.fill('wor');
     assert.match(await searchSettled(before), /\d+ verses/, 'part of a word matches by default');
@@ -396,7 +398,7 @@ test('the app in a browser', options, async (t) => {
   });
 
   await t.test('search can be pointed at one book, and remembers it', async () => {
-    const field = page.locator('.search-pane > .field input').first();
+    const field = page.locator('.search-pane .search-field input').first();
     const status = () => page.locator('.search-pane .empty-hint').innerText();
     let mark = await searchRuns();
     await field.fill('English');

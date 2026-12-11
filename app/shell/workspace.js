@@ -368,19 +368,41 @@ export function createWorkspace(ctx, chrome) {
     return [translation, ...(parallel ?? [])].filter(Boolean);
   }
 
-  function step(delta) {
+  /** The chapter `delta` (one, either way) from the one read, across books; null past either end. */
+  function adjacent(delta) {
     let { book, chapter } = state.get();
     chapter += delta;
     if (chapter < 1) {
-      if (!category.hasBook(book - 1)) return;
+      if (!category.hasBook(book - 1)) return null;
       book -= 1;
       chapter = category.book(book).chapters;
     } else if (chapter > category.book(book).chapters) {
-      if (!category.hasBook(book + 1)) return;
+      if (!category.hasBook(book + 1)) return null;
       book += 1;
       chapter = 1;
     }
-    state.set({ book, chapter });
+    return { book, chapter };
+  }
+
+  function step(delta) {
+    const next = adjacent(delta);
+    if (next) state.set(next);
+  }
+
+  /**
+   * The chapter `delta` away, drawn to be looked at only: the leaves of the
+   * first `count` translations read, as the reading draws them, for a page
+   * turned by the finger to show what it turns to. Null past either end.
+   */
+  async function preview(delta, count = 1) {
+    const at = adjacent(delta);
+    if (!at) return null;
+    const order = panesOf(state.get()).slice(0, Math.max(1, count));
+    const panes = await Promise.all(order.map(async (identify, index) => {
+      const { meta, resolver } = await openTranslation(identify);
+      return { identify, index, meta, resolver, verses: await store.getChapter(identify, at.book, at.chapter, { markup: true }) };
+    }));
+    return { ...at, leaves: panes.map((pane) => buildLeaf(pane, panes, at)) };
   }
 
   // --- rendering ----------------------------------------------------------
@@ -762,23 +784,40 @@ export function createWorkspace(ctx, chrome) {
       loadPack();
     }
 
-    // A phone has one column: translations read alongside go under each
-    // verse of the first, in the one pane, not in panes of their own.
+    // A phone held upright has one column: translations read alongside go
+    // under each verse of the first, in the one pane, not in panes of their
+    // own, unless the reader asks for rows of their own (besideUpright): the
+    // first on top and each other in a row under it, brought up and put away
+    // by the dock (shell/phone.js). On its side it has the width for them
+    // side by side, as a desk has.
     // Where the first has no such book there is nothing to go under, and the
     // others keep panes of their own.
-    const stacked = document.body.dataset.phone === 'on' && loaded.length > 1 && state.get().mode !== 'source' && Boolean(loaded[0].verses);
+    const sideways = typeof matchMedia === 'function' && matchMedia('(orientation: landscape)').matches;
+    const stacked = document.body.dataset.phone === 'on' && !sideways && !state.get().besideUpright && loaded.length > 1 && state.get().mode !== 'source' && Boolean(loaded[0].verses);
     if (stacked) loaded[0].under = loaded.slice(1);
+    // Put away (besideOpen) is the upright sheet's state alone: on its side
+    // there is no sheet to bring it back with, so a second translation is
+    // always its own column there, taken away from the translations' sheet.
     const drawn = stacked ? [loaded[0]] : loaded;
     const leaves = drawn.map((pane) => buildLeaf(pane, loaded, { book, chapter }));
+    const inRows = document.body.dataset.phone === 'on' && !sideways && drawn.length > 1;
     const children = [];
     leaves.forEach((leaf, i) => {
-      if (i > 0) children.push(h('div', { class: 'leaf-divider' }));
+      // In rows the second translation's heading is its sheet's (shell/phone.js);
+      // side by side a line stands between two.
+      if (i > 0 && !inRows) children.push(h('div', { class: 'leaf-divider' }));
       children.push(leaf);
     });
+    chrome.panes.classList.toggle('is-rows', inRows);
+    chrome.panes.style.setProperty('--beside-count', String(Math.max(1, drawn.length - 1)));
     chrome.panes.replaceChildren(...children);
 
-    alignRows(drawn, leaves);
+    // Side by side, a verse stands level with itself in the next column; in
+    // rows there is no next column to be level with.
+    if (!inRows) alignRows(drawn, leaves);
     wireSync(leaves);
+    // The row's height, the bar on its edge and the tab bar are the phone's.
+    ctx.shell.phone?.rowsDrawn();
     wireFades(chrome.panes);
     shownFor = key;
     // A verse asked for wins over the place the tab was left at: the reader
@@ -1085,7 +1124,9 @@ export function createWorkspace(ctx, chrome) {
    */
   function alignRows(loaded, leaves) {
     if (leaves.length < 2 || !state.get().alignRows || state.get().mode === 'source') return;
-    const rows = alignChapter(loaded.map((p) => ({ id: p.identify, verses: p.verses })));
+    // Columns by place, not by translation: the same translation may stand in
+    // two panes (chosen for both), and is still two columns to level.
+    const rows = alignChapter(loaded.map((p, i) => ({ id: String(i), verses: p.verses })));
     const measure = () => {
       for (const leaf of leaves) {
         for (const el of leaf.querySelectorAll('.vblock')) el.style.minHeight = '';
@@ -1096,7 +1137,11 @@ export function createWorkspace(ctx, chrome) {
       // the chapter), so the first verse of each column is levelled first.
       const firsts = leaves.map((leaf) => leaf.querySelector('.vblock'));
       if (firsts.every(Boolean)) {
-        const tops = firsts.map((b) => b.getBoundingClientRect().top - b.closest('.leaf-scroll').getBoundingClientRect().top);
+        // From the top of each column's content, wherever the column is scrolled to.
+        const tops = firsts.map((b) => {
+          const scroller = b.closest('.leaf-scroll');
+          return b.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+        });
         const lowest = Math.max(...tops);
         leaves.forEach((leaf, i) => {
           const chapter = leaf.querySelector('.chapter');
@@ -1104,7 +1149,7 @@ export function createWorkspace(ctx, chrome) {
         });
       }
       for (const row of rows) {
-        const blocks = loaded.map((p, i) => row.cells[p.identify].map((key) => leaves[i].querySelector(`.vblock[data-verse="${key}"]`)).filter(Boolean));
+        const blocks = loaded.map((p, i) => row.cells[String(i)].map((key) => leaves[i].querySelector(`.vblock[data-verse="${key}"]`)).filter(Boolean));
         const heights = blocks.map((group) => group.reduce((sum, el) => sum + el.getBoundingClientRect().height, 0));
         const tallest = Math.max(...heights);
         blocks.forEach((group, i) => {
@@ -1129,7 +1174,9 @@ export function createWorkspace(ctx, chrome) {
         for (const [j, other] of scrolls.entries()) {
           if (j === i || !top) continue;
           const twin = other.querySelector(`.vblock[data-verse="${top.verse}"]`) ?? coveringVerse(other, top.verse);
-          if (twin) other.scrollTop += twin.getBoundingClientRect().top - top.offset;
+          // Measured from each scroller's own top: side by side they share
+          // one, in rows on a phone each has its own.
+          if (twin) other.scrollTop += (twin.getBoundingClientRect().top - other.getBoundingClientRect().top) - (top.offset - scroller.getBoundingClientRect().top);
         }
         clearTimeout(scroller.dataset.timer);
         scroller.dataset.timer = setTimeout(() => { leader = null; }, 120);
@@ -1191,7 +1238,7 @@ export function createWorkspace(ctx, chrome) {
   }
 
   return {
-    openChapter, openDoc, openPaneTab, closeTab, addPane, closePane, setPaneTranslation, movePane, step, render, openVerse, reveal,
+    openChapter, openDoc, openPaneTab, closeTab, addPane, closePane, setPaneTranslation, movePane, step, adjacent, preview, render, openVerse, reveal,
     newChapterTab, openTabSwitcher,
     detach, adopt, restore, activate,
     floats,

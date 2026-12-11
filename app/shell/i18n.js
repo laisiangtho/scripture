@@ -123,6 +123,8 @@ export const when = Object.freeze({
   date: (value) => new Date(value).toLocaleDateString(locale),
   time: (value) => new Date(value).toLocaleTimeString(locale),
   dateTime: (value) => new Date(value).toLocaleString(locale),
+  /** The day of the week, short: "Tue". */
+  weekday: (value) => new Date(value).toLocaleDateString(locale, { weekday: 'short', timeZone: 'UTC' }),
   /** "3 min. ago", "yesterday", or a date. */
   ago: (value) => relativeTime(value, { locale }),
 });

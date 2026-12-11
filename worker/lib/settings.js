@@ -12,6 +12,11 @@ export const SETTINGS = {
     valid: (v) => v === 'on' || v === 'off',
     about: 'Whether a sign-in may create a new account. Members who have one still sign in.',
   },
+  'contact.open': {
+    fallback: 'on',
+    valid: (v) => v === 'on' || v === 'off',
+    about: 'Whether the contact form takes messages. Off, the page says it is closed for now.',
+  },
   'signin.apple': {
     fallback: 'on',
     valid: (v) => v === 'on' || v === 'existing' || v === 'off',

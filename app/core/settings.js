@@ -18,9 +18,23 @@ export const SCHEMA = 1;
 export const VERSE_LAYOUTS = Object.freeze(['paragraph', 'list', 'continuous']);
 export const THEMES = Object.freeze(['system', 'dark', 'light']);
 
+/**
+ * The sizes the text's slider stops at: one pixel apart where a pixel is seen
+ * (the sizes most read at), two apart above that, four apart at the sizes a
+ * reader with low vision wants, where a pixel more is not seen at all. Any
+ * whole size between the ends can still be typed or pinched to.
+ */
+const SIZE_STOPS = Object.freeze([
+  ...Array.from({ length: 15 }, (_, i) => 10 + i),          // 10 … 24
+  ...Array.from({ length: 8 }, (_, i) => 26 + i * 2),       // 26 … 40
+  ...Array.from({ length: 14 }, (_, i) => 44 + i * 4),      // 44 … 96
+]);
+
 /** Reading typography: the limits the reading panel offers. */
 export const READING = Object.freeze({
-  size: { min: 14, max: 26, step: 1, default: 18 },        // px
+  // Wide enough for a reader who needs very large type, and never so small
+  // that the page is lost: below 10px nothing on a phone is legible.
+  size: Object.freeze({ min: 10, max: 96, step: 1, default: 18, stops: SIZE_STOPS }), // px
   leading: { min: 1.3, max: 2.2, step: 0.02, default: 1.66 },
   measure: { min: 24, max: 60, step: 1, default: 34 },      // characters, 0 = full width
   // The interface's own size, which is not the text's: a reader who wants
@@ -136,6 +150,18 @@ export const defaultSettings = Object.freeze({
    * study. Off by default; a pane can be opened as a tab on any screen.
    */
   paneTabs: false,
+  /**
+   * On a phone held upright, a translation read alongside has a row of its
+   * own under the first, scrolling in step with it (the default), and is not
+   * put under each verse of the first. On its side a phone has columns either way.
+   */
+  besideUpright: true,
+  /** How much of the height those rows take together, of 1. */
+  besideShare: 0.42,
+  /** The translation last read in such a row, to bring back when the row is. */
+  besideLast: null,
+  /** Whether that row is brought up, or waits as a strip over the tab bar. */
+  besideOpen: true,
   /** Show section headings (the translation's `story` and verse titles). */
   headings: true,
   /** Show the cross-reference lines under the verses that carry them. */
@@ -293,7 +319,10 @@ export function parseSettings(raw, { source, category }) {
     readingMeasure: clamp(raw.readingMeasure, READING.measure, defaultSettings.readingMeasure),
     uiSize: clamp(raw.uiSize, READING.ui, defaultSettings.uiSize),
     mode, strongsMode: STRONGS_MODES.includes(raw.strongsMode) ? raw.strongsMode : defaultSettings.strongsMode,
-    interlinear: flag('interlinear'), tour: flag('tour'), paneTabs: flag('paneTabs'), headings: flag('headings'), xrefs: flag('xrefs'),
+    interlinear: flag('interlinear'), tour: flag('tour'), paneTabs: flag('paneTabs'), besideUpright: raw.besideUpright === undefined ? defaultSettings.besideUpright : raw.besideUpright === true,
+    besideOpen: raw.besideOpen === undefined ? defaultSettings.besideOpen : raw.besideOpen === true,
+    besideLast: typeof raw.besideLast === 'string' && /^[a-z0-9_-]{1,64}$/i.test(raw.besideLast) ? raw.besideLast : null,
+    besideShare: clamp(raw.besideShare, { min: 0.2, max: 0.86 }, defaultSettings.besideShare), headings: flag('headings'), xrefs: flag('xrefs'),
     sourceFormat: SOURCE_FORMATS.includes(raw.sourceFormat) ? raw.sourceFormat : defaultSettings.sourceFormat,
     readingFont: READING_FONTS.includes(raw.readingFont) ? raw.readingFont : defaultSettings.readingFont,
     restoreTabs: flag('restoreTabs'), motion: flag('motion'),

@@ -369,6 +369,18 @@ export default {
             .map((verse) => ({ verse, text: chapter[verse].text }));
         }
 
+        /** The project's name, as a field: it is saved as it is typed. */
+        function nameField(project, className) {
+          return h('input', {
+            class: className, value: project.name, 'aria-label': L('proj.name'), dir: 'auto',
+            oninput: (e) => {
+              const value = e.currentTarget.value;
+              const id = openProject()?.id;
+              saves.schedule(`name:${id}`, () => update((p) => ({ ...p, name: value.trim() || L('proj.untitled') }), { quiet: true }, id));
+            },
+          });
+        }
+
         /**
          * The studio's band: which project, its name, what can be added to it,
          * and — at the end, apart — what happens to the whole of it. The card
@@ -384,14 +396,7 @@ export default {
               tool('enter', L('proj.import'), guard(importProject)));
           }
 
-          const name = h('input', {
-            class: 'pj-name', value: project.name, 'aria-label': L('proj.name'),
-            oninput: (e) => {
-              const value = e.currentTarget.value;
-              const id = openProject()?.id;
-              saves.schedule(`name:${id}`, () => update((p) => ({ ...p, name: value.trim() || L('proj.untitled') }), { quiet: true }, id));
-            },
-          });
+          const name = nameField(project, 'pj-name');
 
           return h('header', { class: 'pj-bar' },
             switcher(),
@@ -447,6 +452,11 @@ export default {
           });
           summaryBox.value = project.summary;
           return h('div', { class: 'pj-stage' },
+            // A phone's large title: the project's name, and how far it has
+            // come, at the top of what scrolls (the band above is a desktop's).
+            h('div', { class: 'pj-head' },
+              nameField(project, 'pj-title'),
+              h('p', { class: 'pj-head-sub' }, summary(progressOf(project)))),
             summaryBox,
             project.entries.length
               ? h('div', { class: 'pj-entries' }, project.entries.map((entry, i) => entryCard(project, entry, i)))

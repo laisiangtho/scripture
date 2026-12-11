@@ -1,0 +1,266 @@
+/**
+ * The account, against a stand-in for the site's API: the sign-in buttons,
+ * deleting the account from the app, the contact form, the member's
+ * messages and answers, and the Workspace's Inbox.
+ */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { available, launch } from './harness.mjs';
+
+const SHOTS = process.env.E2E_SHOTS ?? null;
+const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
+
+/** The site's API, as far as the app asks it; what it was sent is kept. */
+function site(page, { member, inbox = [], mine = [] }) {
+  const state = { member, deleted: null, sent: [], marks: [], seen: 0, inbox, mine, statsAsked: [], pings: [] };
+  // On the context, not the page: the web build's service worker asks too.
+  page.context().route(/\/api\//, async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname;
+    const post = request.method() === 'POST';
+    const answer = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    if (path === '/api/site') return answer({ signin: ['google', 'github', 'apple'], contact: true });
+    if (path === '/api/me') return answer({ member: state.member && { ...state.member, unread: state.inbox.filter((m) => m.status === 'new').length, answers: state.mine.filter((m) => m.unseen).length } });
+    if (path === '/api/devices') return answer({ devices: [] });
+    if (path === '/api/account/delete' && post) {
+      const { confirm } = request.postDataJSON();
+      if (confirm.toLowerCase() !== state.member.email) return answer({ error: { code: 'bad_request', message: 'Type the email address of the account to confirm.' } }, 400);
+      state.deleted = confirm;
+      state.member = null;
+      return answer({ ok: true });
+    }
+    if (path === '/api/messages' && post) { state.sent.push(request.postDataJSON()); return answer({ ok: true }); }
+    if (path === '/api/messages') return answer({ messages: state.mine });
+    if (path === '/api/messages/seen') { state.seen += 1; for (const m of state.mine) m.unseen = false; return answer({ ok: true }); }
+    if (path === '/api/inbox') {
+      const status = url.searchParams.get('status') ?? 'new';
+      const counts = Object.fromEntries(['new', 'read', 'replied', 'done'].map((s) => [s, state.inbox.filter((m) => m.status === s).length]));
+      return answer({ messages: state.inbox.filter((m) => status === 'all' || m.status === status), more: false, counts });
+    }
+    const one = path.match(/^\/api\/inbox\/(\d+)$/);
+    if (one && post) {
+      const m = state.inbox.find((x) => x.id === Number(one[1]));
+      const change = request.postDataJSON();
+      state.marks.push({ id: m.id, ...change });
+      Object.assign(m, change, change.answer ? { status: change.status ?? 'replied' } : {});
+      return answer({ ok: true, status: m.status, note: m.note ?? null, answer: m.answer ?? null, answered_at: m.answer ? 1765000000 : null });
+    }
+    if (path === '/api/stats') {
+      const days = Number(url.searchParams.get('days'));
+      const day = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+      const daily = Array.from({ length: days }, (_, i) => ({ day: day(days - 1 - i), devices: { android: 20 + i, ios: 10, web: 5, desktop: i % 2 }, chapters: 300 + i }));
+      state.statsAsked.push(days);
+      return answer({
+        days, from: day(days - 1), to: day(0),
+        totals: { devices: daily.reduce((a, d) => a + d.devices.android + d.devices.ios + d.devices.web + d.devices.desktop, 0), chapters: 2200, downloads: 41, translations: 6 },
+        previous: { devices: 200, chapters: 2000, downloads: 30 },
+        daily,
+        reading: [{ key: 'kjv1611', n: 30 }, { key: 'tedim1977', n: 12 }],
+        downloads: [{ key: 'kjv1611', n: 20 }],
+        versions: [{ key: '26.12.08.224', n: 50 }, { key: '26.12.08.223', n: 10 }],
+        languages: [{ key: 'en', n: 40 }, { key: 'ctd', n: 20 }],
+        members: { all: 87, fresh: 6, apps: 52 },
+      });
+    }
+    if (path === '/api/ping') { state.pings.push(request.postDataJSON()); return answer({ ok: true }); }
+    if (path === '/api/settings') return answer({ settings: [{ key: 'signup.open', value: 'on', about: 'New accounts.' }, { key: 'contact.open', value: 'on', about: 'The contact form.' }] });
+    if (path === '/api/members') return answer({ members: [{ ...state.member, status: 'active', providers: ['google'], apps: 1, seen_at: 1765000000 }], next: null });
+    return answer({ error: { code: 'not_found', message: `No stand-in for ${path}` } }, 404);
+  });
+  return state;
+}
+
+const MEMBER = { id: 7, name: 'Khen', email: 'khen@example.com', avatar_url: null, role: 'member', providers: ['google'] };
+
+async function phone(t, data) {
+  const app = await launch({ viewport: { width: 390, height: 844 }, phone: true });
+  const { page } = app;
+  const state = site(page, data);
+  t.after(() => app.close());
+  await app.open();
+  await page.waitForSelector('.wl', { timeout: 20000 });
+  await page.locator('.wl .btn.primary').click();
+  await page.evaluate(() => document.querySelectorAll('.toast').forEach((el) => el.remove()));
+  const more = async () => { await page.locator('.ph-tab[data-tab="more"]').tap(); await page.locator('.ph-big').first().waitFor(); };
+  return { page, state, more };
+}
+
+test('the account on a phone', { skip: !(await available()) }, async (t) => {
+  const mine = [{ id: 2, created_at: 1765000000, kind: 'question', body: 'Will the Mara Bible come?', status: 'replied', answer: 'Yes, early next year.', answered_at: 1765100000, unseen: true }];
+  const { page, state, more } = await phone(t, { member: MEMBER, mine });
+
+  await t.test('the messages sent, with the answer, which is then read', async () => {
+    await more();
+    await page.locator('.ph-screen .ph-row', { hasText: 'Khen' }).tap();
+    const answer = page.locator('.acct-messages .acct-answer');
+    await answer.waitFor();
+    assert.match(await answer.innerText(), /early next year/);
+    await page.waitForFunction(() => true);
+    await page.waitForTimeout(300);
+    assert.equal(state.seen, 1, 'shown, the answer is read');
+    await answer.scrollIntoViewIfNeeded();
+    await shot(page, 'account-messages-phone');
+  });
+
+  await t.test('the app in both stores, from the website, before the deletion', async () => {
+    const stores = page.locator('.acct-stores a.acct-store');
+    assert.equal(await stores.count(), 2);
+    assert.deepEqual(await stores.evaluateAll((list) => list.map((a) => new URL(a.href).host)), ['apps.apple.com', 'play.google.com']);
+    assert.equal(await page.locator('.acct-stores + .acct-delete, .acct-stores ~ .acct-delete').count(), 1, 'the deletion stays last');
+  });
+
+  await t.test('deleted from the account page, once its email is typed', async () => {
+    await page.locator('.acct-devices', { hasText: 'No app is linked' }).waitFor();
+    const fold = page.locator('.acct-delete');
+    await fold.locator('summary').scrollIntoViewIfNeeded();
+    await fold.locator('summary').tap();
+    const go = fold.locator('button[type=submit]');
+    assert.equal(await go.isDisabled(), true, 'nothing typed, nothing deleted');
+    await fold.locator('input').fill('someone@example.com');
+    assert.equal(await go.isDisabled(), true, 'another email deletes nothing');
+    await fold.locator('input').fill('Khen@Example.com');
+    assert.equal(await go.isDisabled(), false);
+    await shot(page, 'delete-phone');
+    await go.tap();
+    await page.waitForFunction(() => !document.querySelector('.acct-delete'));
+    assert.equal(state.deleted, 'Khen@Example.com');
+  });
+
+  await t.test('signed out, the sign-in buttons are back, all three alike', async () => {
+    await more();
+    const buttons = page.locator('.ph-screen .signin-provider');
+    await buttons.first().waitFor();
+    assert.equal(await buttons.count(), 3);
+    const looks = await buttons.evaluateAll((els) => els.map((el) => {
+      const s = getComputedStyle(el);
+      return `${s.backgroundColor}|${s.color}|${s.borderTopColor}|${el.querySelectorAll('svg').length}`;
+    }));
+    assert.equal(new Set(looks).size, 1, `one style for every provider: ${looks.join(' / ')}`);
+    await shot(page, 'signin-phone');
+  });
+
+  await t.test('a visitor writes through Contact, and may leave an address', async () => {
+    // Signed out, More is drawn again as the site answers; the row is
+    // looked for afresh each try.
+    await page.locator('.ph-screen .ph-row', { hasText: 'Contact' }).tap();
+    await page.locator('.contact-kinds button[data-kind="translation"]').tap();
+    await page.locator('.contact-form textarea').fill('Please add the Mara Bible.');
+    await page.locator('.contact-form input[type=email]').fill('reader@example.com');
+    await shot(page, 'contact-phone');
+    await page.locator('.contact-form button[type=submit]').tap();
+    await page.locator('.contact-done').waitFor();
+    assert.equal(state.sent.length, 1);
+    assert.deepEqual({ ...state.sent[0], lang: undefined }, { kind: 'translation', body: 'Please add the Mara Bible.', reply_to: 'reader@example.com', lang: undefined, website: '' });
+    assert.match(await page.locator('.contact-done').innerText(), /reader@example\.com/);
+  });
+});
+
+test('the Workspace on a phone, for an admin', { skip: !(await available()) }, async (t) => {
+  const inbox = [
+    { id: 11, created_at: 1765100000, kind: 'problem', body: 'The search does not find "agape" in the KJV.', reply_to: null, page: null, lang: 'en', app: 'ios/26.12.07+222', status: 'new', note: null, member: 'Ngun', answer: null },
+    { id: 10, created_at: 1765000000, kind: 'feedback', body: 'Thank you for the Zolai interface!', reply_to: 'visitor@example.com', page: '/contact', lang: 'ctd', app: null, status: 'new', note: null, member: null, answer: null },
+  ];
+  const { page, state, more } = await phone(t, { member: { ...MEMBER, role: 'owner' }, inbox });
+
+  await t.test('More has the Workspace, with the unread count; it opens on the Overview', async () => {
+    await more();
+    const row = page.locator('.ph-screen .ph-row', { hasText: 'Workspace' });
+    await row.waitFor();
+    assert.equal(await row.locator('.wk-badge').innerText(), '2');
+    await row.tap();
+    await page.locator('.wk-page.is-overview .wk-tile').first().waitFor();
+    assert.equal(await page.locator('.wk-titles h1').innerText(), 'Overview');
+    assert.equal(await page.locator('.ph-nav .ph-trail-btn .ph-badge').innerText(), '2', 'the unread count on the menu button, top right');
+    assert.equal(await page.locator('.wk-menu-btn').isVisible(), false, 'the page\'s own button is the bar\'s on a phone');
+    assert.equal(await page.locator('.wk-bar').count(), 7, 'a bar a day');
+    assert.equal(await page.locator('.wk-bar-n').count(), 7, 'a week: the number over each bar');
+    assert.match(await page.locator('.wk-readout').innerText(), /devices/, 'the last day read out');
+    await page.locator('.wk-period button', { hasText: '30 days' }).tap();
+    await page.waitForFunction(() => document.querySelectorAll('.wk-bar').length === 30);
+    assert.deepEqual(state.statsAsked, [7, 30]);
+    await page.locator('.wk-period button', { hasText: '7 days' }).tap();
+    await page.waitForFunction(() => document.querySelectorAll('.wk-bar').length === 7);
+    await shot(page, 'workspace-overview-phone');
+  });
+
+  await t.test('the menu: its sections, grouped, the one open ticked', async () => {
+    await page.locator('.ph-trail-btn').tap();
+    const items = await page.locator('.wk-menu [role="menuitem"]').allInnerTexts();
+    assert.deepEqual(items.map((x) => x.split('\n')[0].trim()), ['Overview', 'Inbox', 'Members', 'Site settings', 'Tools']);
+    assert.equal(await page.locator('.wk-menu [aria-current="page"]').innerText(), 'Overview');
+    await shot(page, 'workspace-menu-phone');
+    await page.locator('.wk-menu [role="menuitem"]', { hasText: 'Inbox' }).tap();
+    await page.locator('.wk-page.is-inbox .wk-msg').first().waitFor();
+    assert.equal(await page.locator('.wk-msg').count(), 2);
+  });
+
+  await t.test('on a phone the Inbox is the list, then the message; a member is answered in the app', async () => {
+    await page.locator('.wk-msg', { hasText: 'Ngun' }).tap();
+    await page.locator('.wk-answer').waitFor();
+    assert.equal(await page.locator('.wk-list-col').isVisible(), false, 'the message covers the list');
+    await page.waitForFunction(() => !document.querySelector('.wk-msg.is-new .wk-from')?.textContent.includes('Ngun'));
+    assert.deepEqual(state.marks[0], { id: 11, status: 'read' });
+    await page.locator('.wk-answer').fill('Fixed in the next build.');
+    await shot(page, 'workspace-answer-phone');
+    await page.locator('.wk-msg-actions .btn.primary').tap();
+    await page.waitForFunction(() => document.querySelectorAll('.wk-msg').length === 1);
+    assert.equal(state.marks.at(-1).answer, 'Fixed in the next build.');
+    await page.locator('.wk-back').tap();
+    assert.equal(await page.locator('.wk-list-col').isVisible(), true, 'back to the list');
+  });
+
+  await t.test('a visitor is answered by email, to the address left', async () => {
+    await page.locator('.wk-msg').first().tap();
+    await page.locator('.wk-facts a[href^="mailto:visitor@example.com"]').waitFor();
+    assert.equal(await page.locator('.wk-answer').count(), 0, 'no answer box for a visitor');
+  });
+
+  await t.test('Members, Settings and Tools, from the menu; the title says which', async () => {
+    for (const [label, sel] of [['Members', '.acct-members-list li'], ['Site settings', '.wk-body .acct-list li'], ['Tools', '.tools-page']]) {
+      await page.locator('.ph-trail-btn').tap();
+      await page.locator('.wk-menu [role="menuitem"]', { hasText: label }).tap();
+      await page.locator(sel).first().waitFor();
+      assert.equal(await page.locator('.wk-titles h1').innerText(), label);
+    }
+    await page.locator('.wk-crumb').tap();
+    await page.locator('.wk-page.is-overview').waitFor();
+  });
+});
+
+test('the Workspace on the desktop: a button of the rail, once an admin is signed in', { skip: !(await available()) }, async (t) => {
+  const app = await launch();
+  const { page } = app;
+  site(page, { member: { ...MEMBER, role: 'admin' }, inbox: [{ id: 5, created_at: 1765100000, kind: 'feedback', body: 'Thank you!', reply_to: null, page: null, lang: 'en', app: null, status: 'new', note: null, member: 'Cing', answer: null }] });
+  t.after(() => app.close());
+  await app.open();
+  const button = page.locator('.rib[data-command="workspace"]');
+  await button.waitFor();
+  assert.equal(await button.locator('use').getAttribute('href'), '#i-briefcase', 'its own icon, not the Settings one');
+  await button.click();
+  await page.locator('.wk-page.is-overview .wk-tile').first().waitFor();
+  await shot(page, 'workspace-desktop');
+  assert.ok((await page.locator('.wk-crumb').boundingBox()).width <= 1, 'the tab already says "Workspace": the crumb is for a screen reader only');
+  await page.locator('.wk-bar').nth(2).hover();
+  assert.equal(await page.locator('.wk-bar.is-on').count(), 1, 'the bar pointed at is read out');
+  await page.locator('.wk-menu-btn').click();
+  assert.equal(await page.locator('.wk-menu [role="menuitem"]', { hasText: 'Site settings' }).count(), 0, 'site settings are the owners\'');
+  await shot(page, 'workspace-menu-desktop');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.wk-menu').isVisible(), false, 'Escape closes the menu');
+  await page.locator('.wk-tile-inbox').click();
+  await page.locator('.wk-page.is-inbox .wk-pane-empty').waitFor();
+  assert.equal(await page.locator('.wk-list-col').isVisible(), true, 'wide: the list beside the pane');
+
+  // Taken off the rail, put back from "Add a button", and kept over a reload,
+  // when the site answers after the rail is first drawn.
+  await page.locator('.rib-add').click();
+  await page.locator('.picker-item, [role=option]', { hasText: 'Contact' }).first().click();
+  await page.locator('.rib[data-command="contact"]').waitFor();
+  // The settings are written to the device's database a moment later.
+  await page.waitForTimeout(600);
+  await page.reload();
+  await page.locator('.rib[data-command="workspace"]').waitFor();
+  await page.locator('.rib[data-command="contact"]').waitFor();
+});

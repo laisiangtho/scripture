@@ -136,6 +136,25 @@ export function createLibrary({ store, categoryRaw, config }) {
   }
 
   /**
+   * A catalog translation from a file already on the device, as the catalog
+   * publishes it (features/bringover): no download, no overlays. The
+   * catalog is still the gate, and a version older than the catalog's shows
+   * as an update, as after any install.
+   *
+   * @param {string} identify
+   * @param {Uint8Array} bytes
+   */
+  async function installHeld(identify, bytes) {
+    const entry = catalog.get(identify);
+    if (!entry) throw new Error(`${identify} is not in the catalog`);
+    const firstInstall = (await store.list()).length === 0;
+    const result = await call({ type: 'held', identify, bytes, category: categoryRaw }, identify);
+    if (firstInstall) await requestPersistence();
+    emit('change');
+    return result;
+  }
+
+  /**
    * Install a translation the reader supplied, rather than one the catalog
    * named.
    *
@@ -250,6 +269,7 @@ export function createLibrary({ store, categoryRaw, config }) {
     checkForUpdates,
     status,
     install,
+    installHeld,
     importTranslation,
     importPack,
     importStudy,

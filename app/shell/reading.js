@@ -53,7 +53,9 @@ export function chapterNote(p) {
     dir: meta.info.language.textdirection,
   },
     h('header', { class: 'ch-head' },
-      h('span', { class: 'ch-num', 'aria-hidden': 'true' }, localizeNumber(chapter, meta.digit)),
+      // A script's own digits (Burmese ၁၂၃) are drawn on its letters' height,
+      // not on the height of capitals as 123 are: .is-native sets them by that.
+      h('span', { class: `ch-num${/^\d+$/.test(localizeNumber(chapter, meta.digit)) ? '' : ' is-native'}`, 'aria-hidden': 'true' }, localizeNumber(chapter, meta.digit)),
       h('div', { class: 'ch-meta' },
         h('div', { class: 'ch-caption' }, caption),
         h('div', { class: 'note-sub' }, sub))));

@@ -11,7 +11,7 @@ import { test } from 'node:test';
 
 import { basePolicy } from '../targets/csp.js';
 import { unpackBytes } from '../targets/tauri/platform.js';
-import { semverOf, storeBuild } from '../scripts/version.mjs';
+import { fromPackageVersion, packageVersion, semverOf, storeBuild } from '../scripts/version.mjs';
 import { root } from './helpers.js';
 
 const SRC = 'targets/tauri/src-tauri';
@@ -29,7 +29,7 @@ test('every command is named in build.rs, handled in lib.rs, and granted only as
   const listed = [...build.slice(build.indexOf('.commands(&[')).matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
   assert.ok(listed.length > 0, 'build.rs lists the commands');
   for (const command of listed) {
-    assert.match(lib, new RegExp(`(commands|update)::${command}\\b`), `${command} is handled in lib.rs`);
+    assert.match(lib, new RegExp(`(commands|update|legacy)::${command}\\b`), `${command} is handled in lib.rs`);
   }
 
   const known = new Set(listed.map((c) => `allow-${c.replaceAll('_', '-')}`));
@@ -66,15 +66,12 @@ test('the store builds update the existing listings; the desktop keeps its own i
   assert.equal(conf.identifier, 'org.laisiangtho.app');
 });
 
-test('the store build number grows with the date and with the build of the day', () => {
-  assert.equal(storeBuild('26.10.18.1'), 26101801);
-  assert.equal(storeBuild('26.10.18.12'), 26101812);
-  assert.ok(storeBuild('26.10.18.2') > storeBuild('26.10.18.1'));
-  assert.ok(storeBuild('26.10.19.1') > storeBuild('26.10.18.99'));
-  assert.ok(storeBuild('27.01.01.1') > storeBuild('26.12.31.99'));
-  assert.throws(() => storeBuild('26.10.18.100'), /outside 1–99/);
+test('the store build number is the version\'s build counter', () => {
+  assert.equal(storeBuild('26.12.04.200'), 200);
+  assert.equal(storeBuild('27.01.01.201'), 201);
+  assert.throws(() => storeBuild('26.12.04.0'), /outside 1–2100000000/);
+  assert.throws(() => storeBuild('26.12.04.2100000001'), /outside 1–2100000000/);
   assert.throws(() => storeBuild('26.10.18'), /not yy\.mm\.dd\.build/);
-  assert.equal(semverOf('26.09.23.5'), '26.9.23');
 });
 
 test('the shell\'s download answer is taken apart into the body and its type', () => {
@@ -94,4 +91,20 @@ test('the shell\'s download answer is taken apart into the body and its type', (
   const short = new ArrayBuffer(6);
   new DataView(short).setUint32(0, 50);
   assert.throws(() => unpackBytes(short), /cut short/);
+});
+
+test('package.json holds the version and the build, and both forms turn into each other', () => {
+  assert.equal(fromPackageVersion('26.12.04+200'), '26.12.04.200');
+  assert.equal(packageVersion('26.12.04.200'), '26.12.04+200');
+  for (const bad of ['26.12.4', '26.12.04', '26.12.04+0', '26.12.04.200', '1.2.3+4']) {
+    assert.throws(() => fromPackageVersion(bad), /is not yy\.mm\.dd\+build/, bad);
+  }
+});
+
+test('every capability file is one the app loads', () => {
+  // tauri.conf.json names the capabilities it takes; a file left out grants
+  // nothing, and the page learns of it on a phone ("not allowed by ACL").
+  const listed = JSON.parse(read(`${SRC}/tauri.conf.json`)).app.security.capabilities;
+  const files = readdirSync(root(`${SRC}/capabilities`)).map((file) => JSON.parse(read(`${SRC}/capabilities/${file}`)).identifier);
+  assert.deepEqual([...listed].sort(), files.sort());
 });

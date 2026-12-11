@@ -8,6 +8,7 @@
     "allow-app-info",
     "allow-save-file",
     "allow-open-external",
-    "allow-fetch-bytes"
+    "allow-fetch-bytes",
+    "allow-site-request"
   ]
 }

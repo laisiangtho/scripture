@@ -18,17 +18,18 @@
  * test/icons.test.js fails when the SVG no longer matches it, which is how a
  * changed SVG with stale PNGs is caught.
  *
- * The maskable icon (Android's adaptive shapes crop it to a circle or a
- * squircle) is the mark at 80 % on the disc's own colour: whatever shape the
- * launcher cuts, the disc fills it, and the candle stays inside the safe zone
- * (the middle 80 % circle). The mark has no background of its own, so the
- * desktop icon is set in from the edge (`inset`), as a desktop's own icons
- * are.
+ * The mark is a book with rounded corners that fills its square. Where a
+ * system shows the icon as it is (a desktop, a browser tab) it is drawn on
+ * nothing. Where a system cuts its own shape out of the icon (iOS, Android,
+ * a maskable web icon) it is drawn on the tile colour, sized so the cut
+ * never crosses the book in a way that shows: see ICONS.
  *
  * The app's own icons (every desktop size, .icns, .ico, Android and iOS) are
  * made from these by Tauri's generator, from assets/icons/app-icons.json:
  *
  *   npx tauri icon assets/icons/app-icons.json -o targets/tauri/src-tauri/icons
+ *
+ * iOS alone takes its icons from assets/icons/ios.png (see ICONS below).
  */
 
 import { createHash } from 'node:crypto';
@@ -39,26 +40,40 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCE = join(ROOT, 'public/icons/icon.svg');
 const STAMP = join(ROOT, 'assets/icons/source.sha256');
-/** What a maskable icon sits on: the disc's colour in icon.svg (`.disc`). */
-const BACKGROUND = '#1a1a1a';
+/** The tile a system's own shape is cut from: the grey the mark was always shown on. */
+export const BACKGROUND = '#757474';
 
-/** @type {{ path: string, size: number, maskable?: boolean }[]} */
+/**
+ * `inset`: the mark's side as a share of the icon's. `solid`: on BACKGROUND,
+ * with no transparent pixel.
+ * @type {{ path: string, size: number, solid?: boolean, inset?: number }[]}
+ */
 export const ICONS = Object.freeze([
-  // The source of the app's icons for every system (`tauri icon`). The mark has
-  // no background of its own, so it is set in from the edge the way a
-  // desktop's own icons are; drawn edge to edge it would look a size larger
-  // than its neighbours in a dock or a taskbar.
+  // The source of the app's icons on the desktops (`tauri icon`): the book on
+  // nothing, set in from the edge the way a desktop's own icons are; drawn
+  // edge to edge it would look a size larger than its neighbours in a dock
+  // or a taskbar.
   { path: 'assets/icon.png', size: 1024, inset: 0.84 },
-  // Android's adaptive icon, the foreground layer: the disc about 53 % of the
-  // layer, so it fills four fifths of the circle a launcher shows (two thirds
-  // of the layer), on android-background.png, the disc's colour. The layer is
-  // used as it is, so the margin has to be drawn into it.
-  { path: 'assets/icons/android-foreground.png', size: 1024, inset: 0.57 },
+  // The source of the iOS icon. iOS cuts its own rounded square, rounder
+  // than the book's, so the book is drawn a little past the edge (its own
+  // margin gone): the cut falls inside the cover all the way round and the
+  // tile colour in the corners is never seen. No transparent pixel: Apple
+  // refuses an icon with any (ITMS-90717).
+  { path: 'assets/icons/ios.png', size: 1024, inset: 1.022, solid: true },
+  // Android's adaptive icon. A launcher shows the middle two thirds of the
+  // layer, cut to a circle, a squircle or a rounded square. At half the
+  // layer the whole book, corners included, lies inside the circle, the
+  // tightest of them. The layer is used as it is, so the margin is drawn in.
+  { path: 'assets/icons/android-foreground.png', size: 1024, inset: 0.5 },
+  // Its background layer: the tile colour and nothing else.
+  { path: 'assets/icons/android-background.png', size: 432, inset: 0, solid: true },
   // The web build and its manifest.
   { path: 'public/icons/favicon-32.png', size: 32 },
   { path: 'public/icons/icon-192.png', size: 192 },
   { path: 'public/icons/icon-512.png', size: 512 },
-  { path: 'public/icons/icon-maskable-512.png', size: 512, maskable: true },
+  // The maskable icon: only the middle 80 % circle is sure to survive a
+  // launcher's cut, and at 62 % the book's corners lie just inside it.
+  { path: 'public/icons/icon-maskable-512.png', size: 512, inset: 0.62, solid: true },
 ]);
 
 export const sourceHash = () => createHash('sha256').update(readFileSync(SOURCE)).digest('hex');
@@ -77,19 +92,17 @@ function chromium() {
   return null;
 }
 
-async function draw(svg, { size, maskable, inset = 1 }) {
+async function draw(svg, { size, solid = false, inset = 1 }) {
   const src = `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
-  // A maskable icon is cut to a circle, a squircle or a rounded square by
-  // the launcher; only the middle 80 % circle is sure to survive. At 80 % the
-  // disc's rim lies just inside that circle and blends into the background.
-  const inner = Math.round(size * (maskable ? 0.8 : inset));
-  const html = `<!doctype html><html><body style="margin:0;background:${maskable ? BACKGROUND : 'transparent'}">
-    <div style="width:${size}px;height:${size}px;display:grid;place-items:center">
-      <img src="${src}" width="${inner}" height="${inner}" style="display:block"></div></body></html>`;
+  const inner = Math.round(size * inset);
+  // Positioned from the centre, so a mark larger than the icon runs past
+  // every edge alike.
+  const html = `<!doctype html><html><body style="margin:0;overflow:hidden;background:${solid ? BACKGROUND : 'transparent'}">
+    <img src="${src}" width="${inner}" height="${inner}" style="position:absolute;left:${(size - inner) / 2}px;top:${(size - inner) / 2}px"></body></html>`;
   await page.setViewportSize({ width: size, height: size });
   await page.setContent(html);
   await page.waitForFunction(() => document.images[0]?.complete && document.images[0].naturalWidth > 0);
-  return page.screenshot({ type: 'png', omitBackground: !maskable, clip: { x: 0, y: 0, width: size, height: size } });
+  return page.screenshot({ type: 'png', omitBackground: !solid, clip: { x: 0, y: 0, width: size, height: size } });
 }
 
 let page = null;
@@ -125,7 +138,7 @@ async function main() {
       const png = await draw(svg, icon);
       const target = out ? join(out, icon.path) : join(ROOT, icon.path);
       const state = existsSync(target) ? 'replace' : 'create ';
-      console.log(`${apply || out ? 'wrote  ' : state} ${relative(out ? out : ROOT, target).padEnd(38)} ${String(icon.size).padStart(4)} px${icon.maskable ? '  maskable' : ''}  ${png.length} bytes`);
+      console.log(`${apply || out ? 'wrote  ' : state} ${relative(out ? out : ROOT, target).padEnd(38)} ${String(icon.size).padStart(4)} px${icon.solid ? '  on the tile' : ''}  ${png.length} bytes`);
       if (out) mkdirSync(dirname(target), { recursive: true });
       if (apply || out) writeFileSync(target, png);
     }

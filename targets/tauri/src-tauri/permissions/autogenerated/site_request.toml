@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-site-request"
+description = "Enables the site_request command without any pre-configured scope."
+commands.allow = ["site_request"]
+
+[[permission]]
+identifier = "deny-site-request"
+description = "Denies the site_request command without any pre-configured scope."
+commands.deny = ["site_request"]

@@ -1,0 +1,110 @@
+/**
+ * The contact form and the Inbox on the Worker, against the real schema:
+ * who may send and read what, answers a member reads in the app, the trap
+ * for scripts, the rate limit, and what deleting an account takes with it.
+ */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import worker from '../worker/index.js';
+import { memberFor } from '../worker/routes/auth.js';
+import { startSession } from '../worker/lib/session.js';
+import { d1 } from './d1.js';
+
+const SITE = 'https://beta.laisiangtho.com';
+const files = { fetch: async () => new Response('file') };
+/** A limiter that lets `allow` requests through, then refuses. */
+const limiter = (allow = 100) => ({ async limit() { allow -= 1; return { success: allow >= 0 }; } });
+const envOf = (extra = {}) => ({ APP: d1(), ASSETS: files, ENV_NAME: 'beta', RATE_MESSAGES: limiter(), ...extra });
+const call = (env, path, init = {}) => worker.fetch(new Request(`${SITE}${path}`, init), env);
+const own = (cookie) => ({ origin: SITE, 'content-type': 'application/json', ...(cookie ? { cookie } : {}) });
+const cookieOf = (set) => set.split(';')[0];
+const profile = (id, email, name) => ({ id, name, email, avatar: null });
+const send = (env, message, cookie) => call(env, '/api/messages', { method: 'POST', headers: own(cookie), body: JSON.stringify(message) });
+
+async function people(env) {
+  const admin = await memberFor(env, 'google', profile('g1', 'admin@example.com', 'Admin'), null);
+  const member = await memberFor(env, 'google', profile('g2', 'member@example.com', 'Member'), null);
+  env.APP.raw.exec(`UPDATE users SET role = 'owner' WHERE id = ${admin}`);
+  return { admin, member, as: async (id) => cookieOf(await startSession(env, id)) };
+}
+
+test('anyone writes; admins read, answer and note; the member reads the answer', async () => {
+  const env = envOf();
+  const { admin, member, as } = await people(env);
+  const adminCookie = await as(admin);
+  const memberCookie = await as(member);
+
+  assert.equal((await send(env, { kind: 'feedback', body: 'Thank you for the app.', reply_to: 'visitor@example.com', lang: 'ctd', page: '/contact' })).status, 200);
+  assert.equal((await send(env, { kind: 'question', body: 'Will Mara come?', lang: 'en' }, memberCookie)).status, 200);
+  assert.equal((await call(env, '/api/messages', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"kind":"feedback","body":"x"}' })).status, 403, 'only from the site or the app');
+  assert.equal((await send(env, { kind: 'spam', body: 'x' })).status, 400);
+  assert.equal((await send(env, { kind: 'feedback', body: '   ' })).status, 400);
+  assert.equal((await send(env, { kind: 'feedback', body: 'x', reply_to: 'not an address' })).status, 400);
+
+  assert.equal((await call(env, '/api/inbox', { headers: { cookie: memberCookie } })).status, 403, 'members do not read the Inbox');
+  const box = await (await call(env, '/api/inbox', { headers: { cookie: adminCookie } })).json();
+  assert.deepEqual(box.messages.map((m) => [m.kind, m.member, m.lang]), [['question', 'Member', 'en'], ['feedback', null, 'ctd']]);
+  assert.deepEqual(box.counts, { new: 2, read: 0, replied: 0, done: 0 });
+  assert.equal((await (await call(env, '/api/me', { headers: { cookie: adminCookie } })).json()).member.unread, 2, 'the badge');
+
+  const [question, visitor] = box.messages;
+  const mark = (id, data) => call(env, `/api/inbox/${id}`, { method: 'POST', headers: own(adminCookie), body: JSON.stringify(data) });
+  assert.equal((await mark(visitor.id, { answer: 'Thanks!' })).status, 400, 'a visitor has nowhere to read an answer');
+  const answered = await (await mark(question.id, { answer: 'Next year.', note: 'asked twice' })).json();
+  assert.equal(answered.status, 'replied');
+
+  const me = await (await call(env, '/api/me', { headers: { cookie: memberCookie } })).json();
+  assert.equal(me.member.answers, 1);
+  assert.equal(me.member.unread, undefined, 'a member has no Inbox count');
+  const mine = await (await call(env, '/api/messages', { headers: { cookie: memberCookie } })).json();
+  assert.deepEqual(mine.messages.map((m) => [m.answer, m.unseen, m.note]), [['Next year.', true, undefined]], 'the note stays the admins\'');
+  assert.equal((await call(env, '/api/messages/seen', { method: 'POST', headers: own(memberCookie) })).status, 200);
+  assert.equal((await (await call(env, '/api/me', { headers: { cookie: memberCookie } })).json()).member.answers, 0);
+
+  const found = await (await call(env, '/api/inbox?status=all&q=Mara', { headers: { cookie: adminCookie } })).json();
+  assert.deepEqual(found.messages.map((m) => m.id), [question.id]);
+  assert.equal((await call(env, `/api/inbox/${visitor.id}/delete`, { method: 'POST', headers: own(adminCookie) })).status, 200);
+  assert.equal((await call(env, `/api/inbox/${visitor.id}/delete`, { method: 'POST', headers: own(adminCookie) })).status, 404);
+});
+
+test('a script that fills the hidden field is answered as sent, and nothing is kept', async () => {
+  const env = envOf();
+  assert.equal((await send(env, { kind: 'feedback', body: 'Buy now', website: 'https://spam.example' })).status, 200);
+  assert.equal(env.APP.raw.prepare('SELECT count(*) AS n FROM messages').get().n, 0);
+});
+
+test('a few messages a minute from one address, and none when the form is closed', async () => {
+  const env = envOf({ RATE_MESSAGES: limiter(2) });
+  for (let i = 0; i < 2; i++) assert.equal((await send(env, { kind: 'feedback', body: `m${i}` })).status, 200);
+  assert.equal((await send(env, { kind: 'feedback', body: 'one too many' })).status, 429);
+
+  const closed = envOf();
+  closed.APP.raw.exec(`INSERT INTO settings (key, value) VALUES ('contact.open', '"off"')`);
+  assert.equal((await send(closed, { kind: 'feedback', body: 'x' })).status, 503);
+  assert.equal((await (await call(closed, '/api/site')).json()).contact, false);
+
+  const unbound = envOf({ RATE_MESSAGES: undefined });
+  const res = await send(unbound, { kind: 'feedback', body: 'x' });
+  assert.equal(res.status, 500, 'a missing binding is said, not skipped');
+});
+
+test('a deleted account takes its messages; answers it gave stay, unsigned', async () => {
+  const env = envOf();
+  env.APP.raw.exec('PRAGMA foreign_keys = ON');
+  const { admin, member, as } = await people(env);
+  const second = await memberFor(env, 'github', profile('h3', 'second@example.com', 'Second'), null);
+  env.APP.raw.exec(`UPDATE users SET role = 'owner' WHERE id = ${second}`);
+  const memberCookie = await as(member);
+  await send(env, { kind: 'question', body: 'mine' }, memberCookie);
+  await send(env, { kind: 'question', body: 'theirs' }, await as(second));
+  const adminCookie = await as(admin);
+  const { messages } = await (await call(env, '/api/inbox', { headers: { cookie: adminCookie } })).json();
+  for (const m of messages) await call(env, `/api/inbox/${m.id}`, { method: 'POST', headers: own(adminCookie), body: '{"answer":"ok"}' });
+
+  const del = (cookie, confirm) => call(env, '/api/account/delete', { method: 'POST', headers: own(cookie), body: JSON.stringify({ confirm }) });
+  assert.equal((await del(memberCookie, 'member@example.com')).status, 200);
+  assert.deepEqual(env.APP.raw.prepare('SELECT body FROM messages').all().map((r) => r.body), ['theirs']);
+  assert.equal((await del(adminCookie, 'admin@example.com')).status, 200);
+  assert.deepEqual({ ...env.APP.raw.prepare('SELECT answer, answered_by, handled_by FROM messages').get() }, { answer: 'ok', answered_by: null, handled_by: null });
+});

@@ -9,6 +9,7 @@
 //! is exposed.
 
 mod commands;
+mod legacy;
 mod policy;
 #[cfg(desktop)]
 mod update;
@@ -117,6 +118,9 @@ pub fn run() {
     #[cfg(target_os = "android")]
     let builder = builder.plugin(tauri_plugin_lai_speech::init());
 
+    #[cfg(target_os = "ios")]
+    let builder = builder.plugin(tauri_plugin_lai_web_sheet::init());
+
     builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -139,6 +143,7 @@ fn handlers<R: Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Syn
         commands::save_file,
         commands::open_external,
         commands::fetch_bytes,
+        commands::site_request,
         commands::exit_app,
         update::check_update,
         update::install_update,
@@ -152,6 +157,9 @@ fn handlers<R: Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Syn
         commands::save_file,
         commands::open_external,
         commands::fetch_bytes,
+        commands::site_request,
         commands::exit_app,
+        legacy::legacy_list,
+        legacy::legacy_read,
     ]
 }

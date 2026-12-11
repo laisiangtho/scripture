@@ -169,6 +169,8 @@ jobs:
       - run: npm ci
       - run: npx tauri ios init --ci
       # The app's icons into the generated project (assets/icons/README.md).
-      - run: npx tauri icon assets/icons/app-icons.json -o targets/tauri/src-tauri/icons
+      # As the store build does (app.yml): the opaque source, then the check.
+      - run: npx tauri icon assets/icons/ios.png -o targets/tauri/src-tauri/icons
+      - run: node scripts/png-alpha.mjs targets/tauri/src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset --opaque
       # For the simulator: no signing needed to prove it compiles.
       - run: npx tauri ios build --debug --target aarch64-sim --no-sign
