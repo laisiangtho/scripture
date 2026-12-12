@@ -80,11 +80,11 @@
     },
     "android": {
       "minSdkVersion": 26,
-      "versionCode": 228
+      "versionCode": 229
     },
     "iOS": {
       "minimumSystemVersion": "16.4",
-      "bundleVersion": "228"
+      "bundleVersion": "229"
     }
   },
   "plugins": {

@@ -104,6 +104,42 @@ test('the app across a restart', options, async (t) => {
     assert.deepEqual((await sidebars()).left.panes, firstRun.left.panes, 'and it stays repaired');
   });
 
+  await t.test('a new tab on another chapter leaves the tab before it where it was', async () => {
+    await page.locator('.tabstrip .tab[data-kind="chapter"]').first().click();
+    await page.waitForTimeout(400);
+    const names = () => page.locator('.tabstrip .tab[data-kind="chapter"] .t-name').allTextContents();
+    const pick = async (text) => {
+      await page.locator('.modal-input').fill(text);
+      await page.waitForTimeout(300);
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(700);
+    };
+    const first = (await names())[0];
+    await page.locator('.tab-new').click();
+    await page.waitForTimeout(300);
+    await pick('Genesis 3');
+    assert.deepEqual(await names(), [first, 'Genesis 3']);
+    // Back to the first: it shows its own chapter, not the new tab's.
+    await page.locator('.tabstrip .tab[data-kind="chapter"]').first().click();
+    await page.waitForTimeout(600);
+    assert.deepEqual(await names(), [first, 'Genesis 3'], 'neither tab took the other\'s chapter');
+    assert.equal(await page.evaluate(() => location.hash), `#/1/${first.replace(/\D+/g, '')}`, 'and the reading followed the tab');
+    await restart();
+    assert.deepEqual(await names(), [first, 'Genesis 3'], 'and both are kept');
+  });
+
+  await t.test('the ink layer, switched on, is still on after a restart', async () => {
+    await page.keyboard.press('Control+p');
+    await page.locator('.modal-input').fill('Ink');
+    await page.waitForTimeout(250);
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(400);
+    assert.equal((await stored()).ink, true, 'stored');
+    await restart();
+    assert.equal((await stored()).ink, true, 'kept');
+    await page.waitForSelector('.ink-layer', { timeout: 5000 });
+  });
+
   await t.test('nothing went wrong on the way', () => {
     assert.deepEqual(app.problems, []);
   });
