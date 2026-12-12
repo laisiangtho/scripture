@@ -40,6 +40,9 @@ test('a ping is checked, limited, and comes only from the site or the app', asyn
   assert.equal((await call(env, '/api/ping', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"lang":"en"}' })).status, 403);
   assert.equal((await ping(env, fromSite, { lang: 'en', chapters: -1 })).status, 400);
   assert.equal((await ping(env, fromSite, { lang: 'en', reading: ['../x'] })).status, 400);
+  assert.equal((await ping(env, fromSite, { lang: 'en', reading: ['1', 'tedim1932'], downloads: ['gb-kjv'] })).status, 200, 'a one-letter name, as the King James Version\'s "1", is a name');
+  const opened = await call(env, '/api/ping');
+  assert.equal(opened.status, 405, 'opened in a browser: told it is sent, not that it is missing');
   assert.equal((await ping(env, fromSite, { lang: 'english' })).status, 400);
   const limited = envOf({ RATE_PING: limiter(1) });
   assert.equal((await ping(limited, fromSite, { lang: 'en' })).status, 200);

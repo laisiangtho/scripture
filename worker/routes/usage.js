@@ -23,7 +23,9 @@ import { body as bodyOf, json } from '../lib/http.js';
 import { atLeast } from '../lib/roles.js';
 
 const NO_STORE = { headers: { 'cache-control': 'no-store' } };
-const IDENTIFY = /^[a-z0-9][a-z0-9._-]{1,31}$/i;
+// A translation's name as the catalog has it (app/core/catalog.js): one
+// character or more, so the King James Version's "1" is one.
+export const IDENTIFY = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 const LANG = /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/;
 /** More than this in a day from one device is not reading; it is capped. */
 const CHAPTERS_MAX = 2000;
@@ -47,8 +49,10 @@ export async function ping(request, env) {
   if (!Number.isInteger(chapters) || chapters < 0) throw new AppError('bad_request', 'chapters is a whole number, 0 or more');
   const list = (name) => {
     const value = data[name] ?? [];
-    if (!Array.isArray(value) || value.length > LIST_MAX || !value.every((v) => typeof v === 'string' && IDENTIFY.test(v))) {
-      throw new AppError('bad_request', `${name} is a list of at most ${LIST_MAX} translation names`);
+    if (!Array.isArray(value) || value.length > LIST_MAX) throw new AppError('bad_request', `${name} is a list of at most ${LIST_MAX} translation names`);
+    const odd = value.find((v) => typeof v !== 'string' || !IDENTIFY.test(v));
+    if (odd !== undefined) {
+      throw new AppError('bad_request', `${name} holds ${JSON.stringify(odd)}, not a translation's name`);
     }
     return [...new Set(value)];
   };
