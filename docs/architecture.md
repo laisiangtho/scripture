@@ -575,6 +575,25 @@ to the edge, so advancing it costs a single custom property and nothing at all
 when idle. Nothing polls: the feature calls `shell.refreshCommands()` as each
 verse begins.
 
+**The player is there only while a chapter is read** (`features/speech/player.js`).
+The verse being read is lit (`.verse.is-spoken`) and kept in view. On a desktop
+the player floats at the foot of the primary reading pane, centred on it: the
+verse, a verse back, play or pause, a verse on, the speed, "Then …" (what
+happens at the end of the chapter) and a sleep timer, whose options open beside
+it. On a phone the strip over the tab bar stays as it is, and the player stands
+in the top bar in place of the chapter's name (`phone.nowPlaying(el)`), or
+above the strip; which one is kept per device (Settings → Reading) while the
+two are compared. Everything it can do is in a sheet there. The decisions are
+in `core/speechplan.js` (pure, tested): at the end of a chapter stop, continue
+(on into the next chapter, across the end of a book, saying the new chapter's
+name first) or repeat it; the sleep timer (end of chapter, 15, 30, 60 minutes)
+wins over continuing. Speed, the end-of-chapter choice and the phone's place are
+the feature's record (`speech`); the sleep timer is for one sitting. A pause
+ends the verse and a resume says it again, since pausing mid-sentence is not
+dependable on every engine; each utterance is numbered so one cancelled by a
+skip or a stop is not taken for a fault. The screen is kept on while reading
+(Wake Lock, where the browser has it), since a phone that locks stops the voice.
+
 **The voices on the device are a document, built when it is opened.** A desktop
 with the cloud voices installed has well over a hundred, and a list that long on
 the Settings page would be built on every visit to a page nobody came to for

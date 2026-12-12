@@ -604,6 +604,69 @@ test('the phone shell', options, async (t) => {
     await page.waitForFunction(() => !document.querySelector('.ph-sheet.is-on'));
   });
 
+  await t.test('reading aloud: the strip over the tab bar stays; the player in the top bar, or above the strip', async () => {
+    await tab('read').tap();
+    await page.waitForSelector('.leaf[data-pane="0"] .vblock');
+    const tag = await page.evaluate(() => document.querySelector('.leaf[data-role="primary"] [lang]')?.getAttribute('lang') ?? 'en');
+    await page.evaluate((lang) => {
+      const made = [{ name: 'Reader', lang, voiceURI: 'r', localService: true, default: true }];
+      window.speechSynthesis.getVoices = () => made;
+      let held = null;
+      window.speechSynthesis.speak = (u) => { held = u; setTimeout(() => { if (held === u) u.onend?.(); }, 1200); };
+      window.speechSynthesis.cancel = () => { held = null; };
+      window.speechSynthesis.dispatchEvent(new Event('voiceschanged'));
+    }, tag);
+    await page.waitForTimeout(300);
+    await page.locator('.ph-menu').tap();
+    await sheet.waitFor();
+    await sheet.locator('.ph-row', { hasText: 'Read aloud' }).tap();
+    await page.waitForFunction(() => !document.querySelector('.ph-sheet.is-on'));
+
+    // In the top bar, in place of the chapter's name; the strip as it was.
+    const pill = page.locator('.ph-nav .ra-pill');
+    await pill.waitFor();
+    assert.equal(await page.locator('.ph-nav .ph-where').count(), 0, 'the chapter\'s name gives way to the player');
+    assert.ok(await page.locator('.ph-ps').isVisible(), 'the strip over the tab bar stays');
+    assert.equal(await page.locator('.ra-player').isVisible(), false, 'nothing floats over the reading');
+    await page.waitForFunction(() => document.querySelectorAll('.verse.is-spoken').length === 1);
+    await page.waitForTimeout(300);
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/read-aloud-top.png` });
+
+    // The verse opens the rest: in a sheet, with the way to another chapter.
+    await page.locator('.ra-pill-what').tap();
+    await sheet.waitFor();
+    assert.ok(await sheet.locator('.ra-options-body.is-full').isVisible());
+    assert.ok(await sheet.locator('.ra-goto').isVisible());
+    await page.waitForTimeout(400);
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/read-aloud-sheet.png` });
+    await page.waitForTimeout(300);
+    await closeSheet();
+
+    // Above the strip instead, from Settings.
+    await tab('more').tap();
+    await page.locator('.ph-screen .ph-row', { hasText: 'Settings' }).tap();
+    await page.waitForSelector('.set-nav-item');
+    await page.locator('.set-nav-item', { hasText: 'Reading' }).first().tap();
+    await page.locator('.set-section.is-open .rp-seg button[data-value="strip"]').tap();
+    await tab('read').tap();
+    const player = page.locator('.ra-player.is-strip');
+    await player.waitFor();
+    assert.equal(await page.locator('.ph-nav .ra-pill').count(), 0);
+    assert.ok(await page.locator('.ph-nav .ph-where').isVisible(), 'the chapter\'s name is back');
+    const above = await player.boundingBox();
+    const strip = await page.locator('.ph-ps').boundingBox();
+    assert.ok(above.y + above.height <= strip.y, `above the strip (${above.y + above.height} ≤ ${strip.y})`);
+    await page.waitForTimeout(300);
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/read-aloud-strip.png` });
+
+    await player.locator('.ra-what').tap();
+    await sheet.waitFor();
+    await sheet.locator('.ra-stopbig').tap();
+    await page.waitForFunction(() => !document.querySelector('.ph-sheet.is-on'));
+    assert.equal(await page.locator('.ra-player').isVisible(), false);
+    assert.equal(await page.locator('.verse.is-spoken').count(), 0);
+  });
+
   await t.test('nothing runs off the side, on any tab', async () => {
     for (const id of ['read', 'search', 'library', 'study', 'more']) {
       await tab(id).tap();

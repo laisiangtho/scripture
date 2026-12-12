@@ -1495,6 +1495,56 @@ test('the app in a browser', options, async (t) => {
     assert.ok(!await button.evaluate((n) => n.classList.contains('has-progress')), 'with no ring left behind');
   });
 
+  await t.test('reading aloud: the verse lit, the player at the foot, and on into the next chapter', async () => {
+    const button = page.locator('.rib[data-command="speech.toggle"]');
+    if (!await button.count()) return; // not on this reader's ribbon
+    const player = page.locator('.ra-player');
+    const lit = () => page.evaluate(() => document.querySelector('.verse.is-spoken')?.closest('.vblock')?.dataset.verse ?? null);
+    await button.click();
+    await player.waitFor();
+    await page.waitForFunction(() => document.querySelectorAll('.verse.is-spoken').length === 1);
+    const first = await lit();
+    await page.waitForFunction((was) => document.querySelector('.verse.is-spoken')?.closest('.vblock')?.dataset.verse !== was, first);
+    assert.equal(await page.locator('.verse.is-spoken').count(), 1, 'one verse lit at a time');
+
+    // Over the middle of the text, at its foot.
+    const leaf = await page.locator('.leaf[data-role="primary"]').boundingBox();
+    const box = await player.boundingBox();
+    assert.ok(Math.abs((box.x + box.width / 2) - (leaf.x + leaf.width / 2)) < 2, 'centred on the reading');
+    assert.ok(box.y + box.height <= leaf.y + leaf.height, 'inside it, at the foot');
+
+    // A verse on.
+    const before = Number(await lit());
+    await page.locator('.ra-player .ra-next').click();
+    await page.waitForFunction((n) => Number(document.querySelector('.verse.is-spoken')?.closest('.vblock')?.dataset.verse) > n, before);
+    assert.match(await page.locator('.ra-ref').innerText(), / 1:\d+$/, 'the book in the translation\'s own words, and the verse');
+
+    // The speed, kept.
+    await page.locator('.ra-speed').click();
+    await page.waitForFunction(() => document.querySelector('.ra-speed')?.textContent === '1.25×');
+
+    // Then…: the options. Continue is what it does unless told otherwise.
+    assert.match(await page.locator('.ra-then').innerText(), /^Then .+ 2$/);
+    await page.locator('.ra-then').click();
+    const options = page.locator('.popover.ra-options');
+    await options.waitFor();
+    assert.equal(await options.locator('.ra-choice.is-on b').innerText(), 'Continue');
+    await options.locator('.ra-chip', { hasText: '30 min' }).click();
+    assert.ok(await page.locator('.ra-moon').evaluate((n) => n.classList.contains('is-on')), 'the moon says a sleep timer is set');
+    await page.keyboard.press('Escape');
+
+    // To the last verse, and over the end: Genesis 2, its first verse lit.
+    for (let i = 0; i < 40; i += 1) await page.locator('.ra-player .ra-next').click();
+    await page.waitForFunction(() => / 2:\d+$/.test(document.querySelector('.ra-ref')?.textContent ?? ''), null, { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector('.verse.is-spoken')?.closest('.leaf[data-role="primary"]') !== null);
+    assert.match(await page.locator('.crumb.is-current, .crumbs').first().innerText(), /2/, 'the page turned with it');
+
+    // Stop: nothing left behind.
+    await page.locator('.ra-player .ra-stop').click();
+    await page.waitForFunction(() => document.querySelector('.ra-player')?.hidden === true);
+    assert.equal(await page.locator('.verse.is-spoken').count(), 0);
+  });
+
   await t.test('the voices on this device are listed only when somebody asks', async () => {
     await page.keyboard.press('Control+p');
     await page.locator('.modal-input').fill('Voices on this device');

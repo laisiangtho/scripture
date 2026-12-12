@@ -27,19 +27,31 @@ import { languageName, sameLanguage, toTag } from '../../core/langcode.js';
 import {
   chooseVoice, forgetVoice, isCrossed, parseVoiceMemory, rememberVoice, voicesForLanguage,
 } from '../../core/voices.js';
+import { afterChapter, parsePrefs, SLEEPS } from '../../core/speechplan.js';
 import { fill, h } from '../../shell/dom.js';
 import { icon } from '../../shell/icons.js';
 import { L } from '../../shell/i18n.js';
+import { createPlayer } from './player.js';
 
 const KEY = 'voices';
+/** Speed, what happens at the end of a chapter, where the phone's player stands (core/speechplan.js). */
+const PREFS = 'speech';
+/** The engine's rate at "1×": a little under the voice's own, which reads Scripture too fast. */
 const RATE = 0.95;
 
 export default {
   id: 'speech',
   setup(ctx) {
-    const { records, registry, shell, state, store } = ctx;
+    const { category, records, registry, shell, state, store } = ctx;
 
-    const speech = { mode: 'idle', book: null, chapter: null, verses: null, numbers: [], at: 0, lang: '', voice: null };
+    const speech = { mode: 'idle', book: null, chapter: null, verses: null, numbers: [], at: 0, lang: '', voice: null, intro: null };
+    /** Each utterance's number: what a cancelled one reports afterwards is not news. */
+    let said = 0;
+    /** The sleep timer: off, at the end of the chapter, or minutes; `until` for minutes. */
+    const sleep = { kind: /** @type {string|number} */ ('off'), until: 0, timer: 0 };
+    let wake = null;
+    const prefs = () => parsePrefs(records.get(PREFS, null));
+    const setPrefs = async (change) => { await records.save(PREFS, { ...prefs(), ...change }); paint(); };
     let voices = [];
 
     const available = () => typeof window !== 'undefined' && 'speechSynthesis' in window;
@@ -84,55 +96,71 @@ export default {
       return '';
     }
 
-    function markSpoken(verse) {
-      for (const node of document.querySelectorAll('.verse.is-hit')) node.classList.remove('is-hit');
+    /**
+     * The verse being read, lit in the reading and kept in view. The chapter
+     * may not be drawn yet (the page has just turned to it), so a verse not
+     * found is looked for again over the next frames.
+     */
+    function markSpoken(verse, tries = 40) {
+      for (const node of document.querySelectorAll('.verse.is-spoken')) node.classList.remove('is-spoken');
       if (verse === null) return;
-      const leaf = document.querySelector('.leaf[data-role="primary"] .leaf-scroll');
-      const node = leaf?.querySelector(`.vblock[data-verse="${verse}"]`);
-      if (!node) return;
-      node.classList.add('is-hit');
+      const node = document.querySelector(`.leaf[data-role="primary"] .vblock[data-verse="${verse}"] .verse`);
+      if (!node) {
+        if (tries > 0) requestAnimationFrame(() => { if (speech.mode !== 'idle' && speech.numbers[speech.at] === verse) markSpoken(verse, tries - 1); });
+        return;
+      }
+      node.classList.add('is-spoken');
       try {
         node.scrollIntoView({ block: 'center', behavior: 'smooth' });
       } catch {
         // Scrolling must never break the chain of utterances that calls this.
       }
+      // On a phone a scroll down puts the bars away; this one is the reading
+      // moving on by itself, and the player is in those bars.
+      if (shell.phone?.on) {
+        shell.phone.showBar();
+        setTimeout(() => { if (speech.mode !== 'idle') shell.phone.showBar(); }, 450);
+      }
+    }
+
+    /** The chapter's verses, ready to be read from `verse` (its first when null). */
+    async function load(book, chapter, verse) {
+      const { translation } = state.get();
+      const verses = await store.getChapter(translation, book, chapter);
+      if (!verses) return null;
+      const numbers = Object.keys(verses).map(Number).sort((a, b) => a - b);
+      const index = verse ? numbers.indexOf(verse) : 0;
+      return { verses, numbers, at: index < 0 ? 0 : index };
     }
 
     async function speakFrom(book, chapter, verse) {
       const about = await subject();
       const why = await blocker(about);
       if (why) { shell.notify(why, 'error'); return; }
-      const { translation } = state.get();
-      const verses = await store.getChapter(translation, book, chapter);
-      if (!verses) { shell.notify(L('ch.noText', { tr: shell.workspace.primaryName() }), 'error'); return; }
-
-      const numbers = Object.keys(verses).map(Number).sort((a, b) => a - b);
-      const index = verse ? numbers.indexOf(verse) : 0;
+      const text = await load(book, chapter, verse);
+      if (!text) { shell.notify(L('ch.noText', { tr: shell.workspace.primaryName() }), 'error'); return; }
       const voice = voiceFor(about);
-      window.speechSynthesis.cancel();
-      Object.assign(speech, {
-        mode: 'playing', book, chapter, verses, numbers, at: index < 0 ? 0 : index,
-        lang: about.tag, voice,
-      });
+      silence();
+      Object.assign(speech, { mode: 'playing', book, chapter, ...text, lang: about.tag, voice, intro: null });
       // A voice from another language is a choice somebody made, and saying
       // which voice is speaking is how they can tell it apart from a fault.
       if (voice && !sameLanguage(voice.lang, about.tag)) {
         shell.notify(L('msg.readingIn', { voice: voice.name, lang: about.name }));
       }
-      shell.refreshCommands?.();
+      keepAwake(true);
       speakCurrent();
     }
 
-    function speakCurrent() {
-      if (speech.mode !== 'playing') return;
-      if (speech.at >= speech.numbers.length) { stop(); shell.notify(L('msg.ended')); return; }
-      const number = speech.numbers[speech.at];
-      markSpoken(number);
-      // The ring advances a verse at a time; nothing polls.
-      shell.refreshCommands?.();
+    /** The engine quiet, without the utterance it was on reporting back. */
+    function silence() {
+      said += 1;
+      if (available()) window.speechSynthesis.cancel();
+    }
 
-      const utterance = new SpeechSynthesisUtterance(speech.verses[number].text);
-      utterance.rate = RATE;
+    function utter(text, then) {
+      const mine = ++said;
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.rate = RATE * prefs().rate;
       // The voice's own tag, not the text's: an engine handed "en" and a
       // Norwegian voice may resolve the language and drop the voice.
       utterance.lang = speech.voice?.lang || speech.lang || '';
@@ -140,38 +168,183 @@ export default {
       if (speech.voice) {
         try { utterance.voice = speech.voice; } catch { /* rejected: the language default stands */ }
       }
-      utterance.onend = () => {
-        if (speech.mode !== 'playing') return;
-        speech.at++;
-        speakCurrent();
+      utterance.onend = () => { if (mine === said && speech.mode === 'playing') then(); };
+      utterance.onerror = (e) => {
+        // Cancelled by a skip or a stop: not a fault.
+        if (mine !== said || e.error === 'interrupted' || e.error === 'canceled') return;
+        stop();
+        shell.notify(L('err.speech'), 'error');
       };
-      utterance.onerror = () => { stop(); shell.notify(L('err.speech'), 'error'); };
       window.speechSynthesis.speak(utterance);
     }
 
+    function speakCurrent() {
+      if (speech.mode !== 'playing') return;
+      if (speech.intro) {
+        const line = speech.intro;
+        speech.intro = null;
+        paint();
+        utter(line, speakCurrent);
+        return;
+      }
+      if (speech.at >= speech.numbers.length) { chapterEnded().catch((err) => { stop(); shell.notify(err.message, 'error'); }); return; }
+      const number = speech.numbers[speech.at];
+      markSpoken(number);
+      // The ring advances a verse at a time; nothing polls.
+      paint();
+      utter(speech.verses[number].text, () => { speech.at++; speakCurrent(); });
+    }
+
+    /** The last verse read: stop, or on to the next chapter (or this one again). */
+    async function chapterEnded() {
+      const next = afterChapter(prefs().end, sleep.kind, category, speech.book, speech.chapter);
+      if (next.do === 'stop') {
+        stop();
+        shell.notify(L(next.why === 'sleep' ? 'sp.slept' : next.why === 'last' ? 'sp.last' : 'msg.ended'));
+        return;
+      }
+      const text = await load(next.book, next.chapter, null);
+      if (!text) { stop(); shell.notify(L('ch.noText', { tr: shell.workspace.primaryName() }), 'error'); return; }
+      // Taken as the place being read before the page turns to it, so the
+      // turn is not mistaken for the reader going somewhere else.
+      Object.assign(speech, { book: next.book, chapter: next.chapter, ...text });
+      const here = state.get();
+      if (here.book !== next.book || here.chapter !== next.chapter) state.set({ book: next.book, chapter: next.chapter });
+      // A new chapter is said before it is read, so a listener who is not
+      // looking knows where the reading has got to.
+      if (next.book !== here.book || next.chapter !== here.chapter) {
+        speech.intro = L('sp.announce', { book: shell.workspace.bookName(next.book), n: shell.workspace.number(next.chapter) });
+      }
+      speakCurrent();
+    }
+
+    /** A verse on or back, from its start. */
+    function skip(by) {
+      if (speech.mode === 'idle') return;
+      const at = Math.max(0, Math.min(speech.numbers.length - 1, speech.at + by));
+      silence();
+      speech.at = at;
+      speech.intro = null;
+      if (speech.mode === 'paused') { speech.mode = 'playing'; keepAwake(true); }
+      speakCurrent();
+    }
+
     function stop() {
-      Object.assign(speech, { mode: 'idle', book: null, chapter: null, verses: null, numbers: [], at: 0, voice: null });
-      if (available()) window.speechSynthesis.cancel();
+      Object.assign(speech, { mode: 'idle', book: null, chapter: null, verses: null, numbers: [], at: 0, voice: null, intro: null });
+      silence();
+      setSleep('off', { quiet: true });
+      keepAwake(false);
       markSpoken(null);
-      shell.refreshCommands?.();
+      paint();
     }
 
     async function toggle() {
       if (speech.mode === 'playing') {
+        // Pausing an engine mid-sentence is not dependable everywhere (Android
+        // drops it), so a pause ends the verse and a resume says it again.
         speech.mode = 'paused';
-        window.speechSynthesis.pause();
-        shell.refreshCommands?.();
+        silence();
+        keepAwake(false);
+        paint();
         return;
       }
       if (speech.mode === 'paused') {
         speech.mode = 'playing';
-        window.speechSynthesis.resume();
-        shell.refreshCommands?.();
+        keepAwake(true);
+        speakCurrent();
         return;
       }
       const { book, chapter } = state.get();
       await speakFrom(book, chapter, null);
     }
+
+    /** A new speed, heard from the verse being read. */
+    async function setRate(rate) {
+      await setPrefs({ rate });
+      if (speech.mode === 'playing') { silence(); speakCurrent(); }
+    }
+
+    /** @param {string|number} kind one of SLEEPS */
+    function setSleep(kind, { quiet = false } = {}) {
+      if (!SLEEPS.includes(kind)) throw new Error(`speech: sleep is one of ${SLEEPS.join(', ')}`);
+      clearTimeout(sleep.timer);
+      Object.assign(sleep, { kind, until: typeof kind === 'number' ? Date.now() + kind * 60000 : 0, timer: 0 });
+      if (typeof kind === 'number') {
+        sleep.timer = setTimeout(() => {
+          if (speech.mode === 'idle') return;
+          stop();
+          shell.notify(L('sp.slept'));
+        }, kind * 60000);
+      }
+      if (!quiet) paint();
+    }
+
+    /** The screen kept on while reading: a phone that locks stops the voice. */
+    async function keepAwake(on) {
+      try {
+        if (on && !wake && navigator.wakeLock) {
+          wake = await navigator.wakeLock.request('screen');
+          wake.addEventListener('release', () => { wake = null; });
+        } else if (!on && wake) {
+          await wake.release();
+          wake = null;
+        }
+      } catch {
+        // Refused (a page in the background, a browser without it): reading goes on regardless.
+        wake = null;
+      }
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && speech.mode === 'playing') keepAwake(true);
+    });
+
+    // ---- the player -----------------------------------------------------------
+
+    const player = createPlayer({
+      shell,
+      actions: {
+        toggle: () => toggle().catch((err) => shell.notify(err.message, 'error')),
+        prev: () => skip(-1),
+        next: () => skip(1),
+        stop,
+        rate: (r) => setRate(r).catch((err) => shell.notify(err.message, 'error')),
+        end: (e) => setPrefs({ end: e }).catch((err) => shell.notify(err.message, 'error')),
+        sleep: (k) => setSleep(k),
+        voice: () => pickVoice().catch((err) => shell.notify(err.message, 'error')),
+      },
+    });
+
+    /** What the player shows, worked out once for every place it is drawn. */
+    function view() {
+      if (speech.mode === 'idle') return null;
+      const p = prefs();
+      const ref = (b, c, v) => `${shell.workspace.bookName(b)} ${shell.workspace.number(c)}${v ? `:${shell.workspace.number(v)}` : ''}`;
+      const after = afterChapter(p.end, 'off', category, speech.book, speech.chapter);
+      const then = after.do === 'stop'
+        ? L(after.why === 'last' ? 'sp.then.last' : 'sp.then.stop')
+        : p.end === 'again' ? L('sp.then.again', { ref: ref(speech.book, speech.chapter) }) : L('sp.then.next', { ref: ref(after.book, after.chapter) });
+      const left = sleep.kind === 'end' ? L('sp.sleepEnd') : typeof sleep.kind === 'number' ? L('sp.sleepLeft', { n: Math.max(1, Math.ceil((sleep.until - Date.now()) / 60000)) }) : '';
+      const verse = speech.numbers[Math.min(speech.at, speech.numbers.length - 1)];
+      return {
+        mode: speech.mode,
+        ref: ref(speech.book, speech.chapter, verse),
+        chapterRef: ref(speech.book, speech.chapter),
+        nextRef: (() => { const n = afterChapter('next', 'off', category, speech.book, speech.chapter); return n.do === 'go' ? ref(n.book, n.chapter) : ''; })(),
+        progress: speech.numbers.length ? Math.min(1, (speech.at + (speech.mode === 'playing' ? 0.5 : 0)) / speech.numbers.length) : 0,
+        verseOf: L('sp.verseOf', { at: verse ?? '', of: speech.numbers.length }),
+        translation: shell.workspace.primaryName(),
+        voice: speech.voice?.name ?? '',
+        then, left, rate: p.rate, end: p.end, sleep: sleep.kind, place: p.player,
+        minutesLeft: typeof sleep.kind === 'number' ? Math.max(1, Math.ceil((sleep.until - Date.now()) / 60000)) : 0,
+      };
+    }
+
+    function paint() {
+      shell.refreshCommands?.();
+      player.paint(view());
+    }
+    // The minutes left on the sleep timer, and the player kept where the reading is.
+    setInterval(() => { if (speech.mode !== 'idle' && typeof sleep.kind === 'number') paint(); }, 30000);
 
     /** One row of the picker. */
     const voiceRow = (voice, current) => ({
@@ -257,7 +430,7 @@ export default {
         on: true,
         icon: speech.mode === 'playing' ? 'pause' : 'play',
         title: speech.mode === 'playing'
-          ? L('cmd.readPause', { at: speech.numbers[speech.at] ?? '', of: speech.numbers.length })
+          ? L('cmd.readPause', { at: speech.numbers[Math.min(speech.at, speech.numbers.length - 1)] ?? '', of: speech.numbers.length })
           : L('cmd.readResume'),
         progress: through,
       };
@@ -424,6 +597,19 @@ export default {
       },
     });
 
+    registry.setting({
+      id: 'speech.player',
+      section: 'reading',
+      order: 61,
+      build: (ui) => ui.choice({
+        name: L('sp.player'),
+        hint: L('sp.playerHint'),
+        options: [['top', L('sp.player.top')], ['strip', L('sp.player.strip')]],
+        value: prefs().player,
+        onChange: (value) => setPrefs({ player: value }).catch((err) => shell.notify(err.message, 'error')),
+      }),
+    });
+
     registry.command({
       id: 'speech.voices',
       title: L('vx.title'),
@@ -450,10 +636,12 @@ export default {
       }
     }
 
-    // Reading stops when the passage under it changes.
+    // Reading stops when the reader goes to another passage; a chapter drawn
+    // again (a font, a layout) gets its lit verse back.
     state.subscribe((value) => {
       if (speech.mode === 'idle') return;
-      if (value.book !== speech.book || value.chapter !== speech.chapter) stop();
+      if (value.book !== speech.book || value.chapter !== speech.chapter) { stop(); return; }
+      requestAnimationFrame(() => { if (speech.mode !== 'idle') markSpoken(speech.numbers[Math.min(speech.at, speech.numbers.length - 1)]); });
     });
 
     // Leaving the page mid-utterance would otherwise keep the engine talking.

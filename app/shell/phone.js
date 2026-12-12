@@ -90,6 +90,8 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   // --- elements ---------------------------------------------------------------
 
   const nav = h('header', { class: 'ph-nav' });
+  /** The read-aloud player in the top bar, while there is one (nowPlaying). */
+  let playing = null;
   const rootTitle = h('h1', { class: 'ph-root-title' });
   // Navigation between places, not a tab widget: a landmark of plain buttons,
   // the one in front marked as the current page.
@@ -457,7 +459,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
         : !reading && now !== 'search' ? TABS.find((t) => t.id === now)?.name() ?? '' : '';
     // The page's own button, opposite Back, when it has one (registry.doc's `trail`).
     const trail = paged && typeof doc?.trail === 'function' ? doc.trail() : null;
-    const drawn = reading && tab ? `read|${workspace.primaryName()}|${workspace.bookName(book)}|${workspace.number(chapter)}|${workspace.lang()}|${second() ? 2 : 1}|${state.get().syncScroll ? 'linked' : ''}`
+    const drawn = reading && tab ? `read|${playing ? 'np' : ''}|${workspace.primaryName()}|${workspace.bookName(book)}|${workspace.number(chapter)}|${workspace.lang()}|${second() ? 2 : 1}|${state.get().syncScroll ? 'linked' : ''}`
       : named ? `${paged ? 'page' : 'top'}|${named}|${trail ? `${trail.icon}:${trail.badge ?? 0}` : ''}` : '';
     if (drawn !== nav.dataset.drawn) {
       nav.dataset.drawn = drawn;
@@ -515,7 +517,8 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     place.textContent = `${workspace.bookName(book)} ${workspace.number(chapter)} · ${workspace.primaryName()}`;
     fill(nav,
       glass(navButton(L('cmd.translation'), h('span', { class: 'ph-pill' }, workspace.primaryName()), openTranslations, 'ph-tr')),
-      h('button', {
+      // While a chapter is read aloud, its player may stand here instead (features/speech).
+      playing ?? h('button', {
         class: 'ph-glass ph-where', 'aria-haspopup': 'dialog', lang: workspace.lang(), onclick: openPicker,
         'aria-label': `${workspace.englishRef(book, chapter)} — ${L('mob.books')}`,
       }, h('span', {}, `${workspace.bookName(book)} ${workspace.number(chapter)}`), icon('chev')),
@@ -2020,6 +2023,19 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   return {
     /** Whether the phone shell is the one in front. */
     get on() { return on(); },
+    /**
+     * What stands in the top bar in place of the chapter's name while a
+     * chapter is read aloud (features/speech); null gives the name back.
+     * @param {HTMLElement|null} el
+     */
+    nowPlaying(el) {
+      if (playing === el) return;
+      playing = el;
+      nav.dataset.drawn = '';
+      paint();
+    },
+    /** The books and chapters, as the chapter's name in the top bar opens them. */
+    openBooks: () => openPicker(),
     paint,
     openVerse,
     openSheet,

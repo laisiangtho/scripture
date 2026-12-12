@@ -1456,3 +1456,43 @@ body:not([data-phone]) .ph-zoom { display: none; }
 /* The Workspace's search takes the row on a phone. */
 body[data-phone] .wk-head-tools { flex-wrap: wrap; }
 body[data-phone] .wk-head-tools .wk-search { flex: 1 1 100%; }
+
+/* ---- reading aloud on a phone (features/speech/player.js) -------------------
+   The strip over the tab bar stays as it is; the player stands in the top bar
+   in place of the chapter's name, or above the strip. */
+body[data-phone]:not([data-phone-view="read"]) .ra-player { display: none; }
+body[data-phone] .ra-player {
+  left: 12px; right: 12px; width: auto; transform: translateY(calc(var(--ph-off, 0) * 1.6px * (1 - var(--ph-open, 0))));
+  bottom: calc(var(--ph-row, 0px) + var(--ph-tabzone) + var(--ph-ps-head) + 18px);
+  border-radius: 14px; background: color-mix(in srgb, var(--accent) 16%, var(--bg-elevated)); border-color: var(--accent-line);
+  opacity: calc(1 - var(--ph-open, 0)); transition: bottom .42s cubic-bezier(.32, .72, 0, 1), transform .34s cubic-bezier(.32, .72, 0, 1);
+}
+body[data-phone] .ra-player .ra-progress { display: none; }
+body[data-phone] .ra-player .ra-row { padding: 6px; gap: 6px; }
+body[data-phone] .ra-player :is(.ra-prev, .ra-play, .ra-sep, .ra-speed, .ra-then, .ra-moon, .ra-stop) { display: none; }
+body[data-phone] .ra-player .ra-what { cursor: pointer; }
+body[data-phone] .ra-player :is(.ra-next, .ra-open) { display: grid; width: 44px; height: 44px; color: var(--accent-2); }
+body[data-phone] .ra-open svg { transform: rotate(-90deg); }
+body[data-phone] .ra-ring {
+  display: grid; place-items: center; position: relative; width: 36px; height: 36px; flex: 0 0 auto; border-radius: 50%;
+  background: conic-gradient(var(--accent-2) var(--ra-p, 0%), color-mix(in srgb, var(--text-muted) 35%, transparent) 0);
+}
+body[data-phone] .ra-ring::before { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--text-normal); }
+body[data-phone] .ra-ring-glyph { position: relative; display: grid; color: var(--bg-primary); }
+body[data-phone] .ra-ring svg { width: 15px; height: 15px; }
+/* In the top bar, where the chapter's name is. */
+body[data-phone] .ra-pill { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 10px 0 2px; max-width: 56vw; background: color-mix(in srgb, var(--accent) 18%, var(--ph-glass)); border-color: var(--accent-line); }
+body[data-phone] .ra-pill .ra-ring { width: 34px; height: 34px; }
+body[data-phone] .ra-pill-what { display: inline-flex; align-items: center; gap: 4px; min-width: 0; height: 38px; color: var(--text-normal); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+body[data-phone] .ra-pill-ref { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body[data-phone] .ra-pill-what svg { width: 14px; height: 14px; color: var(--text-muted); transform: rotate(-90deg); flex: 0 0 auto; }
+/* In the sheet: bigger, for a thumb. */
+body[data-phone] .ra-options-body { gap: 8px; padding: 0 16px 8px; }
+body[data-phone] .ra-choices { border-radius: 12px; background: var(--bg-secondary); overflow: hidden; gap: 0; }
+body[data-phone] .ra-choice { min-height: 52px; padding: 9px 14px; border-radius: 0; border-bottom: .5px solid var(--border); align-items: center; }
+body[data-phone] .ra-choice:last-child { border-bottom: 0; }
+body[data-phone] .ra-choice b { font-size: 15px; }
+body[data-phone] .ra-chip { height: 36px; padding: 0 13px; border-radius: 10px; font-size: 14px; }
+body[data-phone] .ra-voice { height: 46px; background: var(--bg-secondary); border-radius: 12px; padding: 0 14px; font-size: 15px; }
+body[data-phone] .ra-foot { border-top: 0; }
+body[data-phone].is-reading-aloud[data-phone-view="read"] .leaf-scroll { padding-bottom: calc(220px + env(safe-area-inset-bottom, 0px)); }
