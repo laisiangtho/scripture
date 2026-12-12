@@ -108,3 +108,19 @@ test('a deleted account takes its messages; answers it gave stay, unsigned', asy
   assert.equal((await del(adminCookie, 'admin@example.com')).status, 200);
   assert.deepEqual({ ...env.APP.raw.prepare('SELECT answer, answered_by, handled_by FROM messages').get() }, { answer: 'ok', answered_by: null, handled_by: null });
 });
+
+test('every new message marked read at once, by an admin only; the others left as they are', async () => {
+  const env = envOf();
+  const { admin, member, as } = await people(env);
+  const adminCookie = await as(admin);
+  for (const body of ['one', 'two', 'three']) assert.equal((await send(env, { kind: 'feedback', body, lang: 'en' })).status, 200);
+  const box = await (await call(env, '/api/inbox', { headers: { cookie: adminCookie } })).json();
+  await call(env, `/api/inbox/${box.messages[0].id}`, { method: 'POST', headers: own(adminCookie), body: JSON.stringify({ status: 'done' }) });
+  assert.equal((await call(env, '/api/inbox/read', { method: 'POST', headers: own(await as(member)) })).status, 403);
+  const done = await (await call(env, '/api/inbox/read', { method: 'POST', headers: own(adminCookie) })).json();
+  assert.equal(done.marked, 2);
+  const after = await (await call(env, '/api/inbox?status=all', { headers: { cookie: adminCookie } })).json();
+  assert.deepEqual(after.counts, { new: 0, read: 2, replied: 0, done: 1 });
+  const members = await (await call(env, '/api/members', { headers: { cookie: adminCookie } })).json();
+  assert.deepEqual(members.counts, { all: 2, owner: 1, admin: 0, member: 1, suspended: 0 }, 'the members list counts everyone by level');
+});

@@ -82,9 +82,12 @@ export function createUpdates() {
 }
 
 /**
- * The browser's own offer to install the app, held until the reader asks for
- * it. Chromium-based browsers fire this; others install through their own menu,
- * and there the offer simply never becomes available.
+ * The browser's own offer to install the app, kept for the Install the app
+ * command. The browser still shows its own offer as it would (the address
+ * bar's install button, Android's bar): holding it back (preventDefault) with
+ * nothing in its place hid it, and Chromium said so in the console. Chromium
+ * browsers fire this; others install through their own menu, and there the
+ * offer never becomes available.
  */
 export function createInstallOffer() {
   let deferred = null;
@@ -92,7 +95,6 @@ export function createInstallOffer() {
   const listeners = new Set();
 
   window.addEventListener('beforeinstallprompt', (event) => {
-    event.preventDefault();
     deferred = event;
     for (const fn of listeners) fn();
   });

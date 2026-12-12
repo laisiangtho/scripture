@@ -41,7 +41,10 @@ export default {
       clearTimeout(timer);
       timer = setTimeout(() => records.save(KEY, counts).catch((err) => console.warn('usage: not kept:', err)), WRITE_DELAY);
     };
-    const add = (list, id) => (id && !list.includes(id) && list.length < LIST_MAX ? [...list, id] : list);
+    // Only a name the site takes (worker/routes/usage.js): a translation of
+    // one's own, imported under another kind of name, is read but not named.
+    const named = (id) => typeof id === 'string' && /^[a-z0-9][a-z0-9._-]{0,63}$/i.test(id);
+    const add = (list, id) => (named(id) && !list.includes(id) && list.length < LIST_MAX ? [...list, id] : list);
 
     // A chapter opened: another one read, in its translation.
     let where = null;
@@ -73,8 +76,8 @@ export default {
       try {
         await account.ping({
           chapters: sent.chapters,
-          reading: sent.reading.length ? sent.reading : [state.get().translation].filter(Boolean),
-          downloads: sent.downloads,
+          reading: (sent.reading.length ? sent.reading : [state.get().translation]).filter(named).slice(0, LIST_MAX),
+          downloads: sent.downloads.filter(named).slice(0, LIST_MAX),
           lang: currentLocale(),
         });
         counts = { ...fresh(), sent: today(), chapters: counts.chapters - sent.chapters, reading: [], downloads: [] };

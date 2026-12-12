@@ -58,13 +58,22 @@ setting `contact.open` closes the form.
 ## The Workspace
 
 Admins and owners have one page for running the site
-(`app/features/workspace`), in one tab: the button left of its title opens
-the menu of its sections. The Overview is the home: the app's use from its
-own daily counts, whose cards open the sections. Then the Inbox (a list
-beside the message open in it, or the list then the message on a narrow
-page), Members, the site's settings (owners) and Tools. It is a command like
-any other, so it can be a button of the ribbon; on a phone it is under the
-member at the head of More.
+(`app/features/workspace`), in one tab. On a desktop it fills the tab as
+Projects and Cards do: one slim bar (Workspace / the section, which opens the
+menu of sections; the section's own tools; on the right what concerns the
+whole section: when it was updated, and for owners the one setting that
+matters there), the section to the edges below it, divided by thin lines, and
+a line at the foot with its totals. On a phone the section's name is the
+title and the menu is the bar's button opposite Back.
+
+The Overview is the home: the app's use from its own daily counts, whose
+numbers open the sections. Then the Inbox (search and states at the head of
+a list whose width is dragged, beside the message open in it, or the list
+then the message on a narrow page; Mark all as read, and for owners Taking
+messages, the `contact.open` switch), Members (a table filtered by level,
+with Sign-ups open, `signup.open`, for owners), the site's settings (owners)
+and Tools. It is a command like any other, so it can be a button of the
+ribbon; on a phone it is under the member at the head of More.
 
 ## Google Analytics
 
@@ -200,7 +209,7 @@ from any branch but `master`.
 | `GET`/`POST /api/settings` | owners |
 | `POST /api/messages` `{ kind, body, reply_to?, lang }` | anyone: the contact form |
 | `GET /api/messages`, `POST /api/messages/seen` | a member: their own messages and the answers |
-| `GET /api/inbox`, `POST /api/inbox/{id}`, `POST /api/inbox/{id}/delete` | admins and owners |
+| `GET /api/inbox`, `POST /api/inbox/read`, `POST /api/inbox/{id}`, `POST /api/inbox/{id}/delete` | admins and owners |
 | `POST /api/ping` | anyone, the site or the app: the day's count of use |
 | `GET /api/stats?days=1\|7\|30\|365` | admins and owners |
 

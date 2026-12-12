@@ -218,7 +218,7 @@ test('the Workspace on a phone, for an admin', { skip: !(await available()) }, a
   });
 
   await t.test('Members, Settings and Tools, from the menu; the title says which', async () => {
-    for (const [label, sel] of [['Members', '.acct-members-list li'], ['Site settings', '.wk-body .acct-list li'], ['Tools', '.tools-page']]) {
+    for (const [label, sel] of [['Members', '.wk-table tbody tr'], ['Site settings', '.wk-body .acct-list li'], ['Tools', '.tools-page']]) {
       await page.locator('.ph-trail-btn').tap();
       await page.locator('.wk-menu [role="menuitem"]', { hasText: label }).tap();
       await page.locator(sel).first().waitFor();
@@ -241,10 +241,15 @@ test('the Workspace on the desktop: a button of the rail, once an admin is signe
   await button.click();
   await page.locator('.wk-page.is-overview .wk-tile').first().waitFor();
   await shot(page, 'workspace-desktop');
-  assert.ok((await page.locator('.wk-crumb').boundingBox()).width <= 1, 'the tab already says "Workspace": the crumb is for a screen reader only');
+  // One slim bar, as Projects and Cards have: Workspace / the section, which opens the menu.
+  assert.equal(await page.locator('.wk-crumb').isVisible(), false, 'the bar says where, not a crumb over a title');
+  assert.equal(await page.locator('.wk-where').isVisible(), true);
+  assert.match(await page.locator('.wk-switch').innerText(), /Overview/);
+  assert.ok((await page.locator('.wk-head').boundingBox()).height <= 48, 'a slim bar, not a header');
+  assert.equal(await page.locator('.wk-status').isVisible(), true, 'the totals at the foot');
   await page.locator('.wk-bar').nth(2).hover();
   assert.equal(await page.locator('.wk-bar.is-on').count(), 1, 'the bar pointed at is read out');
-  await page.locator('.wk-menu-btn').click();
+  await page.locator('.wk-switch').click();
   assert.equal(await page.locator('.wk-menu [role="menuitem"]', { hasText: 'Site settings' }).count(), 0, 'site settings are the owners\'');
   await shot(page, 'workspace-menu-desktop');
   await page.keyboard.press('Escape');
@@ -252,6 +257,22 @@ test('the Workspace on the desktop: a button of the rail, once an admin is signe
   await page.locator('.wk-tile-inbox').click();
   await page.locator('.wk-page.is-inbox .wk-pane-empty').waitFor();
   assert.equal(await page.locator('.wk-list-col').isVisible(), true, 'wide: the list beside the pane');
+  assert.equal(await page.locator('.wk-list-col input[type="search"]').isVisible(), true, 'its search at the head of the list');
+  // The list's edge dragged wider, kept over a repaint, and put back with a double click.
+  const col = page.locator('.wk-list-col');
+  const was = (await col.boundingBox()).width;
+  const edge = await page.locator('.wk-resize').boundingBox();
+  await page.mouse.move(edge.x + edge.width / 2, edge.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(edge.x + 140, edge.y + 200, { steps: 6 });
+  await page.mouse.up();
+  const wider = (await col.boundingBox()).width;
+  assert.ok(wider > was + 100, `dragged wider (${was} → ${wider})`);
+  assert.equal(await page.evaluate(() => localStorage.getItem('laisiangtho:workspace:list-width')), String(Math.round(wider)));
+  await page.locator('.wk-resize').dblclick();
+  assert.equal(Math.round((await col.boundingBox()).width), 360, 'a double click: its usual width');
+  assert.equal(await page.locator('.wk-switch-setting').count(), 0, 'the contact form\'s switch is the owners\'');
+  await page.locator('.wk-text-btn', { hasText: 'Mark all as read' }).waitFor();
 
   // Taken off the rail, put back from "Add a button", and kept over a reload,
   // when the site answers after the rail is first drawn.

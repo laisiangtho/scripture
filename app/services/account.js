@@ -252,6 +252,7 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
     async markMessage(id, change) {
       return call(`/api/inbox/${id}`, { method: 'POST', headers: JSON_TYPE, body: JSON.stringify(change) });
     },
+    async readAllMessages() { return call('/api/inbox/read', { method: 'POST' }); },
     async deleteMessage(id) { await call(`/api/inbox/${id}/delete`, { method: 'POST' }); },
     async setSetting(key, value) {
       return (await call('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, value }) })).settings;

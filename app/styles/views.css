@@ -2131,6 +2131,132 @@ label.set-row:hover { background: var(--bg-hover); }
 .wk-menu-btn .wk-badge { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; font-size: 10.5px; padding: 0 5px; }
 .wk-titles { flex: 1 1 12rem; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .wk-titles h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -.01em; }
+/* The section's name: the title on a phone, a button that opens the menu. */
+.wk-switch { display: inline-flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; }
+.wk-switch > svg { width: 16px; height: 16px; color: var(--text-muted); transform: rotate(90deg); }
+.wk-switch .wk-badge { min-width: 18px; height: 18px; font-size: 10.5px; padding: 0 5px; }
+.wk-switch[aria-expanded="true"] > svg { color: var(--accent-2); }
+.wk-where, .wk-status { display: none; }
+.wk-head-end { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.wk-head-end:empty, .wk-head-tools:empty { display: none; }
+.wk-updated { display: inline-flex; align-items: center; gap: 2px; color: var(--text-muted); font-size: var(--fs-ui-s); white-space: nowrap; }
+.wk-icon-btn { width: 30px; height: 30px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--text-muted); cursor: pointer; }
+.wk-icon-btn:hover, .wk-text-btn:hover, a.wk-link:hover { background: var(--bg-hover); color: var(--text-normal); }
+.wk-icon-btn svg { width: 15px; height: 15px; }
+.wk-text-btn, a.wk-link {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 0; border-radius: 8px;
+  background: none; color: var(--text-muted); font: 500 var(--fs-ui-s) var(--font-ui); text-decoration: none; white-space: nowrap; cursor: pointer;
+}
+.wk-text-btn svg, a.wk-link svg { width: 15px; height: 15px; }
+/* A site setting, where it matters: its dot green while on. */
+.wk-switch-setting {
+  display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 11px; border: 1px solid var(--border); border-radius: 8px;
+  background: none; color: var(--text-normal); font: 500 var(--fs-ui-s) var(--font-ui); white-space: nowrap; cursor: pointer;
+}
+.wk-switch-setting > i { width: 8px; height: 8px; border-radius: 50%; background: var(--text-faint, #777); }
+.wk-switch-setting[aria-checked="true"] > i { background: #34c38f; }
+.wk-switch-setting:hover { border-color: var(--text-muted); }
+.wk-search { display: flex; align-items: center; gap: 7px; min-width: 0; height: 34px; padding: 0 12px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-primary); color: var(--text-muted); }
+.wk-search svg { width: 15px; height: 15px; flex: 0 0 auto; }
+.wk-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--text-normal); font: var(--fs-ui) var(--font-ui); }
+.wk-search:focus-within { border-color: var(--accent-line); }
+.wk-list-head { display: flex; flex-direction: column; gap: 10px; padding: 0 0 10px; }
+.wk-resize { display: none; }
+/* Members: a table, its quieter columns left out where the page is narrow. */
+.wk-table-wrap { overflow-x: auto; }
+.wk-table { width: 100%; border-collapse: collapse; font-size: var(--fs-ui); }
+.wk-table th { padding: 0 14px; height: 36px; text-align: start; font: 600 11.5px var(--font-ui); letter-spacing: .05em; text-transform: uppercase; color: var(--text-muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
+.wk-table td { padding: 8px 14px; height: 52px; border-bottom: 1px solid var(--border); color: var(--text-muted); vertical-align: middle; }
+.wk-table td.wk-col-name { color: var(--text-normal); }
+.wk-table tr.is-suspended td { opacity: .6; }
+.wk-who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.wk-who-text { display: flex; flex-direction: column; min-width: 0; }
+.wk-who-text b { font-weight: 600; }
+.wk-owner { color: var(--accent-2); font-weight: 600; }
+.wk-suspended { margin-inline-start: 8px; color: var(--c-red); font-size: var(--fs-ui-s); }
+.wk-col-act { text-align: end; white-space: nowrap; }
+.wk-col-act > * + * { margin-inline-start: 6px; }
+.wk-levels .wk-count { margin-inline-start: 5px; }
+@container (max-width: 760px) { .wk-col-signin, .wk-col-joined, .wk-col-apps { display: none; } }
+/* Narrower still, a row is the name over its level and what can be done. */
+@container (max-width: 520px) {
+  .wk-col-seen, .wk-table thead { display: none; }
+  .wk-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .wk-table td { height: auto; padding: 4px 4px; border: 0; }
+  .wk-table td.wk-col-name { grid-column: 1 / -1; }
+}
+body[data-phone] .wk-switch-badge { display: none; }
+body[data-phone] .wk-levels { flex-wrap: wrap; }
+
+/* On a desktop the Workspace fills its tab, as Projects and Cards do: one
+   slim bar, the section to the edges, a line at the foot. Divided by thin
+   lines, never boxes. The phone keeps the title and cards above. */
+body:not([data-phone]) .leaf-scroll:has(> .wk-page) { overflow: hidden; }
+body:not([data-phone]) .doc.wk-page { display: flex; flex-direction: column; height: 100%; max-width: none; margin: 0; padding: 0; }
+body:not([data-phone]) .wk-head {
+  flex: 0 0 auto; flex-wrap: nowrap; gap: 8px; min-height: 44px; margin: 0; padding: 0 10px 0 14px; box-sizing: border-box;
+  border-bottom: var(--divider); background: var(--bg-primary);
+}
+body:not([data-phone]) .wk-menu-btn { display: none; }
+body:not([data-phone]) .wk-where { display: inline-flex; align-items: center; gap: 7px; flex: 0 0 auto; color: var(--text-muted); font-size: var(--fs-ui-m); }
+body:not([data-phone]) .wk-where svg { width: 15px; height: 15px; }
+body:not([data-phone]) .wk-where::after { content: "/"; margin-inline-start: 4px; color: var(--text-faint, var(--text-muted)); opacity: .6; }
+body:not([data-phone]) .wk-titles { flex: 0 0 auto; flex-direction: row; }
+body:not([data-phone]) .wk-titles .wk-crumb { display: none; }
+body:not([data-phone]) .wk-titles h1 { font-size: var(--fs-ui-m); font-weight: 600; letter-spacing: 0; }
+body:not([data-phone]) .wk-switch { height: 30px; padding: 0 8px 0 10px; border-radius: 8px; gap: 6px; background: var(--bg-secondary); }
+body:not([data-phone]) .wk-switch:hover, body:not([data-phone]) .wk-switch[aria-expanded="true"] { background: var(--bg-hover); }
+body:not([data-phone]) .wk-switch > svg { width: 13px; height: 13px; }
+body:not([data-phone]) .wk-head-tools { flex: 1 1 auto; gap: 8px; padding-inline-start: 10px; border-inline-start: 1px solid var(--border); margin-inline-start: 4px; min-height: 18px; }
+body:not([data-phone]) .wk-head-tools:empty { display: flex; border: 0; }
+body:not([data-phone]) .wk-head-tools .wk-search { width: min(280px, 100%); height: 30px; border-radius: 8px; background: var(--bg-secondary); border-color: transparent; }
+body:not([data-phone]) .wk-head .wk-period { padding: 2px; border-radius: 8px; }
+body:not([data-phone]) .wk-head .wk-period button { padding: 4px 10px; border-radius: 6px; font-size: var(--fs-ui-s); }
+body:not([data-phone]) .wk-head-end { flex: 0 0 auto; flex-wrap: nowrap; }
+body:not([data-phone]) .wk-body { flex: 1 1 auto; min-height: 0; overflow: auto; }
+body:not([data-phone]) .wk-page.is-inbox .wk-body { overflow: hidden; }
+body:not([data-phone]) .wk-status {
+  display: block; flex: 0 0 auto; margin: 0; padding: 6px 14px; border-top: var(--divider); background: var(--bg-primary);
+  color: var(--text-faint, var(--text-muted)); font-size: var(--fs-ui-s); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+body:not([data-phone]) .wk-status[hidden] { display: none; }
+body:not([data-phone]) .wk-plain { padding: 22px 28px; max-width: 900px; }
+body:not([data-phone]) .wk-loading { padding: 22px 28px; }
+/* The Overview: numbers across, the chart and its lists beside it, the rest along the foot. */
+body:not([data-phone]) .wk-overview { gap: 0; min-height: 100%; }
+body:not([data-phone]) .wk-tiles { display: flex; gap: 0; border-bottom: 1px solid var(--border); }
+body:not([data-phone]) .wk-tile { flex: 1 1 0; min-width: 0; padding: 20px 28px; border: 0; border-radius: 0; background: none; }
+body:not([data-phone]) .wk-tile + .wk-tile { border-inline-start: 1px solid var(--border); }
+body:not([data-phone]) button.wk-tile:hover { background: var(--bg-hover); }
+body:not([data-phone]) .wk-tile b { font-size: 32px; font-weight: 650; letter-spacing: -.02em; }
+body:not([data-phone]) .wk-tile-inbox { background: none; }
+body:not([data-phone]) :is(.wk-row2, .wk-row3) { gap: 0; }
+body:not([data-phone]) .wk-row2 { border-bottom: 1px solid var(--border); flex: 1 0 auto; }
+body:not([data-phone]) .wk-card { padding: 20px 28px; border: 0; border-radius: 0; background: none; }
+body:not([data-phone]) :is(.wk-row2, .wk-row3) > .wk-card + .wk-card { border-inline-start: 1px solid var(--border); }
+/* The chart takes the room the row has. */
+body:not([data-phone]) .wk-row2 .wk-bars { flex: 1 1 auto; height: auto; min-height: 200px; }
+body:not([data-phone]) .wk-row3 .wk-card h2 { font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text-muted); }
+.wk-h2-next { margin-top: 10px !important; padding-top: 16px; border-top: 1px solid var(--border); }
+/* The Inbox: the list (its search and states at its head) and the message, to the edges. */
+body:not([data-phone]) .wk-inbox { display: flex; height: 100%; min-height: 0; border: 0; border-radius: 0; background: none; }
+body:not([data-phone]) .wk-list-col { flex: 0 0 var(--wk-list-w, 360px); width: var(--wk-list-w, 360px); min-height: 0; border-inline-end: 1px solid var(--border); }
+body:not([data-phone]) .wk-list-head { padding: 12px 14px 10px; border-bottom: 1px solid var(--border); }
+body:not([data-phone]) .wk-list-head .wk-states { margin: 0; gap: 4px; }
+body:not([data-phone]) .wk-list-head .wk-state { padding: 3px 10px; }
+body:not([data-phone]) .wk-messages { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+body:not([data-phone]) .wk-msg { padding: 11px 16px; }
+body:not([data-phone]) .wk-resize {
+  display: block; flex: 0 0 9px; margin: 0 -5px 0 -4px; padding: 0; position: relative; z-index: 2;
+  border: 0; background: none; cursor: col-resize; touch-action: none;
+}
+body:not([data-phone]) .wk-resize::after { content: ""; position: absolute; inset: 0 4px; background: transparent; transition: background .12s; }
+body:not([data-phone]) .wk-resize:hover::after, body:not([data-phone]) .wk-inbox.is-resizing .wk-resize::after, body:not([data-phone]) .wk-resize:focus-visible::after { background: var(--accent); }
+body:not([data-phone]) .wk-inbox.is-resizing { cursor: col-resize; user-select: none; }
+body:not([data-phone]) .wk-pane { flex: 1 1 auto; min-width: 0; overflow-y: auto; padding: 24px 32px; background: none; }
+body:not([data-phone]) .wk-read { max-width: 760px; }
+body:not([data-phone]) .wk-table-wrap { padding: 0 6px; }
+body:not([data-phone]) .wk-page .wk-more:not([hidden]) { margin: 12px auto; display: block; }
 .wk-crumb { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--text-muted); font: 500 12.5px var(--font-ui); cursor: pointer; }
 span.wk-crumb { cursor: default; }
 .wk-head-tools { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; }
@@ -2281,9 +2407,12 @@ button.wk-tile { cursor: pointer; }
 @container (max-width: 640px) {
   .wk-inbox { grid-template-columns: minmax(0, 1fr); }
   .wk-list-col { border-inline-end: 0; }
+  body:not([data-phone]) .wk-list-col { flex: 1 1 auto; width: auto; }
+  body:not([data-phone]) .wk-resize { display: none; }
   .wk-pane { display: none; }
   .wk-inbox.is-reading .wk-list-col { display: none; }
   .wk-inbox.is-reading .wk-pane { display: block; }
+  body:not([data-phone]) .wk-inbox.is-reading .wk-list-col { display: none; }
   .wk-back { display: inline-flex; }
 }
 .wk-head-tools .acct-search, .wk-state-pick, .wk-page .acct-role-pick, .wk-page .acct-list select {

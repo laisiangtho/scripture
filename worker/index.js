@@ -89,7 +89,11 @@ async function api(request, env, parts) {
   if (head === 'devices') return devices(request, env, parts);
   if (head === 'account') return account(request, env, parts);
   if (head === 'messages') return messages(request, env, parts);
-  if (head === 'ping' && parts.length === 1 && request.method === 'POST') return ping(request, env);
+  if (head === 'ping' && parts.length === 1) {
+    // Sent by the app; a browser opening it is told so, not that it is not there.
+    if (request.method === 'POST') return ping(request, env);
+    throw new AppError('method_not_allowed', 'The app sends this once a day (POST); it has nothing to show.');
+  }
   if (head === 'members' || head === 'settings' || head === 'inbox' || head === 'stats') {
     const actor = await currentMember(request, env);
     if (!actor) throw new AppError('unauthorized', 'Sign in to do this.');
