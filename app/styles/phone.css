@@ -1453,3 +1453,6 @@ body[data-phone] .ph-tabs .ph-tab.is-under svg { scale: 1.12; }
 .ph-zoom-a { font: 600 14px var(--font-text); color: var(--text-muted); }
 .ph-zoom-A { font: 600 22px var(--font-text); color: var(--text-muted); }
 body:not([data-phone]) .ph-zoom { display: none; }
+/* The Workspace's search takes the row on a phone. */
+body[data-phone] .wk-head-tools { flex-wrap: wrap; }
+body[data-phone] .wk-head-tools .wk-search { flex: 1 1 100%; }

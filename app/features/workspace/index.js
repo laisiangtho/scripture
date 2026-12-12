@@ -1,7 +1,11 @@
 /**
- * The Workspace: where admins and owners run the site, in one tab. The
- * button left of the title opens the menu of its sections; the Overview is
- * the home, and its cards open the sections.
+ * The Workspace: where admins and owners run the site, in one tab. On a
+ * desktop it fills the tab as Projects and Cards do: one slim bar (Workspace /
+ * the section, which opens the menu of sections; the section's own tools; on
+ * the right what concerns the whole section), the section below it to the
+ * edges, and a line at the foot with its totals. On a phone the section's
+ * name is the title and the menu is the bar's button opposite Back. The
+ * Overview is the home, and its numbers open the sections.
  *
  *   Overview  the app's use, from its own daily counts (worker/routes/usage.js)
  *   Inbox     messages from the contact form (worker/routes/messages.js):
@@ -11,8 +15,9 @@
  *   Settings  the site's switches, owners only (worker/lib/settings.js)
  *   Tools     the command lines for the Run workflow (features/tools/page.js)
  *
- * The Inbox is a list beside the message open in it where the page is wide,
- * and the list, then the message, where it is narrow.
+ * The Inbox is a list (its search and states at its head, its width the
+ * reader's to drag) beside the message open in it where the page is wide,
+ * and the list, then the message, where it is narrow. Members is a table.
  *
  * The page and its command exist once an admin or an owner is signed in
  * (services/account.js); a member never sees them listed. The command can
@@ -31,10 +36,13 @@ const ROLES = ['member', 'admin', 'owner'];
 const STATES = ['new', 'read', 'replied', 'done'];
 /** The section open last, per device. */
 const KEY = 'laisiangtho:workspace:section';
+/** The Inbox list's width, dragged, per device. */
+const LIST_KEY = 'laisiangtho:workspace:list-width';
+const LIST_WIDTH = { min: 280, normal: 360, max: 720 };
 const OPTIONS = { 'signup.open': ['on', 'off'], 'signin.apple': ['on', 'existing', 'off'], 'contact.open': ['on', 'off'] };
 
-const remembered = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
-const remember = (id) => { try { localStorage.setItem(KEY, id); } catch { /* a convenience only */ } };
+const remembered = (key = KEY) => { try { return localStorage.getItem(key); } catch { return null; } };
+const remember = (id, key = KEY) => { try { localStorage.setItem(key, id); } catch { /* a convenience only */ } };
 
 export default {
   id: 'workspace',
@@ -57,7 +65,7 @@ export default {
           paint();
           // Signed out, or no longer an admin, since the page was opened.
           const off = account.onChange(() => (may() ? badge() : fill(el)));
-          return () => { off(); shut?.(); page = null; toggle = null; };
+          return () => { off(); shut?.(); clearInterval(ticker); page = null; toggle = null; };
         },
         // On a phone the menu's button stands at the top, opposite Back,
         // where the bar has room for it; the page's own one is hidden there.
@@ -82,7 +90,7 @@ export default {
         { id: 'inbox', group: 'people', label: L('ws.inbox'), draw: drawInbox, count: () => account.member?.unread ?? 0 },
         { id: 'members', group: 'people', label: L('acct.members'), draw: drawMembers },
         ...(role === 'owner' ? [{ id: 'settings', group: 'site', label: L('acct.siteSettings'), draw: drawSettings }] : []),
-        { id: 'tools', group: 'site', label: L('ws.tools'), draw: (el) => fill(el, toolsPane()) },
+        { id: 'tools', group: 'site', label: L('ws.tools'), draw: (el) => fill(el, h('div', { class: 'wk-plain' }, toolsPane())) },
       ];
     }
     let current = null;
@@ -90,6 +98,8 @@ export default {
     let toggle = null;
     /** Puts the open menu away, if one is open. */
     let shut = null;
+    /** Keeps "Updated 2 min ago" true while the page is open. */
+    let ticker = 0;
 
     function paint() {
       if (!page || !may()) return;
@@ -99,21 +109,29 @@ export default {
       const menuButton = h('button', {
         type: 'button', class: 'wk-menu-btn', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': L('ws.menu'), title: L('ws.menu'),
       }, icon('lines'), h('span', { class: 'wk-badge wk-menu-badge', hidden: true }));
+      // The section's name opens the menu too: the bar's on a desktop, the title on a phone.
+      const switcher = h('button', { type: 'button', class: 'wk-switch', 'aria-haspopup': 'menu', 'aria-expanded': 'false' },
+        h('span', {}, open.label), h('span', { class: 'wk-badge wk-switch-badge', hidden: true }), icon('chev'));
       const tools = h('div', { class: 'wk-head-tools' });
+      const end = h('div', { class: 'wk-head-end' });
       const body = h('div', { class: 'wk-body' });
+      const status = h('p', { class: 'wk-status', hidden: true });
       // The menu lives on the page's body while it is open, over everything
       // (the phone's bar and large title included), pointing at its button.
       shut?.();
+      clearInterval(ticker);
       const menu = h('div', { class: 'wk-menu', role: 'menu', 'aria-label': L('ws.menu') });
       const head = h('header', { class: 'wk-head' },
         menuButton,
+        h('span', { class: 'wk-where' }, icon('briefcase'), L('doc.workspace')),
         h('div', { class: 'wk-titles' },
           open.id === 'overview'
             ? h('span', { class: 'wk-crumb' }, L('doc.workspace'))
             : h('button', { type: 'button', class: 'wk-crumb', onclick: () => go('overview') }, `${L('doc.workspace')} ›`),
-          h('h1', {}, open.label)),
-        tools);
-      fill(page, h('section', { class: `doc wk-page is-${open.id}` }, head, body));
+          h('h1', {}, switcher)),
+        tools,
+        end);
+      fill(page, h('section', { class: `doc wk-page is-${open.id}` }, head, body, status));
 
       let opener = menuButton;
       const close = () => {
@@ -142,6 +160,7 @@ export default {
         menu.querySelector('[aria-current="page"], [role="menuitem"]')?.focus({ preventScroll: true });
       };
       menuButton.addEventListener('click', () => toggle(menuButton));
+      switcher.addEventListener('click', () => toggle(switcher));
       menu.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') { close(); opener.focus(); return; }
         if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
@@ -151,7 +170,7 @@ export default {
         items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
       });
       badge();
-      open.draw(body, tools);
+      open.draw(body, tools, end, status);
     }
 
     function go(id) {
@@ -191,12 +210,62 @@ export default {
       ]));
     }
 
-    /** The unread count on the menu's button, from the last answer of the site. */
+    /**
+     * The unread count on the menu's button, and on the section's name in the
+     * bar (not in the Inbox itself, which shows it), from the site's last answer.
+     */
     function badge(unread = account.member?.unread ?? 0) {
-      const el = page?.querySelector('.wk-menu-badge');
-      if (!el) return;
-      el.hidden = !unread;
-      el.textContent = unread > 99 ? '99+' : String(unread);
+      for (const el of page?.querySelectorAll('.wk-menu-badge, .wk-switch-badge') ?? []) {
+        el.hidden = !unread || (el.classList.contains('wk-switch-badge') && current === 'inbox');
+        el.textContent = unread > 99 ? '99+' : String(unread);
+      }
+    }
+
+    /**
+     * "Updated 2 min ago", and the button that loads it again. Kept true
+     * while the page is open.
+     * @param {HTMLElement} end @param {() => void} reload
+     */
+    function updated(end, reload) {
+      let at = Date.now();
+      const said = h('span', { class: 'wk-updated-at' });
+      const say = () => { said.textContent = L('ws.updated', { when: dates.ago(at) }); };
+      say();
+      clearInterval(ticker);
+      ticker = setInterval(say, 30_000);
+      end.append(h('span', { class: 'wk-updated' }, said,
+        h('button', { type: 'button', class: 'wk-icon-btn', 'aria-label': L('ws.refresh'), title: L('ws.refresh'), onclick: () => reload() }, icon('sync'))));
+      return () => { at = Date.now(); say(); };
+    }
+
+    /**
+     * A switch for one of the site's settings, where it matters most (the
+     * Inbox: taking messages; Members: sign-ups). Owners only, as the
+     * settings are; the full set stays in Site settings.
+     * @param {HTMLElement} end @param {string} key @param {[string, string]} labels  [on, off]
+     */
+    async function settingSwitch(end, key, labels) {
+      if (account.member?.role !== 'owner') return;
+      const button = h('button', { type: 'button', role: 'switch', class: 'wk-switch-setting', 'aria-checked': 'false' }, h('i', { 'aria-hidden': 'true' }), h('span'));
+      const show = (on) => {
+        button.setAttribute('aria-checked', String(on));
+        button.lastElementChild.textContent = L(on ? labels[0] : labels[1]);
+      };
+      let value;
+      try { value = (await account.settings()).find((x) => x.key === key)?.value; } catch { return; }
+      if (value === undefined) return;
+      show(value === 'on');
+      button.addEventListener('click', async () => {
+        const next = button.getAttribute('aria-checked') === 'true' ? 'off' : 'on';
+        try { await account.setSetting(key, next); show(next === 'on'); } catch (err) { shell.notify(err.message, 'error'); }
+      });
+      end.prepend(button);
+    }
+
+    /** The line at the foot: the section's totals. @param {HTMLElement} status @param {string} text */
+    function say(status, text) {
+      status.hidden = !text;
+      status.textContent = text ?? '';
     }
 
     // ------------------------------------------------------------ the Overview
@@ -206,13 +275,21 @@ export default {
     const PLATFORMS = ['android', 'ios', 'web', 'desktop'];
     const nf = (n) => new Intl.NumberFormat().format(n);
 
-    function drawOverview(el, tools) {
+    function drawOverview(el, tools, end, status) {
       const choose = h('div', { class: 'wk-period', role: 'group', 'aria-label': L('ws.period') }, PERIODS.map(([days, key]) => h('button', {
-        type: 'button', 'aria-pressed': String(days === period), onclick: () => { period = days; drawOverview(el, tools); },
+        type: 'button', 'aria-pressed': String(days === period), onclick: () => { period = days; load(); },
       }, L(key))));
       fill(tools, choose);
-      fill(el, h('p', { class: 'acct-note' }, L('acct.loading')));
-      account.stats(period).then((s) => fill(el, overview(s)), (err) => fill(el, h('p', { class: 'acct-note' }, err.message)));
+      fill(end);
+      const fresh = updated(end, () => load());
+      end.append(h('a', { class: 'wk-link', href: 'https://analytics.google.com/', target: '_blank', rel: 'noopener' }, icon('link'), L('ws.analytics')));
+      say(status, L('ws.countsNote'));
+      function load() {
+        for (const b of choose.children) b.setAttribute('aria-pressed', String(b === choose.children[PERIODS.findIndex(([d]) => d === period)]));
+        if (!el.firstChild) fill(el, h('p', { class: 'acct-note wk-loading' }, L('acct.loading')));
+        account.stats(period).then((s) => { fill(el, overview(s)); fresh(); }, (err) => fill(el, h('p', { class: 'acct-note wk-loading' }, err.message)));
+      }
+      load();
     }
 
     /** "Thu 10 Dec": a day of the counts (UTC days, "2026-12-10"). */
@@ -278,7 +355,12 @@ export default {
         h('span', { class: 'wk-tile-label' }, label), h('b', {}, value), under ? h('span', { class: 'wk-tile-under' }, under) : null);
       const most = Math.max(1, ...s.daily.map((d) => PLATFORMS.reduce((a, p) => a + d.devices[p], 0)));
       const name = (id) => library.catalog?.get(id)?.name ?? id;
-      const top = s.reading[0]?.n ?? 1;
+      const meters = (rows) => {
+        if (!rows.length) return h('p', { class: 'acct-note' }, L('ws.noData'));
+        const top = rows[0].n || 1;
+        return h('div', { class: 'wk-meters' }, share(rows.slice(0, 5)).flatMap((r) => [
+          h('span', {}, name(r.key)), h('i', { 'aria-hidden': 'true' }, h('span', { style: { width: `${Math.round((r.n / top) * 100)}%` } })), h('b', {}, `${r.pct}%`)]));
+      };
       const share = (rows) => {
         const all = rows.reduce((a, r) => a + r.n, 0) || 1;
         return rows.map((r) => ({ ...r, pct: Math.round((r.n / all) * 100) }));
@@ -297,10 +379,9 @@ export default {
           devicesChart(s, most),
           h('section', { class: 'wk-card' },
             h('h2', {}, L('ws.readMost')),
-            s.reading.length
-              ? h('div', { class: 'wk-meters' }, share(s.reading.slice(0, 5)).flatMap((r) => [
-                h('span', {}, name(r.key)), h('i', { 'aria-hidden': 'true' }, h('span', { style: { width: `${Math.round((r.n / top) * 100)}%` } })), h('b', {}, `${r.pct}%`)]))
-              : h('p', { class: 'acct-note' }, L('ws.noData')))),
+            meters(s.reading),
+            h('h2', { class: 'wk-h2-next' }, L('ws.downloadedMost')),
+            meters(s.downloads))),
         h('div', { class: 'wk-row3' },
           h('section', { class: 'wk-card' }, h('h2', {}, L('ws.versions')), pairs(share(s.versions.slice(0, 4)))),
           h('section', { class: 'wk-card' }, h('h2', {}, L('ws.languages')), pairs(share(s.languages.slice(0, 4)), languageName)),
@@ -308,23 +389,72 @@ export default {
             h('div', { class: 'wk-pairs' },
               h('span', {}, L('ws.inAll')), h('b', {}, nf(s.members.all)),
               h('span', {}, L('ws.newIn')), h('b', {}, nf(s.members.fresh)),
-              h('span', {}, L('ws.appsLinked')), h('b', {}, nf(s.members.apps))))),
-        h('p', { class: 'acct-note wk-foot' }, L('ws.countsNote')));
+              h('span', {}, L('ws.appsLinked')), h('b', {}, nf(s.members.apps))))));
     }
 
     // ------------------------------------------------------------ the Inbox
 
-    function drawInbox(el, tools) {
+    function drawInbox(el, tools, end, foot) {
       let status = 'new';
       let selected = null;
-      const search = h('input', { type: 'search', class: 'acct-search', placeholder: L('ws.searchInbox'), oninput: () => schedule() });
-      fill(tools, search);
+      const search = h('input', { type: 'search', placeholder: L('ws.searchInbox'), 'aria-label': L('ws.searchInbox'), oninput: () => schedule() });
       const states = h('div', { class: 'wk-states', role: 'group', 'aria-label': L('ws.state') });
       const list = h('div', { class: 'wk-messages', role: 'list' });
       const more = h('button', { type: 'button', class: 'btn small wk-more', hidden: true }, L('ws.older'));
       const pane = h('div', { class: 'wk-pane' }, h('p', { class: 'acct-note wk-pane-empty' }, L('ws.pickOne')));
-      const box = h('div', { class: 'wk-inbox' }, h('div', { class: 'wk-list-col' }, list, more), pane);
-      fill(el, states, box);
+      const edge = resizer();
+      const box = h('div', { class: 'wk-inbox' },
+        h('div', { class: 'wk-list-col' }, h('div', { class: 'wk-list-head' }, h('label', { class: 'wk-search' }, icon('search'), search), states), list, more),
+        edge, pane);
+      width(box, Number(remembered(LIST_KEY)) || LIST_WIDTH.normal);
+      fill(tools);
+      fill(el, box);
+      fill(end);
+      const fresh = updated(end, () => load());
+      end.prepend(h('button', { type: 'button', class: 'wk-text-btn', onclick: async () => {
+        try {
+          const { marked } = await account.readAllMessages();
+          shell.notify(L('ws.markedRead', { n: marked }));
+          await account.refresh().catch(() => {});
+          load();
+        } catch (err) { shell.notify(err.message, 'error'); }
+      } }, icon('check'), L('ws.markAllRead')));
+      settingSwitch(end, 'contact.open', ['ws.takingMessages', 'ws.notTakingMessages']);
+
+      /** The list's width, kept within reason of the page's. @param {HTMLElement} at @param {number} w */
+      function width(at, w) {
+        const most = Math.max(LIST_WIDTH.min, Math.min(LIST_WIDTH.max, (at.getBoundingClientRect().width || 1200) * 0.6));
+        at.style.setProperty('--wk-list-w', `${Math.round(Math.max(LIST_WIDTH.min, Math.min(most, w)))}px`);
+      }
+
+      /** The list's width: its edge dragged, or moved with the arrow keys; a double click puts it back. */
+      function resizer() {
+        const b = h('button', { type: 'button', class: 'wk-resize', 'aria-label': L('ws.resizeList'), title: L('ws.resizeList') });
+        b.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          const x0 = e.clientX;
+          const w0 = box.querySelector('.wk-list-col').getBoundingClientRect().width;
+          box.classList.add('is-resizing');
+          const move = (m) => width(box, w0 + (m.clientX - x0) * (document.dir === 'rtl' ? -1 : 1));
+          const up = () => {
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', up);
+            box.classList.remove('is-resizing');
+            remember(String(Math.round(box.querySelector('.wk-list-col').getBoundingClientRect().width)), LIST_KEY);
+          };
+          window.addEventListener('pointermove', move);
+          window.addEventListener('pointerup', up);
+        });
+        b.addEventListener('dblclick', () => { width(box, LIST_WIDTH.normal); remember(String(LIST_WIDTH.normal), LIST_KEY); });
+        b.addEventListener('keydown', (e) => {
+          if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+          e.preventDefault();
+          const now = box.querySelector('.wk-list-col').getBoundingClientRect().width;
+          width(box, now + (e.key === 'ArrowRight' ? 24 : -24));
+          remember(String(Math.round(box.querySelector('.wk-list-col').getBoundingClientRect().width)), LIST_KEY);
+        });
+        return b;
+      }
       let timer = null;
       const schedule = () => { clearTimeout(timer); timer = setTimeout(() => load(), 250); };
       let before = null;
@@ -341,6 +471,9 @@ export default {
         } catch (err) { fill(list, h('p', { class: 'acct-note' }, err.message)); return; }
         paintStates(data.counts);
         badge(data.counts.new);
+        fresh();
+        const all = STATES.reduce((a, k) => a + (data.counts[k] ?? 0), 0);
+        say(foot, L('ws.inboxFoot', { n: nf(all), fresh: nf(data.counts.new ?? 0) }));
         const rows = data.messages.map((m) => row(m));
         if (older) list.append(...rows);
         else fill(list, rows.length ? rows : h('p', { class: 'acct-note wk-empty' }, L(status === 'new' ? 'ws.noneNew' : 'ws.none')));
@@ -446,19 +579,47 @@ export default {
 
     // ------------------------------------------------------------ members
 
-    function drawMembers(el) {
+    function drawMembers(el, tools, end, foot) {
       const actor = account.member;
-      const search = h('input', { type: 'search', class: 'acct-search', placeholder: L('acct.searchMembers'), oninput: () => schedule() });
-      const list = h('div', { class: 'acct-members-list' });
-      fill(el, search, list);
+      let level = 'all';
+      const search = h('input', { type: 'search', placeholder: L('acct.searchMembers'), 'aria-label': L('acct.searchMembers'), oninput: () => schedule() });
+      const levels = h('div', { class: 'wk-period wk-levels', role: 'group', 'aria-label': L('acct.level') });
+      fill(tools, levels, h('label', { class: 'wk-search' }, icon('search'), search));
+      fill(end);
+      const fresh = updated(end, () => load());
+      settingSwitch(end, 'signup.open', ['ws.signupsOpen', 'ws.signupsClosed']);
+      const rows = h('tbody');
+      const more = h('button', { type: 'button', class: 'btn small wk-more', hidden: true }, L('ws.moreMembers'));
+      const head = (key) => h('th', { scope: 'col', class: `wk-col-${key}` }, L(`ws.col.${key}`));
+      fill(el, h('div', { class: 'wk-table-wrap' },
+        h('table', { class: 'wk-table' },
+          h('thead', {}, h('tr', {}, head('name'), head('level'), head('signin'), head('apps'), head('joined'), head('seen'), h('th', { scope: 'col', class: 'wk-col-act', 'aria-label': L('ws.col.act') }))),
+          rows),
+        more));
       let timer = null;
-      const schedule = () => { clearTimeout(timer); timer = setTimeout(load, 250); };
-      async function load() {
+      const schedule = () => { clearTimeout(timer); timer = setTimeout(() => load(), 250); };
+      let next = null;
+      const query = () => ({
+        q: search.value.trim(),
+        ...(level === 'suspended' ? { status: 'suspended' } : level === 'all' ? {} : { role: level, status: 'active' }),
+      });
+      const paintLevels = (counts) => fill(levels, ['all', 'owner', 'admin', 'member', 'suspended'].map((k) => h('button', {
+        type: 'button', 'aria-pressed': String(k === level), onclick: () => { level = k; load(); },
+      }, L(`ws.level.${k}`), counts ? h('span', { class: 'wk-count' }, nf(counts[k] ?? 0)) : null)));
+      async function load(older = false) {
         let data;
-        try { data = await account.members({ q: search.value.trim() }); } catch (err) { fill(list, h('p', { class: 'acct-note' }, err.message)); return; }
-        if (!data.members.length) { fill(list, h('p', { class: 'acct-note' }, L('acct.noMembers'))); return; }
-        fill(list, h('ul', { class: 'acct-list' }, data.members.map((m) => memberRow(m, actor, load))));
+        try { data = await account.members({ ...query(), ...(older && next ? { offset: next } : {}) }); } catch (err) { fill(rows, h('tr', {}, h('td', { colspan: '7', class: 'acct-note' }, err.message))); return; }
+        paintLevels(data.counts);
+        fresh();
+        if (data.counts) say(foot, L('ws.membersFoot', { n: nf(data.counts.all), owners: nf(data.counts.owner), admins: nf(data.counts.admin), suspended: nf(data.counts.suspended) }));
+        const made = data.members.map((m) => memberRow(m, actor, () => load()));
+        if (older) rows.append(...made);
+        else fill(rows, made.length ? made : h('tr', {}, h('td', { colspan: '7', class: 'acct-note wk-empty' }, L('acct.noMembers'))));
+        next = data.next;
+        more.hidden = !next;
       }
+      more.addEventListener('click', () => load(true));
+      paintLevels(null);
       load();
     }
 
@@ -481,18 +642,19 @@ export default {
             act({ status: 'suspended' });
           } }, L('acct.suspend')));
       }
-      return h('li', { class: m.status === 'suspended' ? 'is-suspended' : '' },
-        avatar(m, 'acct-avatar small'),
-        h('span', { class: 'acct-item' },
-          h('span', {}, m.name, self ? h('span', { class: 'acct-sub' }, ` · ${L('acct.you')}`) : null),
-          h('span', { class: 'acct-sub' }, [
-            L(`acct.role.${m.role}`),
-            m.status === 'suspended' ? L('acct.suspended') : null,
-            m.providers.map((p) => PROVIDER_NAMES[p] ?? p).join(', '),
-            m.apps ? L('acct.appsLinked', { n: m.apps }) : null,
-            m.seen_at ? L('acct.seen', { when: dates.ago(m.seen_at * 1000) }) : null,
-          ].filter(Boolean).join(' · '))),
-        ...controls);
+      const level = !self && actor.role === 'owner' ? controls.shift() : h('span', { class: m.role === 'owner' ? 'wk-owner' : '' }, L(`acct.role.${m.role}`));
+      return h('tr', { class: m.status === 'suspended' ? 'is-suspended' : '' },
+        h('td', { class: 'wk-col-name' }, h('span', { class: 'wk-who' },
+          avatar(m, 'acct-avatar small'),
+          h('span', { class: 'wk-who-text' },
+            h('b', {}, m.name, self ? h('span', { class: 'acct-sub' }, ` · ${L('acct.you')}`) : null),
+            m.email ? h('span', { class: 'acct-sub' }, m.email) : null))),
+        h('td', { class: 'wk-col-level' }, level, m.status === 'suspended' ? h('span', { class: 'wk-suspended' }, L('acct.suspended')) : null),
+        h('td', { class: 'wk-col-signin' }, m.providers.map((p) => PROVIDER_NAMES[p] ?? p).join(', ')),
+        h('td', { class: 'wk-col-apps' }, nf(m.apps ?? 0)),
+        h('td', { class: 'wk-col-joined' }, m.created_at ? dates.date(m.created_at * 1000) : ''),
+        h('td', { class: 'wk-col-seen' }, m.seen_at ? dates.ago(m.seen_at * 1000) : ''),
+        h('td', { class: 'wk-col-act' }, ...controls));
     }
 
     // ------------------------------------------------------------ settings
@@ -500,7 +662,7 @@ export default {
     async function drawSettings(el) {
       let settings;
       try { settings = await account.settings(); } catch (err) { fill(el, h('p', { class: 'acct-note' }, err.message)); return; }
-      fill(el, h('ul', { class: 'acct-list' }, settings.map((s) => h('li', {},
+      fill(el, h('ul', { class: 'acct-list wk-plain' }, settings.map((s) => h('li', {},
         h('span', { class: 'acct-item' }, h('span', {}, L(`acct.setting.${s.key}`)), h('span', { class: 'acct-sub' }, s.about)),
         h('select', { 'aria-label': s.key, onchange: async (e) => {
           try { await account.setSetting(s.key, e.currentTarget.value); } catch (err) { shell.notify(err.message, 'error'); drawSettings(el); }

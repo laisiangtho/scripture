@@ -7,6 +7,7 @@
  *   POST /api/messages/seen       the member has read the answers
  *   GET  /api/inbox?status=new|read|replied|done|all&before=&q=
  *                                 admins and owners
+ *   POST /api/inbox/read          admins: every new message marked read
  *   POST /api/inbox/{id}          { status?, note?, answer? }   admins
  *   POST /api/inbox/{id}/delete   admins: gone for good
  *
@@ -70,6 +71,7 @@ export async function messages(request, env, parts) {
 export async function inbox(request, env, actor, parts) {
   if (!atLeast(actor.role, 'admin')) throw new AppError('forbidden', 'Only admins and owners read the Inbox.');
   if (parts.length === 1 && request.method === 'GET') return list(request, env);
+  if (parts.length === 2 && parts[1] === 'read' && request.method === 'POST') return readAll(env, actor);
   const id = /^[1-9]\d{0,9}$/.test(parts[1] ?? '') ? Number(parts[1]) : null;
   if (id && parts.length === 2 && request.method === 'POST') return mark(request, env, actor, id);
   if (id && parts.length === 3 && parts[2] === 'delete' && request.method === 'POST') return remove(env, id);
@@ -200,6 +202,16 @@ async function mark(request, env, actor, id) {
   ).bind(next, note !== undefined ? 1 : 0, cleanNote, answer !== undefined ? 1 : 0, cleanAnswer, answered ? 1 : 0, actor.id, id).run();
   const row = await env.APP.prepare('SELECT status, note, answer, answered_at FROM messages WHERE id = ?1').bind(id).first();
   return json({ ok: true, ...row }, NO_STORE);
+}
+
+/**
+ * Every new message marked read, as if each were opened; the rest are left
+ * as they are. Answers how many it marked.
+ * @param {MessagesEnv} env @param {Member} actor
+ */
+async function readAll(env, actor) {
+  const { meta } = await env.APP.prepare("UPDATE messages SET status = 'read', handled_by = ?1, handled_at = unixepoch() WHERE status = 'new'").bind(actor.id).run();
+  return json({ ok: true, marked: meta.changes ?? 0 }, NO_STORE);
 }
 
 /** @param {MessagesEnv} env @param {number} id */

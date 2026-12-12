@@ -3,7 +3,7 @@
  *
  *   GET  /api/members?q=&role=&status=&offset=   newest first, 100 a page;
  *        q matches name or email. Each with its providers, linked apps and
- *        last visit.
+ *        last visit; with counts of everyone by level and suspended.
  *   POST /api/members/{id}   { role?, status? }
  *
  * Who may change what (worker/lib/roles.js): an owner gives and takes every
@@ -55,7 +55,17 @@ async function list(request, env) {
      ORDER BY u.id DESC LIMIT ?4 OFFSET ?5`,
   ).bind(q, role, status, PAGE + 1, offset).all();
   const rows = results.slice(0, PAGE).map((r) => ({ ...r, providers: r.providers ? String(r.providers).split(',') : [] }));
-  return json({ members: rows, next: results.length > PAGE ? offset + PAGE : null });
+  // How many there are at each level, and suspended, for the filter: of everyone, not of the search.
+  const counted = /** @type {{ role: string, status: string, n: number }[]} */ (
+    (await env.APP.prepare('SELECT role, status, count(*) AS n FROM users GROUP BY role, status').all()).results
+  );
+  const counts = { all: 0, owner: 0, admin: 0, member: 0, suspended: 0 };
+  for (const c of counted) {
+    counts.all += Number(c.n);
+    if (c.status === 'suspended') counts.suspended += Number(c.n);
+    else if (c.role in counts) counts[/** @type {'owner' | 'admin' | 'member'} */ (c.role)] += Number(c.n);
+  }
+  return json({ members: rows, next: results.length > PAGE ? offset + PAGE : null, counts });
 }
 
 /**
