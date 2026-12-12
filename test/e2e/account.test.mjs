@@ -12,8 +12,8 @@ const SHOTS = process.env.E2E_SHOTS ?? null;
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
 
 /** The site's API, as far as the app asks it; what it was sent is kept. */
-function site(page, { member, inbox = [], mine = [] }) {
-  const state = { member, deleted: null, sent: [], marks: [], seen: 0, inbox, mine, statsAsked: [], pings: [] };
+function site(page, { member, inbox = [], mine = [], people = null }) {
+  const state = { member, deleted: null, sent: [], marks: [], seen: 0, inbox, mine, people, asked: [], statsAsked: [], pings: [] };
   // On the context, not the page: the web build's service worker asks too.
   page.context().route(/\/api\//, async (route) => {
     const request = route.request();
@@ -37,7 +37,10 @@ function site(page, { member, inbox = [], mine = [] }) {
     if (path === '/api/inbox') {
       const status = url.searchParams.get('status') ?? 'new';
       const counts = Object.fromEntries(['new', 'read', 'replied', 'done'].map((s) => [s, state.inbox.filter((m) => m.status === s).length]));
-      return answer({ messages: state.inbox.filter((m) => status === 'all' || m.status === status), more: false, counts });
+      const limit = Number(url.searchParams.get('limit') || 30);
+      const before = Number(url.searchParams.get('before') || Infinity);
+      const all = state.inbox.filter((m) => (status === 'all' || m.status === status) && m.id < before);
+      return answer({ messages: all.slice(0, limit), more: all.length > limit, counts });
     }
     const one = path.match(/^\/api\/inbox\/(\d+)$/);
     if (one && post) {
@@ -66,7 +69,16 @@ function site(page, { member, inbox = [], mine = [] }) {
     }
     if (path === '/api/ping') { state.pings.push(request.postDataJSON()); return answer({ ok: true }); }
     if (path === '/api/settings') return answer({ settings: [{ key: 'signup.open', value: 'on', about: 'New accounts.' }, { key: 'contact.open', value: 'on', about: 'The contact form.' }] });
-    if (path === '/api/members') return answer({ members: [{ ...state.member, status: 'active', providers: ['google'], apps: 1, seen_at: 1765000000 }], next: null });
+    if (path === '/api/members') {
+      const people = state.people ?? [{ ...state.member, status: 'active', providers: ['google'], apps: 1, seen_at: 1765000000 }];
+      const limit = Number(url.searchParams.get('limit') || 50);
+      const before = Number(url.searchParams.get('before') || Infinity);
+      state.asked.push({ limit, before });
+      const below = people.filter((m) => m.id < before);
+      const rows = below.slice(0, limit);
+      const counts = { all: people.length, owner: 1, admin: 0, member: people.length - 1, suspended: 0 };
+      return answer({ members: rows, next: below.length > limit ? rows.at(-1).id : null, counts });
+    }
     return answer({ error: { code: 'not_found', message: `No stand-in for ${path}` } }, 404);
   });
   return state;
@@ -284,4 +296,53 @@ test('the Workspace on the desktop: a button of the rail, once an admin is signe
   await page.reload();
   await page.locator('.rib[data-command="workspace"]').waitFor();
   await page.locator('.rib[data-command="contact"]').waitFor();
+});
+
+test('Members and the Inbox come a page at a time: what fits, then more as the end comes into view', { skip: !(await available()) }, async (t) => {
+  const app = await launch();
+  const { page } = app;
+  const people = Array.from({ length: 140 }, (_, i) => ({ id: 1000 - i, name: `Person ${1000 - i}`, email: `p${i}@example.com`, avatar: null, role: i ? 'member' : 'owner', status: 'active', providers: ['google'], apps: 0, created_at: 1765000000, seen_at: 1765000000 }));
+  const inbox = Array.from({ length: 75 }, (_, i) => ({ id: 500 - i, created_at: 1765100000 - i * 60, kind: 'feedback', body: `Message ${500 - i}`, reply_to: null, page: null, lang: 'en', app: null, status: 'new', note: null, member: 'Cing', answer: null }));
+  const state = site(page, { member: { ...MEMBER, id: 1000, role: 'owner' }, people, inbox });
+  t.after(() => app.close());
+  await app.open();
+  await page.locator('.rib[data-command="workspace"]').click();
+  await page.locator('.wk-switch').click();
+  await page.locator('.wk-menu [role="menuitem"]', { hasText: 'Members' }).click();
+  const rows = page.locator('.wk-table tbody tr');
+  await rows.first().waitFor();
+  const shown = page.locator('.wk-page.is-members .wk-shown');
+  await shown.waitFor();
+  const first = state.asked[0].limit;
+  assert.ok(first >= 10 && first <= 100, `a page the size of the window (${first})`);
+  const fits = await page.evaluate(() => window.innerHeight);
+  assert.ok((await rows.count()) * 40 >= fits, 'the window filled');
+  // To the end: the next pages come by themselves, none twice, none missed.
+  for (let i = 0; i < 12 && (await rows.count()) < 140; i += 1) {
+    await page.locator('.wk-page.is-members .wk-pager').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(250);
+  }
+  const names = await rows.locator('.wk-col-name b').evaluateAll((els) => els.map((e) => e.firstChild.textContent));
+  assert.equal(names.length, 140);
+  assert.equal(new Set(names).size, 140, 'none twice');
+  assert.equal(await shown.innerText(), 'Showing 140 of 140');
+  assert.equal(await page.locator('.wk-page.is-members .wk-pager button').isVisible(), false, 'no Load more at the very end');
+  const befores = state.asked.slice(1).map((a) => a.before);
+  assert.ok(befores.length >= 1 && befores.every((b, i) => names.includes(`Person ${b}`) && (i === 0 || b < befores[i - 1])), 'each page asked below the last one shown');
+  await shot(page, 'workspace-members-paged');
+
+  // The Inbox: its list scrolls on its own; the end of it brings the next page.
+  await page.locator('.wk-switch').click();
+  await page.locator('.wk-menu [role="menuitem"]', { hasText: 'Inbox' }).click();
+  const msgs = page.locator('.wk-page.is-inbox .wk-msg');
+  await msgs.first().waitFor();
+  const before = await msgs.count();
+  assert.ok(before < 75, `a page, not all (${before})`);
+  assert.match(await page.locator('.wk-page.is-inbox .wk-shown').innerText(), new RegExp(`^Showing ${before} of 75$`));
+  await page.locator('.wk-list-scroll').evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await page.waitForFunction((n) => document.querySelectorAll('.wk-page.is-inbox .wk-msg').length > n, before);
+  const ids = await msgs.evaluateAll((els) => els.map((e) => e.dataset.id));
+  assert.equal(new Set(ids).size, ids.length, 'none twice');
+  assert.deepEqual(ids.map(Number), [...ids].map(Number).sort((a, b) => b - a), 'in order, none missed between pages');
+  assert.equal(Number(ids.at(-1)), 500 - ids.length + 1);
 });

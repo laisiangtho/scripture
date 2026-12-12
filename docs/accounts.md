@@ -75,6 +75,14 @@ with Sign-ups open, `signup.open`, for owners), the site's settings (owners)
 and Tools. It is a command like any other, so it can be a button of the
 ribbon; on a phone it is under the member at the head of More.
 
+The Inbox and Members come a page at a time: as many rows as fit the window,
+twice over (10 to 100), each page asked for below the last row shown (by id,
+never by skipping rows, so a late page costs what the first does). The end of
+the list says how many are shown of how many there are, and the next page
+comes when it scrolls into view, again while it is still in view, so a tall
+window is filled; its Load more button is for the keyboard, and for a page
+that could not come.
+
 ## Google Analytics
 
 `app/services/analytics.js`, started by `app/features/analytics`: the

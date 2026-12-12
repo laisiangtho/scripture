@@ -39,6 +39,8 @@ const KEY = 'laisiangtho:workspace:section';
 /** The Inbox list's width, dragged, per device. */
 const LIST_KEY = 'laisiangtho:workspace:list-width';
 const LIST_WIDTH = { min: 280, normal: 360, max: 720 };
+/** A page of a list: what fits the window twice over, within these bounds. */
+const PAGE = { least: 10, most: 100, row: 56 };
 const OPTIONS = { 'signup.open': ['on', 'off'], 'signin.apple': ['on', 'existing', 'off'], 'contact.open': ['on', 'off'] };
 
 const remembered = (key = KEY) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -400,11 +402,11 @@ export default {
       const search = h('input', { type: 'search', placeholder: L('ws.searchInbox'), 'aria-label': L('ws.searchInbox'), oninput: () => schedule() });
       const states = h('div', { class: 'wk-states', role: 'group', 'aria-label': L('ws.state') });
       const list = h('div', { class: 'wk-messages', role: 'list' });
-      const more = h('button', { type: 'button', class: 'btn small wk-more', hidden: true }, L('ws.older'));
+      const more = pager(() => load(true));
       const pane = h('div', { class: 'wk-pane' }, h('p', { class: 'acct-note wk-pane-empty' }, L('ws.pickOne')));
       const edge = resizer();
       const box = h('div', { class: 'wk-inbox' },
-        h('div', { class: 'wk-list-col' }, h('div', { class: 'wk-list-head' }, h('label', { class: 'wk-search' }, icon('search'), search), states), list, more),
+        h('div', { class: 'wk-list-col' }, h('div', { class: 'wk-list-head' }, h('label', { class: 'wk-search' }, icon('search'), search), states), h('div', { class: 'wk-list-scroll' }, list, more.el)),
         edge, pane);
       width(box, Number(remembered(LIST_KEY)) || LIST_WIDTH.normal);
       fill(tools);
@@ -467,8 +469,8 @@ export default {
       async function load(older = false) {
         let data;
         try {
-          data = await account.inbox({ status, q: search.value.trim(), before: older ? before : '' });
-        } catch (err) { fill(list, h('p', { class: 'acct-note' }, err.message)); return; }
+          data = await account.inbox({ status, q: search.value.trim(), before: older ? before : '', limit: pageSize(list, '.wk-msg') });
+        } catch (err) { if (older) throw err; fill(list, h('p', { class: 'acct-note' }, err.message)); more.set(0, 0, false); return; }
         paintStates(data.counts);
         badge(data.counts.new);
         fresh();
@@ -478,10 +480,9 @@ export default {
         if (older) list.append(...rows);
         else fill(list, rows.length ? rows : h('p', { class: 'acct-note wk-empty' }, L(status === 'new' ? 'ws.noneNew' : 'ws.none')));
         before = data.messages.at(-1)?.id ?? before;
-        more.hidden = !data.more;
+        more.set(list.querySelectorAll('.wk-msg').length, status === 'all' ? all : (data.counts[status] ?? 0), data.more);
         if (selected && !older) list.querySelector(`[data-id="${selected}"]`)?.setAttribute('aria-current', 'true');
       }
-      more.addEventListener('click', () => load(true));
 
       function row(m) {
         const b = h('button', { type: 'button', role: 'listitem', class: `wk-msg is-${m.status}`, 'data-id': String(m.id), onclick: () => open(m, b) },
@@ -589,13 +590,13 @@ export default {
       const fresh = updated(end, () => load());
       settingSwitch(end, 'signup.open', ['ws.signupsOpen', 'ws.signupsClosed']);
       const rows = h('tbody');
-      const more = h('button', { type: 'button', class: 'btn small wk-more', hidden: true }, L('ws.moreMembers'));
+      const more = pager(() => load(true));
       const head = (key) => h('th', { scope: 'col', class: `wk-col-${key}` }, L(`ws.col.${key}`));
       fill(el, h('div', { class: 'wk-table-wrap' },
         h('table', { class: 'wk-table' },
           h('thead', {}, h('tr', {}, head('name'), head('level'), head('signin'), head('apps'), head('joined'), head('seen'), h('th', { scope: 'col', class: 'wk-col-act', 'aria-label': L('ws.col.act') }))),
           rows),
-        more));
+        more.el));
       let timer = null;
       const schedule = () => { clearTimeout(timer); timer = setTimeout(() => load(), 250); };
       let next = null;
@@ -608,7 +609,9 @@ export default {
       }, L(`ws.level.${k}`), counts ? h('span', { class: 'wk-count' }, nf(counts[k] ?? 0)) : null)));
       async function load(older = false) {
         let data;
-        try { data = await account.members({ ...query(), ...(older && next ? { offset: next } : {}) }); } catch (err) { fill(rows, h('tr', {}, h('td', { colspan: '7', class: 'acct-note' }, err.message))); return; }
+        try {
+          data = await account.members({ ...query(), ...(older && next ? { before: next } : {}), limit: pageSize(rows, 'tr') });
+        } catch (err) { if (older) throw err; fill(rows, h('tr', {}, h('td', { colspan: '7', class: 'acct-note' }, err.message))); more.set(0, 0, false); return; }
         paintLevels(data.counts);
         fresh();
         if (data.counts) say(foot, L('ws.membersFoot', { n: nf(data.counts.all), owners: nf(data.counts.owner), admins: nf(data.counts.admin), suspended: nf(data.counts.suspended) }));
@@ -616,11 +619,65 @@ export default {
         if (older) rows.append(...made);
         else fill(rows, made.length ? made : h('tr', {}, h('td', { colspan: '7', class: 'acct-note wk-empty' }, L('acct.noMembers'))));
         next = data.next;
-        more.hidden = !next;
+        more.set(data.members.length ? rows.children.length : 0, data.counts?.[level] ?? 0, next != null);
       }
-      more.addEventListener('click', () => load(true));
       paintLevels(null);
       load();
+    }
+
+    /**
+     * How many rows to ask for: those that fit the window, twice, so a page
+     * fills the screen with some to scroll; measured from a row already shown.
+     * @param {HTMLElement} list @param {string} rowSel
+     */
+    function pageSize(list, rowSel) {
+      const row = list.querySelector(rowSel)?.getBoundingClientRect().height || PAGE.row;
+      return Math.max(PAGE.least, Math.min(PAGE.most, Math.ceil((window.innerHeight / Math.max(24, row)) * 2)));
+    }
+
+    /**
+     * The end of a list that grows by pages: "Showing 30 of 412" and Load
+     * more. The next page comes by itself when the end scrolls into view, and
+     * again while it is still in view, so a tall window is filled; the
+     * button is there for the keyboard, and for when a page could not come.
+     * @param {() => Promise<void>} next
+     */
+    function pager(next) {
+      const shown = h('span', { class: 'wk-shown', 'aria-live': 'polite' });
+      const button = h('button', { type: 'button', class: 'btn small' }, L('ws.loadMore'));
+      const el = h('div', { class: 'wk-pager', hidden: true }, shown, button);
+      let more = false;
+      let busy = false;
+      let auto = true;
+      const watch = new IntersectionObserver((seen) => {
+        if (!el.isConnected) { watch.disconnect(); window.removeEventListener('resize', look); return; }
+        if (auto && seen.some((e) => e.isIntersecting)) go();
+      });
+      // Seen afresh: the observer reports where the end is now.
+      const look = () => { watch.unobserve(el); watch.observe(el); };
+      async function go() {
+        if (!more || busy) return;
+        busy = true;
+        button.disabled = true;
+        try { await next(); auto = true; } catch (err) { auto = false; shell.notify(err.message, 'error'); }
+        busy = false;
+        button.disabled = false;
+        if (auto) requestAnimationFrame(look);
+      }
+      button.addEventListener('click', () => go());
+      window.addEventListener('resize', look);
+      watch.observe(el);
+      return {
+        el,
+        /** @param {number} n shown @param {number} all @param {boolean} more_ there is more */
+        set(n, all, more_) {
+          more = more_;
+          el.hidden = !n;
+          button.hidden = !more;
+          shown.textContent = L('ws.showing', { n: nf(n), all: nf(Math.max(n, all)) });
+          if (more && !busy) requestAnimationFrame(look);
+        },
+      };
     }
 
     function memberRow(m, actor, reload) {

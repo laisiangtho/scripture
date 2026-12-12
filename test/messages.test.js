@@ -124,3 +124,34 @@ test('every new message marked read at once, by an admin only; the others left a
   const members = await (await call(env, '/api/members', { headers: { cookie: adminCookie } })).json();
   assert.deepEqual(members.counts, { all: 2, owner: 1, admin: 0, member: 1, suspended: 0 }, 'the members list counts everyone by level');
 });
+
+test('the lists come a page at a time: as many as asked, the next below the last shown, none twice', async () => {
+  const env = envOf();
+  const { admin, as } = await people(env);
+  const cookie = await as(admin);
+  for (let i = 0; i < 23; i += 1) await memberFor(env, 'google', profile(`p${i}`, `p${i}@example.com`, `Person ${i}`), null);
+  const get = async (path) => (await call(env, path, { headers: { cookie } })).json();
+  const seen = [];
+  let page = await get('/api/members?limit=10');
+  seen.push(...page.members.map((m) => m.id));
+  while (page.next != null) {
+    page = await get(`/api/members?limit=10&before=${page.next}`);
+    seen.push(...page.members.map((m) => m.id));
+  }
+  assert.equal(seen.length, 25, 'everyone, the owner and the first member too');
+  assert.equal(new Set(seen).size, 25, 'none twice');
+  assert.deepEqual(seen, [...seen].sort((a, b) => b - a), 'newest first');
+  assert.equal((await get('/api/members')).members.length, 25, 'fifty a page when none is asked for');
+  const found = await get('/api/members?q=person%201');
+  assert.equal(found.counts.all, 11, 'counts follow the search: Person 1 and 10–19');
+  for (const bad of ['5', '101', 'x']) assert.equal((await call(env, `/api/members?limit=${bad}`, { headers: { cookie } })).status, 400, `limit ${bad}`);
+  assert.equal((await call(env, '/api/members?before=-3', { headers: { cookie } })).status, 400);
+
+  for (let i = 0; i < 12; i += 1) await send(env, { kind: 'feedback', body: `note ${i}`, lang: 'en' });
+  const first = await get('/api/inbox?limit=10');
+  assert.equal(first.messages.length, 10);
+  assert.equal(first.more, true);
+  const rest = await get(`/api/inbox?limit=10&before=${first.messages.at(-1).id}`);
+  assert.deepEqual(rest.messages.map((m) => m.body), ['note 1', 'note 0']);
+  assert.equal(rest.more, false);
+});
