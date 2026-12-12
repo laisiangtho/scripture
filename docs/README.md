@@ -261,7 +261,7 @@ Notes are written in a small Markdown: headings, emphasis, code, quotes, lists, 
 | Drag a sidebar's inner edge | resize it; the width is remembered |
 | Click a breadcrumb | its siblings — the testament's books, or the book's chapters, marking the ones this translation carries |
 | Drag a ribbon button up or down the rail | move it; carry it to the bin at the foot — which is the add button, while a drag is running — to take it out, with an undo in the toast |
-| The `+` under the ribbon, or right-click a button | add any command in the build, or put the defaults back |
+| The `+` under the ribbon, or right-click a button | add any command in the build, or put the defaults back. A button's right-click menu names its command (and its keys), then offers what that command has to offer there (the Library: the translations to read; the Workspace: its sections; the theme: Light, Dark, System; reading aloud: pause, stop, the voice), then what can be done to the button: move up or down, take it off, add another, put the defaults back |
 | The `⋯` at the end of a strip | whatever did not fit — tabs, or the panes of a sidebar too narrow for all of them. It carries the count, and the active one is never the one hidden |
 | `Ctrl/Cmd+B` | hide or show the left sidebar; the ribbon and status bar have their own commands |
 | `Ctrl/Cmd+E` | source mode |

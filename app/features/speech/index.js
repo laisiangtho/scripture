@@ -271,6 +271,16 @@ export default {
       needsChapter: true,
       state: buttonState,
       run: () => toggle().catch((err) => shell.notify(err.message, 'error')),
+      // What the button would do, and what it cannot: stop, or choose the voice.
+      menu: () => {
+        const fail = (err) => shell.notify(err.message, 'error');
+        const now = buttonState();
+        return [
+          { id: 'toggle', title: now.title, icon: now.icon, run: () => toggle().catch(fail) },
+          ...(speech.mode === 'idle' ? [] : [{ id: 'stop', title: L('cmd.stopReading'), icon: 'stop', run: stop }]),
+          { id: 'voice', title: L('cmd.voice'), icon: 'voice', run: () => pickVoice().catch(fail) },
+        ];
+      },
     });
     registry.command({ id: 'speech.stop', title: L('cmd.stopReading'), icon: 'stop', run: stop });
     registry.command({

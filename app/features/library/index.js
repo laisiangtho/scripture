@@ -61,6 +61,9 @@ const STUDY_SOURCES = Object.freeze([
 ]);
 const STUDY_TYPES = Object.freeze(['crossrefs', 'topics', 'dictionary']);
 const STUDY_ICON = Object.freeze({ crossrefs: 'link', topics: 'tag', dictionary: 'book-open' });
+/** How many translations a button's menu lists before "All translations". */
+const MENU_MAX = 8;
+
 export default {
   id: 'library',
   setup(ctx) {
@@ -808,7 +811,22 @@ export default {
       icon: 'enter',
       run: () => importFile().catch((err) => shell.notify(err.message, 'error')),
     });
-    registry.command({ id: 'library.open', title: L('doc.library'), icon: 'library', ribbon: true, opens: 'library', run: () => ctx.shell.openDoc('library') });
+    registry.command({
+      id: 'library.open', title: L('doc.library'), icon: 'library', ribbon: true, opens: 'library', run: () => ctx.shell.openDoc('library'),
+      // The translations to read, one press away; then the Library itself.
+      menu: async () => {
+        const installed = (await ctx.store.list()).sort((a, b) => (a.info.shortname ?? a.identify).localeCompare(b.info.shortname ?? b.identify));
+        const reading = ctx.state.get().translation;
+        return [
+          ...(installed.length ? [{ kind: 'label', title: L('lib.menuRead') }] : []),
+          ...installed.slice(0, MENU_MAX).map((t) => ({
+            id: t.identify, title: t.info.name || t.identify, sub: t.info.shortname || t.identify, icon: t.identify === reading ? 'check' : 'book',
+            active: t.identify === reading, run: () => ctx.shell.readTranslation(t.identify),
+          })),
+          { id: 'open', title: L(installed.length > MENU_MAX ? 'lib.menuAll' : 'lib.menuGet'), icon: 'download', run: () => ctx.shell.openDoc('library') },
+        ];
+      },
+    });
     registry.command({ id: 'library.study', title: L('sd.cmd'), icon: 'library', run: () => showStudy() });
 
     registry.doc({

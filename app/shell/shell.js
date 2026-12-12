@@ -30,7 +30,7 @@ const STRONGS_ICON = Object.freeze({ plain: 'lay-flow', quiet: 'eye', marked: 'm
 import { storageStatus } from '../services/store.js';
 import { wordCount } from '../core/markdown.js';
 import { BUILT_AT, VERSION } from '../version.js';
-import { applyAccent, applyTheme, THEME_CYCLE } from './theme.js';
+import { applyAccent, applyTheme, THEME_CYCLE, THEME_ICON } from './theme.js';
 
 export function createShell(root, ctx) {
   const { store } = ctx;
@@ -282,7 +282,9 @@ export function createShell(root, ctx) {
     command('reading.copy', L('cmd.copyRef'), copyPassage, { icon: 'copy', needsChapter: true });
     command('reading.layout', L('cmd.layout'), cycleLayout, { icon: 'lay-para', needsChapter: true });
     command('reading.sync', L('cmd.sync'), () => toggleFlag('syncScroll', L('cmd.sync')), { icon: 'sync', state: () => ctx.state.get().syncScroll });
-    command('shell.theme', L('cmd.theme'), cycleTheme);
+    command('shell.theme', L('cmd.theme'), cycleTheme, {
+      menu: () => THEME_CYCLE.map((t) => ({ id: t, title: L(`val.${t}`), icon: THEME_ICON[t] ?? 'monitor', active: ctx.state.get().theme === t, run: () => setTheme(t) })),
+    });
     command('shell.about', L('cmd.about'), showAbout, { icon: 'info', opens: 'about' });
     command('shell.left', L('side.left'), () => chrome.toggleSide('left'), { keys: 'Mod+b', icon: 'panel-l', state: () => ctx.state.get().leftSidebar });
     command('shell.right', L('side.right'), () => chrome.toggleSide('right'), { icon: 'panel-r', state: () => ctx.state.get().rightSidebar });
@@ -627,7 +629,11 @@ export function createShell(root, ctx) {
   }
 
   function cycleTheme() {
-    const next = THEME_CYCLE[(THEME_CYCLE.indexOf(ctx.state.get().theme) + 1) % THEME_CYCLE.length];
+    setTheme(THEME_CYCLE[(THEME_CYCLE.indexOf(ctx.state.get().theme) + 1) % THEME_CYCLE.length]);
+  }
+
+  /** @param {string} next one of THEME_CYCLE */
+  function setTheme(next) {
     ctx.state.set({ theme: next });
     applyTheme(next);
     chrome.refreshThemeIcon();

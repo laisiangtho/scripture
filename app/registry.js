@@ -101,9 +101,17 @@ export function createRegistry() {
      *        go. `bar` asks for one in the band over the text, beside the tabs —
      *        something done to what is being read. Both are a starting
      *        arrangement: the ribbon is the reader's to rearrange.
+     *        `menu` gives the command's own rows for the menu its button opens
+     *        with a right click (or a long press): what the reader is likely
+     *        to want from it next, short of opening it — the translations to
+     *        read, the sections of a page, the themes. It answers with menu
+     *        rows (`shell/menu.js`), or a promise of them; the shell puts
+     *        them between the command's name and what can be done to the
+     *        button itself. A command without one gets a row that runs it.
      */
     command(c) {
       if (!c?.id || !c.title || typeof c.run !== 'function') throw new Error('registry.command: expected { id, title, run }');
+      if (c.menu !== undefined && typeof c.menu !== 'function') throw new Error(`registry.command: "${c.id}" menu is a function that answers with rows`);
       if (commands.has(c.id)) throw new Error(`registry.command: duplicate command id "${c.id}"`);
       commands.set(c.id, Object.freeze({ ...c }));
     },

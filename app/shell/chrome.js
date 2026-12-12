@@ -12,6 +12,7 @@ import { fill, h } from './dom.js';
 import { createPaneDrag, wireResizer, wireRibbonDrag, wireRowDivider } from './dragdrop.js';
 import { icon, mountIcons } from './icons.js';
 import { openMenu } from './menu.js';
+import { keyLabel } from './keys.js';
 import { wireFades } from './fade.js';
 import { fitStrip, watchStrip } from './overflow.js';
 import { applyAccent, applyTheme, THEME_ICON, watchSystemTheme } from './theme.js';
@@ -1055,13 +1056,40 @@ export function createChrome(root, ctx) {
   }
 
   /** What can be done to one button, from the button itself. */
-  function openRibbonMenu(anchor, id) {
+  /**
+   * A button's own menu, in three parts: its name (and keys); what its
+   * command offers there (`menu` on the command: the translations to read,
+   * a page's sections); then what can be done to the button on the rail.
+   */
+  async function openRibbonMenu(anchor, id) {
+    const command = registry.commands().find((c) => c.id === id);
+    if (!command) return;
+    let own = [];
+    try {
+      own = (await command.menu?.()) ?? [];
+    } catch (err) {
+      // Its own rows could not be had (a database that would not answer):
+      // the menu still opens, with the command and the rail's rows.
+      console.warn(`ribbon menu: ${id}:`, err);
+    }
+    const ids = ribbonItems().map((c) => c.id);
+    const at = ids.indexOf(id);
+    const move = (by) => {
+      const next = [...ids];
+      next.splice(at, 1);
+      next.splice(at + by, 0, id);
+      setRibbon(next);
+    };
     openMenu(anchor, [
-      { id: 'run', title: registry.commands().find((c) => c.id === id)?.title ?? id, icon: 'enter', run: () => run(id) },
+      { kind: 'head', title: command.title, sub: command.keys ? keyLabel(command.keys).join(' ') : undefined },
+      ...(own.length ? own : [{ id: 'run', title: L('cmd.ribbonOpen'), icon: 'enter', run: () => run(id) }]),
+      { kind: 'sep' },
+      ...(at > 0 ? [{ id: 'up', title: L('cmd.ribbonUp'), icon: 'arrow-up', run: () => move(-1) }] : []),
+      ...(at >= 0 && at < ids.length - 1 ? [{ id: 'down', title: L('cmd.ribbonDown'), icon: 'arrow-down', run: () => move(1) }] : []),
       { id: 'remove', title: L('cmd.ribbonRemove'), icon: 'x', run: () => removeFromRibbon(id) },
       { id: 'add', title: L('cmd.ribbonAdd'), icon: 'plus', run: () => openRibbonAdd(anchor) },
       { id: 'reset', title: L('cmd.ribbonReset'), icon: 'undo', run: () => setRibbon(defaultRibbon()) },
-    ]);
+    ], { side: 'beside' });
   }
 
   /**

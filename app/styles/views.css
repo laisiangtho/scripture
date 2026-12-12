@@ -813,6 +813,12 @@ label.set-row:hover { background: var(--bg-hover); }
 .menu-item svg { width: 15px; height: 15px; flex: 0 0 auto; }
 .menu-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-sub { color: var(--text-faint); font-size: 11px; }
+/* What the menu is about, the groups in it, and the line between them: none can be chosen. */
+.menu-head { display: flex; align-items: baseline; gap: 12px; padding: 6px 8px 5px; color: var(--text-normal); font-size: var(--fs-ui-m); font-weight: 600; }
+.menu-head-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-head-sub { color: var(--text-faint); font: 500 11px var(--font-ui); background: none; border: 0; padding: 0; }
+.menu-label { padding: 6px 8px 2px; color: var(--text-faint); font-size: 10.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+.menu-sep { height: 1px; margin: 4px 2px; background: var(--border); }
 
 /* The button that appears when a pane strip runs out of room. It is an item of
    the strip like the tabs, never an overlay: a button floating over the last

@@ -36,6 +36,7 @@ const ROLES = ['member', 'admin', 'owner'];
 const STATES = ['new', 'read', 'replied', 'done'];
 /** The section open last, per device. */
 const KEY = 'laisiangtho:workspace:section';
+const SECTION_ICON = { overview: 'graph', inbox: 'mail', members: 'people', settings: 'settings', tools: 'wrench' };
 /** The Inbox list's width, dragged, per device. */
 const LIST_KEY = 'laisiangtho:workspace:list-width';
 const LIST_WIDTH = { min: 280, normal: 360, max: 720 };
@@ -73,7 +74,18 @@ export default {
         // where the bar has room for it; the page's own one is hidden there.
         trail: () => ({ label: L('ws.menu'), icon: 'lines', badge: account.member?.unread ?? 0, run: (button) => toggle?.(button) }),
       });
-      registry.command({ id: 'workspace', title: L('doc.workspace'), icon: 'briefcase', ribbon: true, opens: 'workspace', run: () => shell.openDoc('workspace') });
+      registry.command({
+        id: 'workspace', title: L('doc.workspace'), icon: 'briefcase', ribbon: true, opens: 'workspace', run: () => shell.openDoc('workspace'),
+        // Each section, straight to it; the Inbox says how many are new.
+        menu: () => sections().map((s) => {
+          const n = s.count?.() ?? 0;
+          return {
+            id: s.id, title: s.label, icon: SECTION_ICON[s.id] ?? 'briefcase', sub: n ? L('ws.nNew', { n }) : undefined,
+            active: page !== null && s.id === current,
+            run: () => { current = s.id; remember(s.id); shell.openDoc('workspace'); paint(); },
+          };
+        }),
+      });
       shell.refreshCommands();
     };
     account.onChange(register);

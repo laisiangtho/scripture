@@ -1010,6 +1010,51 @@ test('the app in a browser', options, async (t) => {
     assert.ok(await page.locator('.tabstrip .tab').count() > 1);
   });
 
+  await t.test('a rail button\'s own menu: its name, what it offers, then the button itself', async () => {
+    const ids = () => page.evaluate(() => [...document.querySelectorAll('.rib[data-command]')].map((b) => b.dataset.command));
+    const menu = page.locator('.popover.menu');
+    // The Library: the translations to read, the one being read marked.
+    const library = page.locator('.rib[data-command="library.open"]');
+    await library.click({ button: 'right' });
+    await menu.locator('.menu-head').waitFor();
+    assert.equal(await menu.locator('.menu-head-name').innerText(), 'Library');
+    const rail = await library.boundingBox();
+    const box = await menu.boundingBox();
+    assert.ok(box.x >= rail.x + rail.width, 'beside the rail, not over it');
+    const reading = menu.locator('.menu-item.is-active');
+    assert.equal(await reading.count(), 1, 'the translation being read is marked');
+    assert.ok(await menu.locator('.menu-item', { hasText: 'Get translations' }).count() + await menu.locator('.menu-item', { hasText: 'All translations' }).count() === 1);
+    assert.equal(await menu.locator('.menu-sep').count(), 1, 'its own rows, then the button\'s');
+    await menu.locator('.menu-item', { hasText: 'Take this off the ribbon' }).waitFor();
+    await page.keyboard.press('Escape');
+
+    // The theme: the three, the one in use marked; choosing one sets it.
+    const theme = page.locator('.rib[data-command="shell.theme"]');
+    await theme.click({ button: 'right' });
+    await menu.locator('.menu-item', { hasText: 'Light' }).click();
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme ?? document.body.dataset.theme), 'light');
+    await theme.click({ button: 'right' });
+    assert.equal(await menu.locator('.menu-item.is-active').innerText(), 'Light');
+    await page.keyboard.press('Escape');
+
+    // Move down, then up again: the order follows.
+    const before = await ids();
+    const first = page.locator(`.rib[data-command="${before[0]}"]`);
+    await first.click({ button: 'right' });
+    assert.equal(await menu.locator('.menu-item', { hasText: 'Move up' }).count(), 0, 'the top one cannot go up');
+    await menu.locator('.menu-item', { hasText: 'Move down' }).click();
+    assert.deepEqual((await ids()).slice(0, 2), [before[1], before[0]]);
+    await page.locator(`.rib[data-command="${before[0]}"]`).click({ button: 'right' });
+    await menu.locator('.menu-item', { hasText: 'Move up' }).click();
+    assert.deepEqual(await ids(), before);
+
+    // A command with nothing of its own to offer: Open, which runs it.
+    await page.locator('.rib[data-command="search.open"]').click({ button: 'right' });
+    assert.equal(await menu.locator('.menu-head-sub').count(), 1, 'its keys beside its name');
+    await menu.locator('.menu-item', { hasText: 'Open' }).first().click();
+    await page.locator('.search-input, input[type="search"]').first().waitFor();
+  });
+
   await t.test('a pane strip that cannot show every tab hides them and says so', async () => {
     await page.evaluate(() => {
       document.querySelector('.sidebar.left').style.width = '150px';
