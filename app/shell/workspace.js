@@ -224,15 +224,15 @@ export function createWorkspace(ctx, chrome) {
   function activate(id) {
     activeId = id;
     const tab = activeTab();
-    // Which tab is in front is recorded before anything else, because moving to
-    // a tab on another passage hands the rest of the work to the state change —
-    // and that path used to return without ever writing the tab down.
-    persistTabs();
-    if (tab?.kind === 'chapter') {
-      const { book, chapter } = state.get();
-      if (tab.book !== book || tab.chapter !== chapter) { state.set({ book: tab.book, chapter: tab.chapter }); return; }
-    }
-    render();
+    // Which tab is in front is recorded at once, and a tab on another passage
+    // moves the reading there in the same change. Any change draws the page,
+    // and drawing writes the passage in front onto the tab in front: the tab
+    // recorded on its own first took the passage of the tab left behind,
+    // and a new tab's chapter turned up on the tab before it as well.
+    const here = state.get();
+    const moves = tab?.kind === 'chapter' && (tab.book !== here.book || tab.chapter !== here.chapter);
+    persistTabs(moves ? { book: tab.book, chapter: tab.chapter } : null);
+    if (!moves) render();
   }
 
   function openChapter(book, chapter, { newTab: wantsNew = false } = {}) {
@@ -297,14 +297,15 @@ export function createWorkspace(ctx, chrome) {
     persistTabs();
   }
 
-  function persistTabs() {
+  /** @param {{ book: number, chapter: number } | null} [passage]  moved to with the tabs, in one change */
+  function persistTabs(passage = null) {
     const snapshot = tabs.map((t) => (t.kind === 'chapter' ? { kind: 'chapter', book: t.book, chapter: t.chapter } : { kind: t.kind }));
     const index = Math.max(tabs.findIndex((t) => t.id === activeId), 0);
     const stored = state.get();
     const same = stored.tabs.length === snapshot.length
       && stored.activeTab === index
       && stored.tabs.every((t, i) => t.kind === snapshot[i].kind && t.book === snapshot[i].book && t.chapter === snapshot[i].chapter);
-    if (!same) state.set({ tabs: snapshot, activeTab: index });
+    if (!same || passage) state.set({ tabs: snapshot, activeTab: index, ...passage });
   }
 
   /**

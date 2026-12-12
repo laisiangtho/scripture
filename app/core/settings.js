@@ -142,6 +142,8 @@ export const defaultSettings = Object.freeze({
    * gloss from the lexicon where one is held.
    */
   interlinear: false,
+  /** The ink layer over the reading (features/ink): shown or not, kept like the rest. */
+  ink: false,
   /** Start the walkthrough on its own, once, on a first run. */
   tour: true,
   /**
@@ -319,7 +321,7 @@ export function parseSettings(raw, { source, category }) {
     readingMeasure: clamp(raw.readingMeasure, READING.measure, defaultSettings.readingMeasure),
     uiSize: clamp(raw.uiSize, READING.ui, defaultSettings.uiSize),
     mode, strongsMode: STRONGS_MODES.includes(raw.strongsMode) ? raw.strongsMode : defaultSettings.strongsMode,
-    interlinear: flag('interlinear'), tour: flag('tour'), paneTabs: flag('paneTabs'), besideUpright: raw.besideUpright === undefined ? defaultSettings.besideUpright : raw.besideUpright === true,
+    interlinear: flag('interlinear'), ink: flag('ink'), tour: flag('tour'), paneTabs: flag('paneTabs'), besideUpright: raw.besideUpright === undefined ? defaultSettings.besideUpright : raw.besideUpright === true,
     besideOpen: raw.besideOpen === undefined ? defaultSettings.besideOpen : raw.besideOpen === true,
     besideLast: typeof raw.besideLast === 'string' && /^[a-z0-9_-]{1,64}$/i.test(raw.besideLast) ? raw.besideLast : null,
     besideShare: clamp(raw.besideShare, { min: 0.2, max: 0.86 }, defaultSettings.besideShare), headings: flag('headings'), xrefs: flag('xrefs'),
