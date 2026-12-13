@@ -1539,7 +1539,8 @@ test('the app in a browser', options, async (t) => {
     for (let i = 0; i < 40; i += 1) await page.locator('.ra-player .ra-next').click();
     await page.waitForFunction(() => / 2:\d+$/.test(document.querySelector('.ra-ref')?.textContent ?? ''), null, { timeout: 10000 });
     await page.waitForFunction(() => document.querySelector('.verse.is-spoken')?.closest('.leaf[data-role="primary"]') !== null);
-    assert.match(await page.locator('.crumb.is-current, .crumbs').first().innerText(), /2/, 'the page turned with it');
+    // The page turned with it (the crumbs are drawn a moment after the turn).
+    await page.waitForFunction(() => /(^|\n)2\s*$/.test(document.querySelector('.crumb.is-current, .crumbs')?.innerText ?? ''), null, { timeout: 5000 });
 
     // Stop: nothing left behind.
     await page.locator('.ra-player .ra-stop').click();
