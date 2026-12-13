@@ -307,8 +307,7 @@ export default {
       const fresh = updated(end, () => load());
       let last = null;
       end.append(
-        h('button', { type: 'button', class: 'wk-text-btn', title: L('ws.csvHint'), onclick: () => { if (last) saveText(`lai-siangtho-usage-${last.from}-${last.to}.csv`, csvOf(last)); } }, icon('download'), L('ws.csv')),
-        h('a', { class: 'wk-link', href: 'https://analytics.google.com/', target: '_blank', rel: 'noopener' }, icon('link'), L('ws.analytics')));
+        h('button', { type: 'button', class: 'wk-text-btn', title: L('ws.csvHint'), onclick: () => { if (last) saveText(`lai-siangtho-usage-${last.from}-${last.to}.csv`, csvOf(last)); } }, icon('download'), L('ws.csv')));
       const now = h('section', { class: 'wk-card wk-now', 'aria-labelledby': 'wk-now-h' });
       const counts = h('div', { class: 'wk-counts' });
       fill(el, h('div', { class: 'wk-overview' }, now, counts));
@@ -383,19 +382,34 @@ export default {
 
     function liveView(l) {
       const most = Math.max(1, ...l.minutes);
+      // Each bar's minute, in this device's time: the last is the one now.
+      const last = Math.floor(Date.parse(l.at) / 60000) * 60000;
+      const clock = (i) => new Date(last - (l.minutes.length - 1 - i) * 60000).toLocaleTimeString(currentLocale(), { hour: '2-digit', minute: '2-digit' });
+      const readout = h('p', { class: 'wk-readout', 'aria-live': 'polite' });
       const minutes = h('div', { class: 'wk-minutes', role: 'img', 'aria-label': L('ws.perMinuteHint') }, l.minutes.map((n, i) => h('i', {
-        style: { height: `${Math.max(n ? 6 : 2, Math.round((n / most) * 100))}%` }, title: `${L('ws.minutesAgo', { n: l.minutes.length - 1 - i })}: ${nf(n)}`,
+        'data-i': String(i), style: { height: `${Math.max(n ? 6 : 2, Math.round((n / most) * 100))}%` },
       })));
+      const read = (i) => {
+        fill(readout, h('b', {}, clock(i)), h('span', {}, L('ws.readingN', { n: nf(l.minutes[i]) })));
+        minutes.querySelectorAll('i').forEach((bar, at) => bar.classList.toggle('is-on', at === i));
+      };
+      const at = (e) => e.target.closest?.('[data-i]')?.dataset.i;
+      minutes.addEventListener('pointerover', (e) => { const i = at(e); if (i != null) read(Number(i)); });
+      minutes.addEventListener('click', (e) => { const i = at(e); if (i != null) read(Number(i)); });
+      minutes.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') read(l.minutes.length - 1); });
+      read(l.minutes.length - 1);
+      const places = l.cities?.length ? l.cities.map((r) => ({ ...r, name: placeName(r.key) })) : l.countries.map((r) => ({ ...r, name: countryName(r.key) }));
       return [
         h('div', { class: 'wk-now-nums' },
           h('div', {}, h('b', {}, nf(l.now)), h('span', {}, L('ws.readingNow'))),
           h('div', {}, h('b', { class: 'is-soft' }, nf(l.recent)), h('span', {}, L('ws.last30')))),
         h('div', { class: 'wk-now-chart' },
           h('span', { class: 'wk-now-label' }, L('ws.perMinute')),
+          readout,
           minutes,
           h('div', { class: 'wk-bar-days' }, h('span', {}, L('ws.minutesAgo', { n: l.minutes.length })), h('span', {}, L('ws.justNow')))),
         h('div', { class: 'wk-now-lists' },
-          l.recent ? h('div', { class: 'wk-pairs' }, l.countries.flatMap((r) => [h('span', {}, countryName(r.key)), h('b', {}, nf(r.n))])) : h('p', { class: 'acct-note' }, L('ws.nobodyNow')),
+          l.recent ? h('div', { class: 'wk-pairs' }, places.flatMap((r) => [h('span', {}, r.name), h('b', {}, nf(r.n))])) : h('p', { class: 'acct-note' }, L('ws.nobodyNow')),
           l.recent ? h('div', { class: 'wk-legend' }, l.platforms.map((r) => h('span', {}, h('i', { class: `is-${r.key}` }), L(`ws.platform.${r.key}`), h('b', {}, nf(r.n))))) : null,
           l.views.length ? h('p', { class: 'wk-now-views' }, L('ws.inFront'), ' ', l.views.map((r) => `${viewName(r.key)} ${nf(r.n)}`).join(' · ')) : null),
       ];
@@ -410,6 +424,12 @@ export default {
     function countryName(code) {
       if (code === 'XX') return L('ws.unknownCountry');
       try { return new Intl.DisplayNames([currentLocale()], { type: 'region' }).of(code) ?? code; } catch { return code; }
+    }
+
+    /** A city as the counts key it, NO:Oslo, with its country: "Oslo, Norway". */
+    function placeName(key) {
+      const at = key.indexOf(':');
+      return `${key.slice(at + 1)}, ${countryName(key.slice(0, at))}`;
     }
 
     /** What was in front: reading, or a document by its title. */
@@ -572,7 +592,9 @@ export default {
         h('div', { class: 'wk-row3' },
           card(L('ws.books'), meters(s.books.slice(0, 6), (k) => shell.workspace.bookName(Number(k)))),
           card(L('ws.features'), meters(s.features.filter((r) => r.n), (k) => L(`ws.f.${k}`), true)),
-          card(L('ws.countries'), meters(s.countries.slice(0, 6), countryName))),
+          card(L('ws.countries'), meters(s.countries.slice(0, 6), countryName),
+            s.cities?.length ? next(L('ws.cities')) : null,
+            s.cities?.length ? meters(s.cities.slice(0, 6), placeName) : null)),
         h('div', { class: 'wk-row3' },
           card(L('ws.versions'), pairs(share(s.versions.slice(0, 4))), adoptionChart(s)),
           card(L('ws.sources'),

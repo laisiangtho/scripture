@@ -21,8 +21,7 @@ const ACCENTS = Object.freeze(['#7c3aed', '#2563eb', '#0ea5e9', '#14b8a6', '#e99
 import { BUILT_AT, VERSION } from '../../version.js';
 import { formatBytes, h, keepPlace } from '../../shell/dom.js';
 import { downloadJson, pickJson } from '../../services/transfer.js';
-import { analyticsAvailable, analyticsOn, consentAsked, onChoice, setChoice } from '../../services/analytics.js';
-import { counting, setCounts } from '../../services/used.js';
+import { counting, setCounts, USED } from '../../services/used.js';
 
 export default {
   id: 'settings',
@@ -34,7 +33,8 @@ export default {
     let busy = null;
     const listeners = new Set();
     const refresh = () => { for (const fn of listeners) fn(); };
-    onChoice(() => refresh());
+    // Usage counts turned on or off: the row says so.
+    window.addEventListener(`${USED}:choice`, () => refresh());
 
     /** The accent is applied at once and remembered; null restores the theme's own. */
     function setAccent(colour) {
@@ -577,12 +577,6 @@ export default {
                       name: L('an.counts'), hint: L('an.countsHint'),
                       value: counting(), onChange: (on) => setCounts(on),
                     }),
-                    analyticsAvailable()
-                      ? ui.toggle({
-                        name: L('an.switch'), hint: L(consentAsked() ? 'an.hintAsked' : 'an.hint'),
-                        value: analyticsOn(), onChange: (on) => setChoice(on ? 'granted' : 'denied'),
-                      })
-                      : ui.readout({ name: L('an.switch'), hint: L('an.notHere'), value: L('acct.option.off') }),
                     ui.action({
                       name: L('an.policy'), hint: L('an.policyHint'),
                       label: L('cmd.open'), glyph: 'info',

@@ -37,7 +37,7 @@ test('a ping is one data point: what the device did, with nothing that names it'
   const [a, b, c] = env.USAGE.points;
   assert.deepEqual(a, {
     indexes: ['ping'],
-    blobs: ['android', '26.12.08.223', 'MM', 'ctd', 'tedim1977', 'tedim1977,kjv1611', '43,19', 'search:4,speech:1', 'getbible:ok:1,ebible:cors:2'],
+    blobs: ['android', '26.12.08.223', 'MM', 'ctd', 'tedim1977', 'tedim1977,kjv1611', '43,19', 'search:4,speech:1', 'getbible:ok:1,ebible:cors:2', ''],
     doubles: [12, 1, 3, 25, 2],
   });
   assert.deepEqual(b.doubles, [2000, 0, 0, 0, 0], 'chapters capped');
@@ -75,7 +75,12 @@ test('a pulse: what is in front, and the sitting, and nothing else', async () =>
   const env = envUsage();
   const pulse = (headers, body) => call(env, '/api/pulse', { method: 'POST', headers, body: JSON.stringify(body) });
   assert.equal((await pulse({ ...fromApp('android/26.12.08+223'), 'cf-ipcountry': 'IN' }, { view: 'reading', sitting: SITTING })).status, 200);
-  assert.deepEqual(env.USAGE.points[0], { indexes: ['pulse'], blobs: ['android', '26.12.08.223', 'IN', 'reading', SITTING] });
+  assert.deepEqual(env.USAGE.points[0], { indexes: ['pulse'], blobs: ['android', '26.12.08.223', 'IN', 'reading', SITTING, ''] });
+  // Cloudflare's estimate of the city, from the address, which is not kept.
+  const placed = new Request(`${SITE}/api/pulse`, { method: 'POST', headers: { ...fromSite, 'cf-ipcountry': 'NO' }, body: JSON.stringify({ view: 'library', sitting: SITTING }) });
+  Object.defineProperty(placed, 'cf', { value: { city: 'Oslo, Norway:x' } });
+  assert.equal((await worker.fetch(placed, env)).status, 200);
+  assert.deepEqual(env.USAGE.points[1].blobs.slice(2), ['NO', 'library', SITTING, 'Oslo  Norway x']);
   assert.equal((await pulse(fromSite, { view: 'reading', sitting: 'short' })).status, 400);
   assert.equal((await pulse(fromSite, { view: '<b>', sitting: SITTING })).status, 400);
   assert.equal((await pulse({ 'content-type': 'application/json' }, { view: 'reading', sitting: SITTING })).status, 403);
@@ -95,7 +100,7 @@ function sqlApi(answers, seen = []) {
 }
 
 const PINGS = [
-  { blob1: 'android', blob2: '26.12.08.223', blob3: 'MM', blob4: 'ctd', blob5: 'tedim1977', blob6: 'tedim1977', blob7: '43,19', blob8: 'search:4', blob9: 'ebible:cors:2', double1: 12, double2: 1, double3: 3, double4: 25, double5: 1, _sample_interval: 1 },
+  { blob1: 'android', blob2: '26.12.08.223', blob3: 'MM', blob4: 'ctd', blob5: 'tedim1977', blob6: 'tedim1977', blob7: '43,19', blob8: 'search:4', blob9: 'ebible:cors:2', blob10: 'Yangon', double1: 12, double2: 1, double3: 3, double4: 25, double5: 1, _sample_interval: 1 },
   { blob1: 'ios', blob2: '26.12.08.224', blob3: 'NO', blob4: 'en', blob5: 'tedim1977,1', blob6: '', blob7: '43', blob8: '', blob9: '', double1: 5000, double2: 0, double3: 7, double4: 2000, double5: 0, _sample_interval: 2 },
 ];
 const ANSWERS = [
@@ -117,7 +122,7 @@ test('the rollup: the day\'s totals from Analytics Engine, kept in the database,
   const rows = Object.fromEntries(env.APP.raw.prepare("SELECT metric, key, n FROM usage_daily WHERE site = 'beta' AND day = '2026-12-13'").all().map((r) => [`${r.metric}:${r.key}`, r.n]));
   assert.deepEqual(rows, {
     'devices:android': 1, 'devices:ios': 2, 'version:26.12.08.223': 1, 'version:26.12.08.224': 2,
-    'country:MM': 1, 'country:NO': 2, 'lang:ctd': 1, 'lang:en': 2,
+    'country:MM': 1, 'country:NO': 2, 'city:MM:Yangon': 1, 'lang:ctd': 1, 'lang:en': 2,
     'reading:tedim1977': 3, 'reading:1': 2, 'download:tedim1977': 1, 'book:43': 3, 'book:19': 1,
     'feature:search': 4, 'fetch:ebible:cors': 2, 'chapters:': 12 + 4000, 'new:android': 1,
     'regular:2-3': 1, 'regular:7': 2, 'minutes:': 25 + 2880, 'errors:26.12.08.223': 1,
@@ -190,7 +195,7 @@ test('live: the last 30 minutes from the pulses, for admins', async () => {
   globalThis.fetch = sqlApi([
     [/toStartOfInterval/, [{ minute: minute(0), n: '2' }, { minute: minute(10), n: '1' }]],
     [/argMax/, [
-      { sitting: 'a', platform: 'android', version: 'v1', country: 'MM', view: 'reading', last: String(now - 30) },
+      { sitting: 'a', platform: 'android', version: 'v1', country: 'MM', view: 'reading', city: 'Yangon', last: String(now - 30) },
       { sitting: 'b', platform: 'ios', version: 'v1', country: 'MM', view: 'library', last: String(now - 60) },
       { sitting: 'c', platform: 'android', version: 'v0', country: 'IN', view: 'reading', last: String(now - 600) },
     ]],
@@ -204,6 +209,7 @@ test('live: the last 30 minutes from the pulses, for admins', async () => {
     assert.equal(l.minutes[29], 2);
     assert.equal(l.minutes[19], 1);
     assert.deepEqual(l.countries, [{ key: 'MM', n: 2 }, { key: 'IN', n: 1 }]);
+    assert.deepEqual(l.cities, [{ key: 'MM:Yangon', n: 1 }], 'only where Cloudflare knew the city');
     assert.deepEqual(l.platforms, [{ key: 'android', n: 2 }, { key: 'ios', n: 1 }]);
     assert.deepEqual(l.views, [{ key: 'library', n: 1 }, { key: 'reading', n: 1 }], 'what is in front of those reading now');
   } finally {
@@ -216,17 +222,10 @@ test('live: the last 30 minutes from the pulses, for admins', async () => {
   assert.match((await r.json()).error.message, /CF_ANALYTICS_TOKEN/);
 });
 
-test('the site says whether a reader is asked before analytics, by the country of the request', async () => {
+test('the site no longer speaks of consent: nothing is asked before the app\'s own counts', async () => {
   const env = envOf();
-  const site = (country) => call(env, '/api/site', { headers: country ? { 'cf-ipcountry': country } : {} }).then((r) => r.json());
-  assert.equal((await site('NO')).consent, true, 'Norway');
-  assert.equal((await site('DE')).consent, true, 'the EU');
-  assert.equal((await site('GB')).consent, true);
-  assert.equal((await site('MM')).consent, false, 'Myanmar');
-  assert.equal((await site('IN')).consent, false);
-  assert.equal((await site('US')).consent, false);
-  assert.equal((await site(null)).consent, true, 'not known: asked');
-  assert.equal((await site('XX')).consent, true);
+  const site = await (await call(env, '/api/site', { headers: { 'cf-ipcountry': 'NO' } })).json();
+  assert.equal('consent' in site, false);
 });
 
 test('code ahead of the database says which migration is missing, not "something went wrong"', async () => {

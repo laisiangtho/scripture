@@ -62,6 +62,7 @@ function site(page, { member, inbox = [], mine = [], people = null }) {
         daily,
         adoption: ['26.12.08.224', '26.12.08.223'],
         countries: [{ key: 'MM', n: 120 }, { key: 'IN', n: 60 }, { key: 'NO', n: 20 }, { key: 'XX', n: 4 }],
+        cities: [{ key: 'MM:Yangon', n: 70 }, { key: 'MM:Mandalay', n: 30 }, { key: 'NO:Oslo', n: 12 }],
         books: [{ key: '43', n: 40 }, { key: '19', n: 31 }, { key: '1', n: 12 }],
         features: [{ key: 'search', n: 52 }, { key: 'speech', n: 14 }, { key: 'mark', n: 9 }],
         fetches: [{ key: 'getbible:ok', n: 7 }, { key: 'ebible:cors', n: 3 }, { key: 'getbible:app', n: 1 }],
@@ -84,6 +85,7 @@ function site(page, { member, inbox = [], mine = [], people = null }) {
         at: new Date().toISOString(), now: 12, recent: 31,
         minutes: Array.from({ length: 30 }, (_, i) => 5 + ((i * 5) % 9)),
         countries: [{ key: 'MM', n: 11 }, { key: 'IN', n: 7 }, { key: 'NO', n: 5 }],
+        cities: [{ key: 'MM:Yangon', n: 6 }, { key: 'NO:Oslo', n: 4 }],
         platforms: [{ key: 'android', n: 18 }, { key: 'ios', n: 9 }, { key: 'web', n: 4 }],
         versions: [{ key: '26.12.08.224', n: 28 }], views: [{ key: 'reading', n: 10 }, { key: 'library', n: 2 }],
       });
@@ -209,7 +211,7 @@ test('the Workspace on a phone, for an admin', { skip: !(await available()) }, a
     assert.equal(await page.locator('.wk-menu-btn').isVisible(), false, 'the page\'s own button is the bar\'s on a phone');
     assert.equal(await page.locator('.wk-bar').count(), 7, 'a bar a day');
     assert.equal(await page.locator('.wk-bar-n').count(), 7, 'a week: the number over each bar');
-    assert.match(await page.locator('.wk-readout').innerText(), /devices/, 'the last day read out');
+    assert.match(await page.locator('.wk-counts .wk-readout').innerText(), /devices/, 'the last day read out');
     await page.locator('.wk-period button', { hasText: '30 days' }).tap();
     await page.waitForFunction(() => document.querySelectorAll('.wk-bar').length === 30);
     assert.deepEqual(state.statsAsked, [7, 30]);
@@ -285,10 +287,13 @@ test('the Workspace on the desktop: a button of the rail, once an admin is signe
   await page.locator('.wk-now-nums').waitFor();
   assert.equal(await page.locator('.wk-now-nums b').first().innerText(), '12');
   assert.equal(await page.locator('.wk-minutes i').count(), 30, 'a bar a minute');
-  assert.match(await page.locator('.wk-now-lists').innerText(), /Myanmar/);
+  assert.match(await page.locator('.wk-now-lists').innerText(), /Yangon, Myanmar/, 'the city, with its country');
+  assert.match(await page.locator('.wk-now-chart .wk-readout').innerText(), /\d{1,2}:\d{2}[^\n]*\s+\d+ reading/, 'the last minute read out');
+  await page.locator('.wk-minutes i').nth(3).hover();
+  assert.match(await page.locator('.wk-now-chart .wk-readout').innerText(), new RegExp(`${5 + ((3 * 5) % 9)} reading`), 'the minute pointed at');
   // The counts the app now sends, each where it is read.
   const text = await page.locator('.wk-counts').textContent();
-  for (const want of ['New devices', 'Reading time', 'Reading by hour', 'How regular', 'Where the time goes', 'Books read most', 'John', 'What is used', 'Read aloud', 'Countries', 'Not known', 'eBible.org · refused to web pages', 'Errors, by version']) {
+  for (const want of ['New devices', 'Reading time', 'Reading by hour', 'How regular', 'Where the time goes', 'Books read most', 'John', 'What is used', 'Read aloud', 'Countries', 'Not known', 'Cities', 'Mandalay, Myanmar', 'eBible.org · refused to web pages', 'Errors, by version']) {
     assert.ok(text.includes(want), `the Overview has "${want}"`);
   }
   assert.equal(await page.locator('.wk-hours i').count(), 24, 'a bar an hour');

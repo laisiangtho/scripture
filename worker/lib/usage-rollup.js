@@ -13,11 +13,12 @@
  *
  *   ping   blob1 platform, blob2 version, blob3 country, blob4 lang,
  *          blob5 reading, blob6 downloads, blob7 books (comma lists),
- *          blob8 features, blob9 fetches (name:n, comma separated);
+ *          blob8 features, blob9 fetches (name:n, comma separated),
+ *          blob10 city;
  *          double1 chapters, double2 first day (1/0), double3 days used of
  *          the last seven, double4 minutes in front, double5 errors
  *   pulse  blob1 platform, blob2 version, blob3 country, blob4 view,
- *          blob5 sitting
+ *          blob5 sitting, blob6 city
  */
 import { dataset, query, sqlTime } from './analytics-engine.js';
 
@@ -67,6 +68,7 @@ export function totalsOf(pings, pulses) {
     add('devices', platform, w);
     add('version', version, w);
     add('country', r.blob3 || 'XX', w);
+    if (r.blob10) add('city', `${r.blob3 || 'XX'}:${r.blob10}`, w);
     add('lang', r.blob4, w);
     for (const id of list(String(r.blob5 ?? ''))) add('reading', id, w);
     for (const id of list(String(r.blob6 ?? ''))) add('download', id, w);
@@ -105,7 +107,7 @@ export async function rollup(env, { now = new Date(), fetcher = fetch } = {}) {
       const to = new Date(from.getTime() + 86400000);
       const range = `timestamp >= toDateTime('${sqlTime(from)}', 'Etc/UTC') AND timestamp < toDateTime('${sqlTime(to)}', 'Etc/UTC')`;
       const [pings, hours, views, sittings] = await Promise.all([
-        query(env, `SELECT blob1, blob2, blob3, blob4, blob5, blob6, blob7, blob8, blob9, double1, double2, double3, double4, double5, _sample_interval FROM ${ds} WHERE index1 = 'ping' AND ${range} LIMIT ${ROWS_MAX}`, fetcher),
+        query(env, `SELECT blob1, blob2, blob3, blob4, blob5, blob6, blob7, blob8, blob9, blob10, double1, double2, double3, double4, double5, _sample_interval FROM ${ds} WHERE index1 = 'ping' AND ${range} LIMIT ${ROWS_MAX}`, fetcher),
         query(env, `SELECT formatDateTime(timestamp, '%H', 'Etc/UTC') AS hour, count(DISTINCT blob5) AS n FROM ${ds} WHERE index1 = 'pulse' AND ${range} GROUP BY hour`, fetcher),
         query(env, `SELECT blob4 AS view, sum(_sample_interval) AS n FROM ${ds} WHERE index1 = 'pulse' AND ${range} GROUP BY view`, fetcher),
         query(env, `SELECT count(DISTINCT blob5) AS n FROM ${ds} WHERE index1 = 'pulse' AND ${range}`, fetcher),

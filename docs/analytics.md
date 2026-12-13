@@ -1,8 +1,11 @@
 # Counting use
 
 Lai Siangtho counts its own use, with nothing that names a reader or a
-device, and shows it in the Workspace's Overview. Google Analytics still runs
-beside it (app/services/analytics.js) until it is removed.
+device, and shows it in the Workspace's Overview. No third-party analytics
+runs in the website or the apps: Google Analytics was removed, and
+`app/features/forget-analytics` removes what it left on a device (the
+cookies `_ga` and `_ga_<id>`, and its stored choice and client id) at each
+start; that feature can go once a release or two has run it.
 
 ## What the app sends
 
@@ -14,8 +17,10 @@ beside it (app/services/analytics.js) until it is removed.
 | `POST /api/pulse` | once a minute while the app is in front | what is in front, and the sitting: a random id made when the app starts, held in memory only |
 
 Both go without the session. The platform and version come from the app's
-header (`x-laisiangtho-app`), the country from Cloudflare (`cf-ipcountry`).
-The address only meets the rate limits (`RATE_PING`, `RATE_PULSE`).
+header (`x-laisiangtho-app`), the country from Cloudflare (`cf-ipcountry`)
+and the city from Cloudflare's estimate (`request.cf.city`). The address
+itself is not kept; it only meets the rate limits (`RATE_PING`,
+`RATE_PULSE`).
 
 Features are counted where they happen, through `app/services/used.js`
 (`used('feature', 'search')`, `used('fetch', 'ebible:cors')`). The reader can
@@ -65,8 +70,9 @@ npx wrangler secret put CF_ANALYTICS_TOKEN --env beta
 Account Analytics › Read, on the one account. Without the secrets the
 rollup and the Now card say so; the counts are still written.
 
-Migration `0004_usage_by_site.sql` adds `usage_daily` (copying the counts in
-`daily_counts`, which came through the beta Worker) and `usage_rollups`.
+Migration `0004_usage_by_site.sql` adds `usage_daily` (copying the counts
+in `daily_counts`, which came through the beta Worker) and `usage_rollups`;
+`0005_usage_city.sql` lets `usage_daily` keep cities.
 `daily_counts` stays until master runs this code, so a Worker still on the
 older code keeps working.
 

@@ -83,22 +83,12 @@ comes when it scrolls into view, again while it is still in view, so a tall
 window is filled; its Load more button is for the keyboard, and for a page
 that could not come.
 
-## Google Analytics
+## Counting use
 
-`app/services/analytics.js`, started by `app/features/analytics`: the
-lai-siangtho property's web stream (`G-P493VRQXQJ`, the one the Flutter
-app reported to), on the website's own hosts and in the apps. `GET /api/site`
-says `consent: true` where the law asks first (`worker/lib/consent.js`: the
-EEA, the UK and Switzerland, by `cf-ipcountry`; an unknown country is asked).
-There it is asked once the reader is settled (a chapter in front for a few
-seconds, no tour, sheet or dialog over it), in a dialog with two answers of
-equal weight; nothing loads before the answer, and put away unanswered it is
-asked again at the next start. Elsewhere it is on.
-The switch is in Settings, under Privacy; the choice is kept on the device.
-Pages are sent by view (`body[data-view]`), as neither the site nor the apps
-change address with them; the client id is the app's own, kept on the
-device. Advertising features and Google signals are off. The content policy
-(`targets/csp.js`, `tauri.conf.json`) allows Google's tag script and images.
+The app counts its own use with nothing that names a reader or a device,
+without asking, with a switch in Settings › Privacy: docs/analytics.md.
+Google Analytics is no longer used; `app/features/forget-analytics` removes
+what it left on a device (its cookies and its stored id) at each start.
 
 ## Counting use
 

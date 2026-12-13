@@ -173,7 +173,7 @@ async function device(form, dark) {
   const ctx = await browser.newContext({ ...FORMS[form], isMobile: true, hasTouch: true, colorScheme: dark ? 'dark' : 'light', serviceWorkers: 'block' });
   await ctx.route(/\/api\//, (route) => {
     const path = new URL(route.request().url()).pathname;
-    const body = path === '/api/site' ? { signin: ['google', 'github', 'apple'], contact: true, consent: false } : path === '/api/me' ? { member: null } : { ok: true };
+    const body = path === '/api/site' ? { signin: ['google', 'github', 'apple'], contact: true } : path === '/api/me' ? { member: null } : { ok: true };
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
   });
   await ctx.route('https://raw.githubusercontent.com/**', async (route) => {

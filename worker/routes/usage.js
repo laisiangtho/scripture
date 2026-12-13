@@ -19,7 +19,7 @@
  * the hourly rollup (lib/usage-rollup.js) keeps the day's totals in D1. The
  * platform and version are the app's own header (`x-laisiangtho-app`); a
  * page of the site is the web, at the site's own version. The country is
- * Cloudflare's, from the request.
+ * Cloudflare's, from the request, and so is the city (its estimate).
  *
  * A ping:
  *   lang       the interface language (required)
@@ -79,14 +79,21 @@ async function limited(request, binding, name) {
   if (!success) throw new AppError('rate_limited', 'Too many in a short time.');
 }
 
-/** Platform, version and country of a request. @param {Request} request */
+/**
+ * Platform, version, country and city of a request. The city is Cloudflare's
+ * estimate from the address (request.cf.city), which is not kept; empty
+ * where it has none.
+ * @param {Request} request
+ */
 function origin(request) {
   const app = appOf(request);
   const country = (request.headers.get('cf-ipcountry') ?? '').toUpperCase();
+  const city = typeof request.cf?.city === 'string' ? request.cf.city.replace(/[,:\t\n]/g, ' ').trim().slice(0, 30) : '';
   return {
     platform: app ? app.split('/')[0] : 'web',
     version: app ? app.split('/')[1].replace('+', '.') : VERSION,
     country: COUNTRY.test(country) && country !== 'T1' ? country : 'XX',
+    city,
   };
 }
 
@@ -136,11 +143,11 @@ export async function ping(request, env) {
     return more === undefined && SOURCES.includes(source) && OUTCOMES.includes(outcome);
   });
 
-  const { platform, version, country } = origin(request);
+  const { platform, version, country, city } = origin(request);
   usage.writeDataPoint({
     indexes: ['ping'],
     blobs: [platform, version, country, data.lang, reading.join(','), downloads.join(','), [...new Set(books)].join(','),
-      features.map(([k, n]) => `${k}:${n}`).join(','), fetches.map(([k, n]) => `${k}:${n}`).join(',')],
+      features.map(([k, n]) => `${k}:${n}`).join(','), fetches.map(([k, n]) => `${k}:${n}`).join(','), city],
     doubles: [chapters, data.first ? 1 : 0, days, minutes, errors],
   });
   return json({ ok: true }, NO_STORE);
@@ -153,8 +160,8 @@ export async function pulse(request, env) {
   const data = await bodyOf(request);
   if (typeof data.sitting !== 'string' || !SITTING.test(data.sitting)) throw new AppError('bad_request', 'sitting is a random id of 8 to 32 letters and digits');
   if (typeof data.view !== 'string' || !VIEW.test(data.view)) throw new AppError('bad_request', 'view is the name of what is in front');
-  const { platform, version, country } = origin(request);
-  usage.writeDataPoint({ indexes: ['pulse'], blobs: [platform, version, country, data.view, data.sitting] });
+  const { platform, version, country, city } = origin(request);
+  usage.writeDataPoint({ indexes: ['pulse'], blobs: [platform, version, country, data.view, data.sitting, city] });
   return json({ ok: true }, NO_STORE);
 }
 
@@ -231,6 +238,7 @@ export async function stats(request, env, actor) {
     versions: versions.slice(0, 6),
     languages: byKey(now, 'lang'),
     countries: byKey(now, 'country').slice(0, 12),
+    cities: byKey(now, 'city').slice(0, 12),
     books: byKey(now, 'book').slice(0, 10),
     features: byKey(now, 'feature'),
     fetches: byKey(now, 'fetch'),
@@ -266,7 +274,7 @@ export async function live(request, env, actor, fetcher = fetch) {
   const recent = `index1 = 'pulse' AND timestamp > now() - INTERVAL '${LIVE_MINUTES}' MINUTE`;
   const [minutes, sittings] = await Promise.all([
     query(env, `SELECT toStartOfInterval(timestamp, INTERVAL '1' MINUTE) AS minute, count(DISTINCT blob5) AS n FROM ${ds} WHERE ${recent} GROUP BY minute ORDER BY minute`, fetcher),
-    query(env, `SELECT blob5 AS sitting, argMax(blob1, timestamp) AS platform, argMax(blob2, timestamp) AS version, argMax(blob3, timestamp) AS country, argMax(blob4, timestamp) AS view, toUnixTimestamp(max(timestamp)) AS last FROM ${ds} WHERE ${recent} GROUP BY sitting`, fetcher),
+    query(env, `SELECT blob5 AS sitting, argMax(blob1, timestamp) AS platform, argMax(blob2, timestamp) AS version, argMax(blob3, timestamp) AS country, argMax(blob4, timestamp) AS view, argMax(blob6, timestamp) AS city, toUnixTimestamp(max(timestamp)) AS last FROM ${ds} WHERE ${recent} GROUP BY sitting`, fetcher),
   ]);
   const at = Math.floor(Date.now() / 1000);
   const start = Math.floor(at / 60) * 60 - (LIVE_MINUTES - 1) * 60;
@@ -283,6 +291,7 @@ export async function live(request, env, actor, fetcher = fetch) {
     recent: sittings.length,
     minutes: Array.from({ length: LIVE_MINUTES }, (_, i) => per.get(start + i * 60) ?? 0),
     countries: tally(sittings, 'country').slice(0, 6),
+    cities: tally(sittings.filter((s) => s.city).map((s) => ({ place: `${s.country}:${s.city}` })), 'place').slice(0, 6),
     platforms: tally(sittings, 'platform'),
     versions: tally(sittings, 'version').slice(0, 4),
     views: tally(nowOnes, 'view').slice(0, 6),
