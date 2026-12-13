@@ -228,3 +228,14 @@ test('the site says whether a reader is asked before analytics, by the country o
   assert.equal((await site(null)).consent, true, 'not known: asked');
   assert.equal((await site('XX')).consent, true);
 });
+
+test('code ahead of the database says which migration is missing, not "something went wrong"', async () => {
+  const env = envUsage();
+  const admin = await memberFor(env, 'google', { id: 'g1', name: 'A', email: 'a@example.com', avatar: null }, null);
+  env.APP.raw.exec(`UPDATE users SET role = 'admin' WHERE id = ${admin}`);
+  const cookie = (await startSession(env, admin)).split(';')[0];
+  env.APP.raw.exec('DROP TABLE usage_daily');
+  const r = await call(env, '/api/stats?days=7', { headers: { cookie } });
+  assert.equal(r.status, 503);
+  assert.match((await r.json()).error.message, /no table usage_daily yet: a migration is waiting/);
+});
