@@ -148,7 +148,7 @@ newest first.
   and described by the commits since the previous one.
 - Release files are named `LaiSiangtho.<os>.<arch>.<ext>`, so each has a
   permanent link to the newest release, for example
-  `https://github.com/laisiangtho/lab/releases/latest/download/LaiSiangtho.win.x64.exe`.
+  `https://github.com/laisiangtho/scripture/releases/latest/download/LaiSiangtho.win.x64.exe`.
 
 ---
 
