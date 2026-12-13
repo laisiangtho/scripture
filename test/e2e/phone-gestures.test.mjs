@@ -7,10 +7,10 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { available, installFromLibrary, launch } from './harness.mjs';
+import { available, installFromLibrary, launch, NO_TOUCH } from './harness.mjs';
 
 const ready = await available();
-const options = ready.ok ? {} : { skip: `end-to-end: ${ready.why}` };
+const options = !ready.ok ? { skip: `end-to-end: ${ready.why}` } : NO_TOUCH ? { skip: NO_TOUCH } : {};
 
 test('the phone shell, by the finger', options, async (t) => {
   const app = await launch({ viewport: { width: 390, height: 844 }, phone: true });

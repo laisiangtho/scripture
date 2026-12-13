@@ -71,11 +71,32 @@ export function phoneSearch(host) {
   const on = () => shell.phone?.on === true;
   const ws = shell.workspace;
 
+  // ---- a press that leaves the keyboard up -------------------------------------
+  // The field keeps the focus while these are pressed: a mouse's press is held
+  // back at mousedown; a finger's tap is taken at touchend, held back there
+  // (so no click of the browser's own comes after it to take the focus) and
+  // turned into the click itself. Holding back the pointerdown instead, as
+  // this once did, cost the click altogether in WebKit (the press did
+  // nothing). A finger that moved was scrolling, not pressing.
+  const downAt = new WeakMap();
+  const stay = {
+    onmousedown: (e) => e.preventDefault(),
+    ontouchstart: (e) => { const t = e.touches[0]; if (t) downAt.set(e.currentTarget, [t.clientX, t.clientY]); },
+    ontouchend: (e) => {
+      const from = downAt.get(e.currentTarget);
+      downAt.delete(e.currentTarget);
+      const t = e.changedTouches[0];
+      if (!from || !t || Math.hypot(t.clientX - from[0], t.clientY - from[1]) > 10) return;
+      if (e.cancelable) e.preventDefault();
+      e.currentTarget.click();
+    },
+  };
+
   // ---- the field's own parts: clear, Cancel, save --------------------------
 
   const clear = h('button', {
     class: 'sp-clear', type: 'button', 'aria-label': L('srch.clearField'), title: L('srch.clearField'),
-    onpointerdown: (e) => e.preventDefault(),
+    ...stay,
     onclick: () => { input.value = ''; input.focus(); phase(); },
   }, h('span', {}, icon('x')));
   field.insertBefore(clear, input.nextSibling);
@@ -86,7 +107,7 @@ export function phoneSearch(host) {
   let leaving = null;
   const cancel = h('button', {
     class: 'sp-cancel', type: 'button',
-    onpointerdown: (e) => e.preventDefault(),
+    ...stay,
     onclick: () => {
       // Whatever the field's leaving was about to decide, this decides it.
       clearTimeout(leaving);
@@ -399,7 +420,7 @@ export function phoneSearch(host) {
     const testament = (t) => category.books.filter((b) => b.testament === t.id).map((b) => b.id);
     const seg = (label, value) => h('button', {
       type: 'button', 'aria-pressed': String(value === null ? books === null : sameList(value, books)),
-      onpointerdown: (e) => e.preventDefault(),
+      ...stay,
       onclick: () => { host.set({ books: value }, { quiet: true }).then(() => paintFocus()); },
     }, label);
     const lately = recent.get();
@@ -412,18 +433,18 @@ export function phoneSearch(host) {
       lately.length ? h('section', { class: 'sp-sec' },
         h('div', { class: 'sp-sec-h is-small' },
           h('h2', {}, L('srch.recentH')),
-          h('button', { class: 'sp-link', type: 'button', onpointerdown: (e) => e.preventDefault(), onclick: () => { recent.set([]); paintFocus(); } }, L('cmd.clear'))),
+          h('button', { class: 'sp-link', type: 'button', ...stay, onclick: () => { recent.set([]); paintFocus(); } }, L('cmd.clear'))),
         h('div', { class: 'sp-card' }, lately.map((one) => h('div', { class: 'sp-line' },
           icon('clock'),
-          h('button', { class: 'sp-line-q', type: 'button', dir: 'auto', onpointerdown: (e) => e.preventDefault(), onclick: () => ask(one) }, one.q),
+          h('button', { class: 'sp-line-q', type: 'button', dir: 'auto', ...stay, onclick: () => ask(one) }, one.q),
           h('button', {
             class: 'sp-line-x', type: 'button', 'aria-label': `${L('srch.remove')} — ${one.q}`,
-            onpointerdown: (e) => e.preventDefault(), onclick: () => forget(one),
+            ...stay, onclick: () => forget(one),
           }, icon('x')))))) : null,
       keep.length ? h('section', { class: 'sp-sec' },
         h('div', { class: 'sp-sec-h is-small' }, h('h2', {}, L('srch.savedH'))),
         h('div', { class: 'sp-pills' }, keep.map((one) => h('button', {
-          class: 'sp-pill is-saved', type: 'button', dir: 'auto', onpointerdown: (e) => e.preventDefault(), onclick: () => ask(one),
+          class: 'sp-pill is-saved', type: 'button', dir: 'auto', ...stay, onclick: () => ask(one),
         }, icon('star-fill'), one.q)))) : null);
   }
 
@@ -455,8 +476,6 @@ export function phoneSearch(host) {
     if (p.verse) shell.openVerse(p.book, p.chapter, p.verse); else ws.openChapter(p.book, p.chapter);
   };
 
-  /** A press that keeps the keyboard where it is until the press is done. */
-  const stay = { onpointerdown: (e) => e.preventDefault() };
 
   async function suggest() {
     const typed = input.value.trim();

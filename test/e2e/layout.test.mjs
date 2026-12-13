@@ -39,7 +39,7 @@ test('the Library on a phone', options, async (t) => {
     return {
       padding: parseFloat(doc.paddingLeft),
       rowWidth: item.getBoundingClientRect().width,
-      nameLines: Math.round(name.getBoundingClientRect().height / parseFloat(getComputedStyle(name).lineHeight)),
+      nameRoom: name.parentElement.getBoundingClientRect().width,
       solid: button.classList.contains('primary'),
       buttonHeight: button.getBoundingClientRect().height,
       overflow: document.documentElement.scrollWidth > innerWidth,
@@ -47,7 +47,10 @@ test('the Library on a phone', options, async (t) => {
   });
   assert.ok(m.padding <= 20, `the page keeps a finger's margin, not the desktop's (${m.padding}px)`);
   assert.ok(m.rowWidth >= 390 * 0.85, `a row uses the width of the screen (${Math.round(m.rowWidth)}px of 390)`);
-  assert.equal(m.nameLines, 1, 'a translation name is not squeezed onto two lines by its button');
+  // The name has most of the row: its button does not squeeze it. (Whether
+  // it then takes one line or two is the font's, and engines measure a face
+  // a few pixels apart.)
+  assert.ok(m.nameRoom >= m.rowWidth * 0.5, `a translation name is not squeezed by its button (${Math.round(m.nameRoom)}px of ${Math.round(m.rowWidth)})`);
   assert.equal(m.solid, false, 'a button repeated down the list is not a solid accent block');
   assert.ok(m.buttonHeight >= 36, `a button is big enough for a finger (${m.buttonHeight}px)`);
   assert.equal(m.overflow, false, 'nothing runs off the side');

@@ -43,6 +43,14 @@ const TYPES = {
 /** Which engine the suites run in: chromium (the default) or webkit. */
 export const ENGINE = process.env.E2E_BROWSER ?? 'chromium';
 if (!['chromium', 'webkit'].includes(ENGINE)) throw new Error(`E2E_BROWSER must be chromium or webkit, not ${ENGINE}`);
+/**
+ * A finger's drag can only be sent to Chromium: touches one step at a time go
+ * through the Chrome DevTools Protocol, which only Chromium has, and Playwright's
+ * mobile WebKit takes neither a wheel nor a mouse dragged. In WebKit the tests
+ * built on a drag are skipped, with this as the reason, rather than counted as
+ * failures; what a tap or a click can show still runs.
+ */
+export const NO_TOUCH = ENGINE === 'chromium' ? false : 'a drag can only be sent to Chromium (touches by the DevTools Protocol; mobile WebKit takes no wheel or mouse drag)';
 
 /** @returns {Promise<{ ok: true } | { ok: false, why: string }>} */
 export async function available() {
