@@ -91,6 +91,17 @@ test('the shell\'s download answer is taken apart into the body and its type', (
   const short = new ArrayBuffer(6);
   new DataView(short).setUint32(0, 50);
   assert.throws(() => unpackBytes(short), /cut short/);
+
+  // the same answer as a typed array, a view into a larger buffer, or a list of numbers
+  const list = [...new Uint8Array(buffer)];
+  for (const answer of [new Uint8Array(buffer), new Uint8Array([9, ...list]).subarray(1), list]) {
+    const got = unpackBytes(answer);
+    assert.equal(got.type, type);
+    assert.deepEqual([...got.bytes], body);
+  }
+  assert.throws(() => unpackBytes([0, 0, 0, 1, 300]), /not a download \(a list\)/);
+  assert.throws(() => unpackBytes('PK'), /not a download \(string\)/);
+  assert.throws(() => unpackBytes(null), /not a download \(null\)/);
 });
 
 test('package.json holds the version and the build, and both forms turn into each other', () => {
