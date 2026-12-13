@@ -1435,7 +1435,7 @@
     "ws.newDevicesHint": "App tawh ni masa pen a zang device te",
     "ws.readingTime": "Simna hun",
     "ws.minutesN": "minit {n}",
-    "ws.readingTimeHint": "Ni khat ah device khat in minit bang zah hong hiam",
+    "ws.readingTimeHint": "Ni khat ah device khat in minit bang zah hong hiam, a gen version te sungah",
     "ws.regular": "Bang zah tawntung",
     "ws.regularNote": "Ni sagih sung device khat ciat in app a zat ni zah.",
     "ws.regular.1": "ni 1",

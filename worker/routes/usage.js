@@ -222,6 +222,7 @@ export async function stats(request, env, actor) {
       newDevices: PLATFORMS.reduce((a, p) => a + of('new', p), 0),
       sittings: of('sittings'),
       minutes: of('minutes'),
+      reporting: rows.filter((r) => r.metric === 'regular').reduce((a, r) => a + Number(r.n), 0),
       downloads: rows.filter((r) => r.metric === 'download').reduce((a, r) => a + Number(r.n), 0),
       versions: [...top.map((v) => of('version', v)), all - top.reduce((a, v) => a + of('version', v), 0)],
     };
@@ -238,11 +239,14 @@ export async function stats(request, env, actor) {
     totals: {
       devices: sum(now, 'devices'), chapters: sum(now, 'chapters'), downloads: sum(now, 'download'),
       translations: byKey(now, 'download').length, newDevices: sum(now, 'new'), minutes: sum(now, 'minutes'),
+      // Devices that report minutes and days used: those on the app since these were counted
+      // (each such count falls in one of the regular groups). Older versions send neither.
+      reporting: sum(now, 'regular'),
       sittings: sum(now, 'sittings'), errors: sum(now, 'errors'),
     },
     previous: {
       devices: sum(was, 'devices'), chapters: sum(was, 'chapters'), downloads: sum(was, 'download'),
-      newDevices: sum(was, 'new'), minutes: sum(was, 'minutes'),
+      newDevices: sum(was, 'new'), minutes: sum(was, 'minutes'), reporting: sum(was, 'regular'),
     },
     daily,
     adoption: top,

@@ -1459,7 +1459,7 @@ export default {
   'ws.newDevicesHint': 'Devices on their first day with the app',
   'ws.readingTime': 'Reading time',
   'ws.minutesN': '{n} min',
-  'ws.readingTimeHint': 'Minutes in front, a device a day',
+  'ws.readingTimeHint': 'Minutes in front, a device a day, among devices on a version that reports it',
   'ws.regular': 'How regular',
   'ws.regularNote': 'Days each device used the app of the last seven.',
   'ws.regular.1': '1 day',
