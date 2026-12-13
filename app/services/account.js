@@ -228,13 +228,26 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
     /**
      * The day's count of use (worker/routes/usage.js), sent without the
      * session, so it cannot be told whose it is.
-     * @param {{ chapters: number, reading: string[], downloads: string[], lang: string }} counts
+     * @param {object} counts  as features/usage gathers them
      */
     async ping(counts) {
       await call('/api/ping', { method: 'POST', headers: JSON_TYPE, body: JSON.stringify(counts) }, { anonymous: true });
     },
+    /**
+     * What is in front, once a minute while the app is: with the sitting, a
+     * random id held in memory for as long as the app is open. Sent without
+     * the session, as the daily count is.
+     * @param {{ view: string, sitting: string }} pulse
+     */
+    async pulse(pulse) {
+      await call('/api/pulse', { method: 'POST', headers: JSON_TYPE, body: JSON.stringify(pulse) }, { anonymous: true });
+    },
     /** Admins and owners: the statistics for the last `days` days. */
     async stats(days = 7) { return call(`/api/stats?days=${days}`); },
+    /** Admins and owners: the totals worked out now, rather than at the hour. */
+    async rollup() { return call('/api/stats/rollup', { method: 'POST' }); },
+    /** Admins and owners: the last 30 minutes. */
+    async live() { return call('/api/live'); },
     /** The member's own messages, with the answers. */
     async myMessages() { return (await call('/api/messages')).messages; },
     /** The member has read the answers: the count goes. */

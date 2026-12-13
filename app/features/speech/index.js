@@ -31,6 +31,7 @@ import { afterChapter, parsePrefs, SLEEPS } from '../../core/speechplan.js';
 import { fill, h } from '../../shell/dom.js';
 import { icon } from '../../shell/icons.js';
 import { L } from '../../shell/i18n.js';
+import { used } from '../../services/used.js';
 import { createPlayer } from './player.js';
 
 const KEY = 'voices';
@@ -277,6 +278,7 @@ export default {
         return;
       }
       const { book, chapter } = state.get();
+      used('feature', 'speech');
       await speakFrom(book, chapter, null);
     }
 

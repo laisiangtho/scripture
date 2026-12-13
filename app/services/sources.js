@@ -11,6 +11,7 @@
  */
 
 import { readEbibleCsv, readGetBibleList } from '../core/sources.js';
+import { sourceOf, used } from './used.js';
 
 export function createSources({ store, platform, config }) {
   const viaApp = typeof platform.capabilities?.fetchBytes === 'function';
@@ -19,6 +20,19 @@ export function createSources({ store, platform, config }) {
    * @returns {Promise<{ bytes: Uint8Array, text: () => string, type: string }>}
    */
   async function download(url, label = url) {
+    const source = sourceOf(String(url));
+    try {
+      const got = await fetchFrom(url, label);
+      used('fetch', `${source}:ok`);
+      return got;
+    } catch (err) {
+      // How it ended, by kind: the app's own download (viaApp) has no code.
+      used('fetch', `${source}:${['offline', 'unreachable', 'cors', 'status'].includes(err.code) ? err.code : viaApp ? 'app' : 'error'}`);
+      throw err;
+    }
+  }
+
+  async function fetchFrom(url, label) {
     const u = new URL(String(url));
     if (u.protocol !== 'https:') throw new Error(`${label}: only https addresses can be downloaded from`);
     let bytes;

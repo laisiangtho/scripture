@@ -17,6 +17,7 @@ import { chapterKey } from '../../core/plans.js';
 import { h } from '../../shell/dom.js';
 import { icon } from '../../shell/icons.js';
 import { L } from '../../shell/i18n.js';
+import { used } from '../../services/used.js';
 
 const KEY = 'ink';
 const COLOURS = Object.freeze(['#7c3aed', '#e9973f', '#44cf6e', '#53dfdd', '#fa99cd']);
@@ -53,6 +54,7 @@ export default {
       run: () => {
         const on = !state.get().ink;
         state.set({ ink: on });
+        if (on) used('feature', 'ink');
         if (!on) unmount();
         else sync();
         shell.notify(L('msg.state', { what: L('cmd.ink'), value: L(on ? 'val.on' : 'val.off') }), 'info', { about: 'ink' });

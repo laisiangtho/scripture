@@ -22,6 +22,7 @@ import { BUILT_AT, VERSION } from '../../version.js';
 import { formatBytes, h, keepPlace } from '../../shell/dom.js';
 import { downloadJson, pickJson } from '../../services/transfer.js';
 import { analyticsAvailable, analyticsOn, consentAsked, onChoice, setChoice } from '../../services/analytics.js';
+import { counting, setCounts } from '../../services/used.js';
 
 export default {
   id: 'settings',
@@ -572,6 +573,10 @@ export default {
 
                 section('privacy', 'set.privacy',
                   h('div', { class: 'set-group' },
+                    ui.toggle({
+                      name: L('an.counts'), hint: L('an.countsHint'),
+                      value: counting(), onChange: (on) => setCounts(on),
+                    }),
                     analyticsAvailable()
                       ? ui.toggle({
                         name: L('an.switch'), hint: L(consentAsked() ? 'an.hintAsked' : 'an.hint'),

@@ -53,13 +53,23 @@ function site(page, { member, inbox = [], mine = [], people = null }) {
     if (path === '/api/stats') {
       const days = Number(url.searchParams.get('days'));
       const day = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
-      const daily = Array.from({ length: days }, (_, i) => ({ day: day(days - 1 - i), devices: { android: 20 + i, ios: 10, web: 5, desktop: i % 2 }, chapters: 300 + i }));
+      const daily = Array.from({ length: days }, (_, i) => ({ day: day(days - 1 - i), devices: { android: 20 + i, ios: 10, web: 5, desktop: i % 2 }, chapters: 300 + i, versions: [30 + i, Math.max(0, 6 - i), 2] }));
       state.statsAsked.push(days);
       return answer({
         days, from: day(days - 1), to: day(0),
-        totals: { devices: daily.reduce((a, d) => a + d.devices.android + d.devices.ios + d.devices.web + d.devices.desktop, 0), chapters: 2200, downloads: 41, translations: 6 },
-        previous: { devices: 200, chapters: 2000, downloads: 30 },
+        totals: { devices: daily.reduce((a, d) => a + d.devices.android + d.devices.ios + d.devices.web + d.devices.desktop, 0), chapters: 2200, downloads: 41, translations: 6, newDevices: 9, minutes: 4200, sittings: 410, errors: 3 },
+        previous: { devices: 200, chapters: 2000, downloads: 30, newDevices: 6, minutes: 3600 },
         daily,
+        adoption: ['26.12.08.224', '26.12.08.223'],
+        countries: [{ key: 'MM', n: 120 }, { key: 'IN', n: 60 }, { key: 'NO', n: 20 }, { key: 'XX', n: 4 }],
+        books: [{ key: '43', n: 40 }, { key: '19', n: 31 }, { key: '1', n: 12 }],
+        features: [{ key: 'search', n: 52 }, { key: 'speech', n: 14 }, { key: 'mark', n: 9 }],
+        fetches: [{ key: 'getbible:ok', n: 7 }, { key: 'ebible:cors', n: 3 }, { key: 'getbible:app', n: 1 }],
+        errors: [{ key: '26.12.08.223', n: 3 }],
+        regular: [{ key: '1', n: 40 }, { key: '2-3', n: 30 }, { key: '4-6', n: 20 }, { key: '7', n: 25 }],
+        views: [{ key: 'reading', n: 3000 }, { key: 'library', n: 400 }, { key: 'settings', n: 60 }],
+        hours: Array.from({ length: 24 }, (_, h) => (h > 5 && h < 23 ? 10 + ((h * 7) % 13) : 1)),
+        rollup: { at: new Date(Date.now() - 20 * 60000).toISOString(), ok: true, message: 'ok' },
         reading: [{ key: 'kjv1611', n: 30 }, { key: 'tedim1977', n: 12 }],
         downloads: [{ key: 'kjv1611', n: 20 }],
         versions: [{ key: '26.12.08.224', n: 50 }, { key: '26.12.08.223', n: 10 }],
@@ -68,6 +78,17 @@ function site(page, { member, inbox = [], mine = [], people = null }) {
       });
     }
     if (path === '/api/ping') { state.pings.push(request.postDataJSON()); return answer({ ok: true }); }
+    if (path === '/api/live') {
+      state.liveAsked = (state.liveAsked ?? 0) + 1;
+      return answer({
+        at: new Date().toISOString(), now: 12, recent: 31,
+        minutes: Array.from({ length: 30 }, (_, i) => 5 + ((i * 5) % 9)),
+        countries: [{ key: 'MM', n: 11 }, { key: 'IN', n: 7 }, { key: 'NO', n: 5 }],
+        platforms: [{ key: 'android', n: 18 }, { key: 'ios', n: 9 }, { key: 'web', n: 4 }],
+        versions: [{ key: '26.12.08.224', n: 28 }], views: [{ key: 'reading', n: 10 }, { key: 'library', n: 2 }],
+      });
+    }
+    if (path === '/api/stats/rollup' && post) return answer({ site: 'beta', days: [new Date().toISOString().slice(0, 10)], written: 14 });
     if (path === '/api/settings') return answer({ settings: [{ key: 'signup.open', value: 'on', about: 'New accounts.' }, { key: 'contact.open', value: 'on', about: 'The contact form.' }] });
     if (path === '/api/members') {
       const people = state.people ?? [{ ...state.member, status: 'active', providers: ['google'], apps: ['android'], seen_at: 1765000000 }];
@@ -259,6 +280,28 @@ test('the Workspace on the desktop: a button of the rail, once an admin is signe
   assert.match(await page.locator('.wk-switch').innerText(), /Overview/);
   assert.ok((await page.locator('.wk-head').boundingBox()).height <= 48, 'a slim bar, not a header');
   assert.equal(await page.locator('.wk-status').isVisible(), true, 'the totals at the foot');
+  assert.match(await page.locator('.wk-status').innerText(), /Totals worked out 20 min/, 'when the totals were last worked out');
+  // The Now card: the last 30 minutes, from the pulses.
+  await page.locator('.wk-now-nums').waitFor();
+  assert.equal(await page.locator('.wk-now-nums b').first().innerText(), '12');
+  assert.equal(await page.locator('.wk-minutes i').count(), 30, 'a bar a minute');
+  assert.match(await page.locator('.wk-now-lists').innerText(), /Myanmar/);
+  // The counts the app now sends, each where it is read.
+  const text = await page.locator('.wk-counts').textContent();
+  for (const want of ['New devices', 'Reading time', 'Reading by hour', 'How regular', 'Where the time goes', 'Books read most', 'John', 'What is used', 'Read aloud', 'Countries', 'Not known', 'eBible.org · refused to web pages', 'Errors, by version']) {
+    assert.ok(text.includes(want), `the Overview has "${want}"`);
+  }
+  assert.equal(await page.locator('.wk-hours i').count(), 24, 'a bar an hour');
+  assert.equal(await page.locator('.wk-adopt-day').count(), 7, 'the versions, day by day');
+  await page.locator('.wk-row3').last().scrollIntoViewIfNeeded();
+  await shot(page, 'workspace-desktop-lower');
+  const download = page.waitForEvent('download');
+  await page.locator('.wk-text-btn', { hasText: 'Export CSV' }).click();
+  const csv = await (await download).path().then((p) => import('node:fs').then((fs) => fs.readFileSync(p, 'utf8')));
+  assert.match(csv, /^day,android,ios,web,desktop,chapters,version 26\.12\.08\.224,version 26\.12\.08\.223,other versions\n/);
+  assert.match(csv, /\ncountry,MM,120\n/);
+  await page.locator('.wk-now-roll').click();
+  await page.locator('.toast', { hasText: 'Totals worked out: 14 changed.' }).waitFor();
   await page.locator('.wk-bar').nth(2).hover();
   assert.equal(await page.locator('.wk-bar.is-on').count(), 1, 'the bar pointed at is read out');
   await page.locator('.wk-switch').click();

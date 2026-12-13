@@ -18,6 +18,7 @@ import { fill, h } from '../../shell/dom.js';
 import { wantsNewTab } from '../../shell/reflink.js';
 import { icon } from '../../shell/icons.js';
 import { L } from '../../shell/i18n.js';
+import { used } from '../../services/used.js';
 import { phoneSearch } from './phone.js';
 
 const DEBOUNCE_MS = 220;
@@ -570,6 +571,8 @@ export default {
         let ran = '';
         async function run() {
           const query = input.value.trim();
+          // A search begun, counted once however many letters follow.
+          if (query && !ran) used('feature', 'search');
           ran = query;
           generation += 1;
           found = new Map();

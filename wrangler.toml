@@ -32,6 +32,7 @@ run_worker_first = ["/health", "/link", "/contact", "/account", "/api/*"]
 
 [vars]
 ENV_NAME = "local"
+USAGE_DATASET = "laisiangtho_local"
 
 # Sign-in: each provider's public id goes in vars; its secret is set on the
 # Worker in Cloudflare. A provider without both is not offered
@@ -55,6 +56,20 @@ name = "RATE_PING"
 namespace_id = "2002"
 simple = { limit = 10, period = 60 }
 
+# A pulse a minute from each app in front (worker/routes/usage.js); many
+# devices can share one address (a mobile network, a church's Wi-Fi).
+[[ratelimits]]
+name = "RATE_PULSE"
+namespace_id = "2003"
+simple = { limit = 300, period = 60 }
+
+# Pings and pulses, as they come (docs/analytics.md); the dataset is made on
+# the first write. Read back with the SQL API: secrets CF_ACCOUNT_ID and
+# CF_ANALYTICS_TOKEN.
+[[analytics_engine_datasets]]
+binding = "USAGE"
+dataset = "laisiangtho_local"
+
 [[d1_databases]]
 binding = "APP"
 database_name = "laisiangtho-app"
@@ -69,8 +84,14 @@ workers_dev = false
 preview_urls = false
 routes = [{ pattern = "beta.laisiangtho.com", custom_domain = true }]
 
+# The day's totals of use, worked out once an hour (worker/index.js, scheduled).
+[env.beta.triggers]
+crons = ["7 * * * *"]
+
 [env.beta.vars]
 ENV_NAME = "beta"
+# The Analytics Engine dataset below, by name, for SQL.
+USAGE_DATASET = "laisiangtho_beta"
 # Sign-in: public ids (docs/accounts.md); secrets are set on the Worker.
 GOOGLE_CLIENT_ID = "963172659306-5j3nk1uq5v45v4c5qu1n3oj809ru229h.apps.googleusercontent.com"
 GITHUB_CLIENT_ID = "438a4ae4be660b82832e"
@@ -89,6 +110,20 @@ name = "RATE_PING"
 namespace_id = "2102"
 simple = { limit = 10, period = 60 }
 
+# A pulse a minute from each app in front (worker/routes/usage.js); many
+# devices can share one address (a mobile network, a church's Wi-Fi).
+[[env.beta.ratelimits]]
+name = "RATE_PULSE"
+namespace_id = "2103"
+simple = { limit = 300, period = 60 }
+
+# Pings and pulses, as they come (docs/analytics.md); the dataset is made on
+# the first write. Read back with the SQL API: secrets CF_ACCOUNT_ID and
+# CF_ANALYTICS_TOKEN.
+[[env.beta.analytics_engine_datasets]]
+binding = "USAGE"
+dataset = "laisiangtho_beta"
+
 [[env.beta.d1_databases]]
 binding = "APP"
 database_name = "laisiangtho-app"
@@ -103,8 +138,14 @@ workers_dev = false
 preview_urls = false
 routes = [{ pattern = "laisiangtho.com", custom_domain = true }]
 
+# The day's totals of use, worked out once an hour (worker/index.js, scheduled).
+[env.live.triggers]
+crons = ["7 * * * *"]
+
 [env.live.vars]
 ENV_NAME = "live"
+# The Analytics Engine dataset below, by name, for SQL.
+USAGE_DATASET = "laisiangtho_live"
 # Sign-in: public ids (docs/accounts.md); secrets are set on the Worker.
 GOOGLE_CLIENT_ID = "963172659306-5j3nk1uq5v45v4c5qu1n3oj809ru229h.apps.googleusercontent.com"
 GITHUB_CLIENT_ID = "438a4ae4be660b82832e"
@@ -122,6 +163,20 @@ simple = { limit = 5, period = 60 }
 name = "RATE_PING"
 namespace_id = "2202"
 simple = { limit = 10, period = 60 }
+
+# A pulse a minute from each app in front (worker/routes/usage.js); many
+# devices can share one address (a mobile network, a church's Wi-Fi).
+[[env.live.ratelimits]]
+name = "RATE_PULSE"
+namespace_id = "2203"
+simple = { limit = 300, period = 60 }
+
+# Pings and pulses, as they come (docs/analytics.md); the dataset is made on
+# the first write. Read back with the SQL API: secrets CF_ACCOUNT_ID and
+# CF_ANALYTICS_TOKEN.
+[[env.live.analytics_engine_datasets]]
+binding = "USAGE"
+dataset = "laisiangtho_live"
 
 [[env.live.d1_databases]]
 binding = "APP"

@@ -2252,6 +2252,9 @@ body:not([data-phone]) .wk-plain.wk-wide { max-width: none; }
 body:not([data-phone]) .wk-loading { padding: 22px 28px; }
 /* The Overview: numbers across, the chart and its lists beside it, the rest along the foot. */
 body:not([data-phone]) .wk-overview { gap: 0; min-height: 100%; }
+body:not([data-phone]) .wk-counts { gap: 0; flex: 1 0 auto; }
+body:not([data-phone]) .wk-now { padding: 20px 28px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: none; }
+body:not([data-phone]) .wk-row3 + .wk-row3 { border-top: 1px solid var(--border); }
 body:not([data-phone]) .wk-tiles { display: flex; gap: 0; border-bottom: 1px solid var(--border); }
 body:not([data-phone]) .wk-tile { flex: 1 1 0; min-width: 0; padding: 20px 28px; border: 0; border-radius: 0; background: none; }
 body:not([data-phone]) .wk-tile + .wk-tile { border-inline-start: 1px solid var(--border); }
@@ -2387,6 +2390,41 @@ button.wk-tile { cursor: pointer; }
 .wk-meters > b, .wk-pairs > b { text-align: end; font-variant-numeric: tabular-nums; }
 .wk-pairs { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; font-size: 13px; }
 .wk-foot { margin: 4px 0 0; }
+
+/* The Overview's Now card: the last 30 minutes, asked again every 30 seconds. */
+.wk-now { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.wk-now-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.wk-now-h { display: flex; align-items: center; gap: 8px; font-size: 12px !important; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text-muted); }
+.wk-now-dot { display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--c-green, #3fb97a); animation: wk-beat 2s ease-in-out infinite; }
+@keyframes wk-beat { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .wk-now-dot { animation: none; } }
+.wk-now-body { display: grid; grid-template-columns: auto minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px 32px; align-items: start; }
+@media (max-width: 900px) { .wk-now-body { grid-template-columns: minmax(0, 1fr); } }
+.wk-now-body > .acct-note { grid-column: 1 / -1; margin: 0; }
+.wk-now-nums { display: flex; gap: 28px; }
+.wk-now-nums div { display: flex; flex-direction: column; gap: 4px; }
+.wk-now-nums b { font-size: 40px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.wk-now-nums b.is-soft { color: var(--text-muted); }
+.wk-now-nums span, .wk-now-label { color: var(--text-muted); font-size: 12.5px; }
+.wk-now-chart { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.wk-now-lists { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.wk-now-views { margin: 0; color: var(--text-muted); font-size: 12.5px; }
+.wk-now-error { color: var(--c-red) !important; }
+:is(.wk-minutes, .wk-hours) { display: flex; align-items: flex-end; gap: 2px; height: 72px; border-bottom: 1px solid var(--border); }
+:is(.wk-minutes, .wk-hours) i { flex: 1 1 0; min-width: 2px; border-radius: 2px 2px 0 0; background: #7c3aed; }
+.wk-hours { height: 90px; }
+.wk-card-note { margin: 0; color: var(--text-muted); font-size: 12px; }
+/* The versions in use, day by day. */
+.wk-adopt { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.wk-adoption { display: flex; align-items: stretch; gap: 2px; height: 46px; }
+.wk-adopt-day { flex: 1 1 0; min-width: 2px; display: flex; flex-direction: column-reverse; border-radius: 2px; overflow: hidden; background: var(--bg-hover); }
+.wk-adopt-day i { display: block; flex: 1 1 0; min-height: 1px; }
+:is(.wk-adopt-day, .wk-legend) .is-v1 { background: #7c3aed; }
+:is(.wk-adopt-day, .wk-legend) .is-v2 { background: #a98bf5; }
+:is(.wk-adopt-day, .wk-legend) .is-v3 { background: #2bb0b3; }
+:is(.wk-adopt-day, .wk-legend) .is-v4 { background: #e0a04a; }
+:is(.wk-adopt-day, .wk-legend) .is-vrest { background: #7a7a7a; }
+.wk-counts { display: flex; flex-direction: column; gap: 12px; }
 
 /* The Inbox: a list beside the message open in it; the list, then the message, when narrow */
 .wk-states { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }

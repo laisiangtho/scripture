@@ -7,6 +7,7 @@
  */
 
 import { comparePassage, coversVerse, newNoteId, parseBookmark, parseNote, passageId, verseRange } from '../core/annotations.js';
+import { used } from './used.js';
 
 export async function createAnnotations({ store, category }) {
   const notes = new Map();
@@ -78,6 +79,7 @@ export async function createAnnotations({ store, category }) {
       }, { source: 'note', category });
       notes.set(note.id, note);
       await store.putAnnotation('notes', note);
+      if (!existing) used('feature', 'note');
       emit();
       return note;
     },
@@ -112,6 +114,7 @@ export async function createAnnotations({ store, category }) {
       const mark = parseBookmark({ book, chapter, verse, to, colour }, { source: 'bookmark', category });
       marks.set(mark.id, mark);
       await store.putAnnotation('marks', mark);
+      used('feature', 'mark');
       emit();
       return true;
     },
