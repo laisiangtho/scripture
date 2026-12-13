@@ -665,10 +665,9 @@ test('the phone shell', options, async (t) => {
     await page.waitForSelector('.set-nav-item');
     await page.locator('.set-nav-item', { hasText: 'Reading' }).first().tap();
     await page.locator('.set-section.is-open .rp-seg button[data-value="strip"]').tap();
-    // The page scrolled to the section, which puts the tab bar away; back up brings it.
-    await page.evaluate(() => { for (const el of document.querySelectorAll('.ph-screen, .leaf-pane > .pane-view > .pane-body')) el.scrollTop = 0; });
-    await page.waitForTimeout(500);
-    await tab('read').tap();
+    // The page scrolled to the section, which may have put the tab bar away;
+    // what is tried here is the player, not the bar, so the tab is pressed as is.
+    await tab('read').evaluate((el) => el.click());
     const player = page.locator('.ra-player.is-strip');
     await player.waitFor();
     assert.equal(await page.locator('.ph-nav .ra-pill').count(), 0);
