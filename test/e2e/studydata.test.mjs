@@ -107,8 +107,9 @@ test('study data', options, async (t) => {
     const ref = page.locator('.rf .rf-article .ws-ref').first();
     assert.match(await ref.innerText(), /Exodus 6:20/);
     await ref.click();
+    // Genesis 1 has a verse 20 too: what says the page turned is the crumbs.
+    await page.waitForFunction(() => /Exodus/.test(document.querySelector('.crumbs')?.innerText ?? ''), null, { timeout: 10000 });
     await page.waitForSelector('.vblock[data-verse="20"]');
-    assert.match(await page.locator('.crumbs').first().innerText(), /Exodus/);
     await page.locator('.rf-back').click();
     await page.locator('.rf-q').fill('ab');
     await page.waitForTimeout(300);

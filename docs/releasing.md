@@ -297,13 +297,13 @@ to exactly one repository and nothing else.
    way to enter one.
 
    ```sh
-   ssh-keygen -t ed25519 -N "" -C "lab release → laisiangtho.github.io" -f pages_deploy
+   ssh-keygen -t ed25519 -N "" -C "scripture release → laisiangtho.github.io" -f pages_deploy
    ```
 
    This writes `pages_deploy` (private) and `pages_deploy.pub` (public).
 
 2. **Public half on the site repository.** In `laisiangtho/laisiangtho.github.io`:
-   *Settings → Deploy keys → Add deploy key*. Title `lab release`, paste the
+   *Settings → Deploy keys → Add deploy key*. Title `scripture release`, paste the
    contents of `pages_deploy.pub`, tick **Allow write access**, add.
 
 3. **Private half on this repository.** In `laisiangtho/scripture`:

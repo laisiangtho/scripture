@@ -6,7 +6,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { available, installFromLibrary, launch } from './harness.mjs';
+import { available, installFromLibrary, launch, NO_TOUCH } from './harness.mjs';
 
 const ready = await available();
 const options = ready.ok ? {} : { skip: `end-to-end: ${ready.why}` };
@@ -108,7 +108,8 @@ test('the phone shell', options, async (t) => {
     await page.locator('.ph-where').tap();
     await page.locator('.ph-book[data-book="19"] .ph-chapters button').nth(118).tap();
     await page.waitForFunction(() => /119$/.test(document.querySelector('.ph-where span')?.textContent ?? ''));
-    await page.waitForTimeout(300);
+    // A chapter just put on the page holds the bar still for a moment (it is not the reader scrolling).
+    await page.waitForTimeout(800);
     await scrollTo(40);
     await page.waitForTimeout(40);
     assert.equal(await off(), 40, 'as far as the page has moved');
@@ -447,12 +448,14 @@ test('the phone shell', options, async (t) => {
     await page.waitForTimeout(400);
     await page.locator('.leaf-scroll').evaluateAll((els) => els.forEach((el) => { el.scrollTop = 0; }));
     await page.waitForTimeout(300);
-    const lb = await page.locator('.panes > .leaf[data-pane="0"] .leaf-scroll').boundingBox();
-    await page.mouse.move(lb.x + 80, lb.y + 150);
-    for (let i = 0; i < 8; i++) { await page.mouse.wheel(0, 60); await page.waitForTimeout(50); }
-    await page.waitForTimeout(800);
-    const [first, other] = await page.locator('.panes > .leaf[data-pane] .leaf-scroll').evaluateAll((els) => els.map((el) => el.scrollTop));
-    assert.ok(first > 200 && other > 20 && other < 100, `the other column followed the bar only (${first}, ${other})`);
+    if (!NO_TOUCH) {
+      const lb = await page.locator('.panes > .leaf[data-pane="0"] .leaf-scroll').boundingBox();
+      await page.mouse.move(lb.x + 80, lb.y + 150);
+      for (let i = 0; i < 8; i++) { await page.mouse.wheel(0, 60); await page.waitForTimeout(50); }
+      await page.waitForTimeout(800);
+      const [first, other] = await page.locator('.panes > .leaf[data-pane] .leaf-scroll').evaluateAll((els) => els.map((el) => el.scrollTop));
+      assert.ok(first > 200 && other > 20 && other < 100, `the other column followed the bar only (${first}, ${other})`);
+    }
     await page.locator('.ph-nav .ph-sync').tap().catch(() => {});
     await page.evaluate(() => document.body.style.setProperty('--ph-off', '0'));
     await page.evaluate(() => window.scrollTo(0, 0));
@@ -497,7 +500,7 @@ test('the phone shell', options, async (t) => {
     await page.locator('.leaf-scroll').first().evaluate((el) => el.scrollTo(0, 0));
   });
 
-  await t.test('a sheet pulled up grows to its tallest and dims the page; pulled back, it rests', async () => {
+  await t.test('a sheet pulled up grows to its tallest and dims the page; pulled back, it rests', { skip: NO_TOUCH }, async () => {
     await page.locator('.ph-tr').tap();
     await sheet.waitFor();
     await page.waitForTimeout(450);
@@ -535,7 +538,7 @@ test('the phone shell', options, async (t) => {
     await page.waitForFunction(() => !document.querySelector('.ph-sheet.is-on'));
   });
 
-  await t.test('a finger takes a sheet anywhere on it: what it holds as well as its handle', async () => {
+  await t.test('a finger takes a sheet anywhere on it: what it holds as well as its handle', { skip: NO_TOUCH }, async () => {
     const touches = await page.context().newCDPSession(page);
     /** A finger down at (x, y), moved by `by` in steps, and lifted; `pause` ms between steps. */
     const swipe = async (x, y, by, pause) => {
@@ -662,11 +665,9 @@ test('the phone shell', options, async (t) => {
     await page.waitForSelector('.set-nav-item');
     await page.locator('.set-nav-item', { hasText: 'Reading' }).first().tap();
     await page.locator('.set-section.is-open .rp-seg button[data-value="strip"]').tap();
-    // The page scrolled to the section, which puts the tab bar away; back up brings it.
-    await page.mouse.move(195, 400);
-    await page.mouse.wheel(0, -3000);
-    await page.waitForTimeout(500);
-    await tab('read').tap();
+    // The page scrolled to the section, which may have put the tab bar away;
+    // what is tried here is the player, not the bar, so the tab is pressed as is.
+    await tab('read').evaluate((el) => el.click());
     const player = page.locator('.ra-player.is-strip');
     await player.waitFor();
     assert.equal(await page.locator('.ph-nav .ra-pill').count(), 0);

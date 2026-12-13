@@ -390,8 +390,9 @@ export default {
          * one by one are the desktop's picker, under its own heading.
          */
         async function paintPhoneScope() {
-          const { installed, active } = await scope();
+          // Named before anything is awaited: the sheet takes its title as it opens.
           filters.dataset.sheetTitle = L('srch.searchIn');
+          const { installed, active } = await scope();
           const current = ctx.state.get().translation;
           const after = () => { remember(); paintModes(); paintScopeLabel(); phone.paintChips(); paintPhoneScope(); if (ran) run(); };
           const tick = (id) => {

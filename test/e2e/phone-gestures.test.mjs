@@ -7,10 +7,10 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { available, installFromLibrary, launch } from './harness.mjs';
+import { available, installFromLibrary, launch, NO_TOUCH } from './harness.mjs';
 
 const ready = await available();
-const options = ready.ok ? {} : { skip: `end-to-end: ${ready.why}` };
+const options = !ready.ok ? { skip: `end-to-end: ${ready.why}` } : NO_TOUCH ? { skip: NO_TOUCH } : {};
 
 test('the phone shell, by the finger', options, async (t) => {
   const app = await launch({ viewport: { width: 390, height: 844 }, phone: true });
@@ -258,7 +258,8 @@ test('the phone shell, by the finger', options, async (t) => {
     await page.locator('.ph-tab[data-tab="search"]').tap();
     await page.locator('.sp-chip').first().click();
     await page.waitForSelector('.ph-sheet.is-on .search-filters');
-    assert.equal(await page.locator('#ph-sheet-title').innerText(), 'Search in');
+    // The title is set as the sheet rises; read once it has its words.
+    await page.waitForFunction(() => document.querySelector('#ph-sheet-title')?.textContent === 'Search in', null, { timeout: 5000 });
     await page.locator('.ph-done').click();
     await page.waitForFunction(() => !document.querySelector('.ph-sheet.is-on'));
     assert.equal(await page.locator('.search-pane .search-filters').count(), 1, 'the filters are back in the page');

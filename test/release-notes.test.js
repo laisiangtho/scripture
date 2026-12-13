@@ -20,7 +20,7 @@ test('the previous release is the newest stamped tag, compared as numbers', () =
 test('release and merge commits are left out', () => {
   assert.equal(worthListing('release:all 26.09.29.11'), false);
   assert.equal(worthListing('Release:web retry'), false);
-  assert.equal(worthListing("Merge branch 'master' of github.com:laisiangtho/lab"), false);
+  assert.equal(worthListing("Merge branch 'master' of github.com:laisiangtho/scripture"), false);
   assert.equal(worthListing('Merge pull request #4 from x/y'), false);
   assert.equal(worthListing('fix(test): ask the electron package for its binary'), true);
   assert.equal(worthListing('docs: how a release is made'), true);
