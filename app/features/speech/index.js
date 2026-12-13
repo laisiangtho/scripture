@@ -84,6 +84,23 @@ export default {
       };
     }
 
+    /**
+     * Why the text on screen cannot be read aloud here, kept ready: the
+     * command's state is asked for synchronously (the ribbon, the phone's
+     * chapter menu), and the answer needs the translation's language. Worked
+     * out again when the translation, the voices or a chosen voice change.
+     */
+    let readiness = '';
+    let readinessFor = null;
+    async function recheck() {
+      try {
+        readiness = await blocker();
+      } catch {
+        readiness = '';
+      }
+      shell.refreshCommands?.();
+    }
+
     const voicesFor = (tag) => voicesForLanguage(voices, tag);
     const voiceFor = (about) => chooseVoice(memory(), about, voices);
 
@@ -357,6 +374,7 @@ export default {
     async function keepVoice(about, voice) {
       const own = sameLanguage(voice.lang, about.tag);
       await records.save(KEY, rememberVoice(memory(), about, voice));
+      recheck();
       shell.notify(own
         ? L('msg.state', { what: L('cmd.voice'), value: voice.name })
         : L('msg.voiceCrossed', { voice: voice.name, lang: about.name }));
@@ -406,6 +424,7 @@ export default {
           if (item.more) { await pickVoice({ all: true }); return; }
           if (item.clear) {
             await records.save(KEY, forgetVoice(memory(), about.identify));
+            recheck();
             shell.notify(L('msg.state', { what: L('cmd.voice'), value: about.name }));
             return;
           }
@@ -424,7 +443,13 @@ export default {
      * through the chapter the voice has got — which the rail draws as a ring.
      */
     function buttonState() {
-      if (speech.mode === 'idle') return { on: false, icon: 'audio', title: L('cmd.read') };
+      // Not ready (no voice for this language on this device): said in the
+      // tooltip and the phone's menu, and `fix` names where to see the voices.
+      if (speech.mode === 'idle') {
+        return readiness
+          ? { on: false, icon: 'audio', title: L('cmd.read'), unready: readiness, fix: 'speech.voices' }
+          : { on: false, icon: 'audio', title: L('cmd.read') };
+      }
       const through = speech.numbers.length ? speech.at / speech.numbers.length : 0;
       return {
         on: true,
@@ -487,6 +512,7 @@ export default {
       el.append(h('section', { class: 'doc vx-doc' }, wrap));
 
       let filter = '';
+      let only = '';
       let sample = null;
       let about = { identify: '', tag: '', name: '' };
 
@@ -504,69 +530,91 @@ export default {
         line.voice = voice;
         line.lang = voice.lang;
         line.rate = RATE;
-        line.onend = () => { if (sample === voice.voiceURI) { sample = null; paint(); } };
+        line.onend = () => { if (sample === voice.voiceURI) { sample = null; paintList(); } };
         sample = voice.voiceURI;
         window.speechSynthesis.speak(line);
-        paint();
+        paintList();
       }
 
-      function paint() {
-        const q = filter.trim().toLowerCase();
-        const all = voices.filter((v) => !q
-          || `${v.name} ${v.lang} ${languageName(v.lang)}`.toLowerCase().includes(q));
+      // The head is drawn once, so typing in the filter keeps its place and
+      // focus; only the list under it is drawn again.
+      const lede = h('p', { class: 'muted' });
+      const note = h('div', { class: 'vx-note', hidden: true });
+      const search = h('input', {
+        type: 'search', spellcheck: 'false', autocomplete: 'off',
+        placeholder: L('vx.filter'), 'aria-label': L('vx.filter'),
+        oninput: (e) => { filter = e.currentTarget.value; paintList(); },
+      });
+      const pickLang = h('select', { class: 'vx-lang', 'aria-label': L('vx.language'), onchange: (e) => { only = e.currentTarget.value; paintList(); } });
+      const stopBtn = h('button', { class: 'btn', hidden: true, onclick: () => { stop(); paintList(); } }, icon('stop'), L('vx.stop'));
+      const list = h('div', { class: 'vx-groups' });
+      fill(wrap,
+        h('header', { class: 'doc-head' }, h('h1', { class: 'inline-title' }, L('vx.title')), lede, note),
+        h('div', { class: 'vx-tools' }, h('label', { class: 'field vx-search' }, icon('search'), search), pickLang, stopBtn),
+        list);
 
+      const groupsOf = (all) => {
         const groups = new Map();
         for (const voice of all) {
           const key = toTag(voice.lang);
           if (!groups.has(key)) groups.set(key, []);
           groups.get(key).push(voice);
         }
+        const mine = (code) => (about.tag && sameLanguage(code, about.tag) ? 0 : 1);
         // The language on screen first: it is the one the reader is here about.
-        const order = [...groups.entries()].sort(([a], [b]) => {
-          const mine = (code) => (about.tag && sameLanguage(code, about.tag) ? 0 : 1);
-          return mine(a) - mine(b) || languageName(a).localeCompare(languageName(b));
-        });
+        return [...groups.entries()].sort(([a], [b]) => mine(a) - mine(b) || (languageName(a) || a).localeCompare(languageName(b) || b));
+      };
 
-        fill(wrap,
-          h('header', { class: 'doc-head' },
-            h('h1', { class: 'inline-title' }, L('vx.title')),
-            h('p', { class: 'muted' }, available()
-              ? L('vx.lede', { n: voices.length, langs: groups.size })
-              : L('err.noSpeech')),
-            h('div', { class: 'vx-tools' },
-              h('div', { class: 'field' }, icon('search'), h('input', {
-                type: 'search', spellcheck: 'false', value: filter,
-                placeholder: L('vx.filter'), 'aria-label': L('vx.filter'),
-                oninput: (e) => { filter = e.currentTarget.value; paint(); },
-              })),
-              h('span', { class: 'grow' }),
-              sample
-                ? h('button', { class: 'btn', onclick: () => { stop(); paint(); } }, icon('stop'), L('vx.stop'))
-                : null)),
-          order.length
-            ? order.map(([code, list]) => h('div', { class: 'vx-group' },
-              h('h2', {},
-                languageName(code) || code,
-                h('span', { class: 'vx-n' }, String(list.length)),
-                about.tag && sameLanguage(code, about.tag)
-                  ? h('span', { class: 'badge badge-hint' }, L('vx.onScreen'))
-                  : null),
-              h('ul', { class: 'vx-list' }, list.map((voice) => h('li', {
-                class: `vx-item${sample === voice.voiceURI ? ' is-playing' : ''}`,
-              },
-                h('button', {
-                  class: 'vx-try', title: L('vx.try'), 'aria-label': L('vx.try'),
-                  onclick: () => (sample === voice.voiceURI ? (stop(), paint()) : tryOut(voice)),
-                }, icon(sample === voice.voiceURI ? 'stop' : 'play')),
-                h('span', { class: 'vx-name' }, voice.name),
-                h('span', { class: 'vx-tag' }, voice.lang),
-                voice.localService
-                  ? h('span', { class: 'badge badge-ok' }, L('vx.offline'))
-                  : h('span', { class: 'badge' }, L('val.online')),
-                voice.default ? h('span', { class: 'badge badge-hint' }, L('vx.default')) : null)))))
-            : h('p', { class: 'empty-hint' }, voices.length ? L('vx.noHits', { query: filter.trim() }) : L('err.noVoices')));
+      /** Everything that depends on the voices and the text on screen, but not on the filter. */
+      function paintHead() {
+        const all = groupsOf(voices);
+        lede.textContent = available() ? L('vx.lede', { n: voices.length, langs: all.length }) : L('err.noSpeech');
+        if (only && !all.some(([code]) => code === only)) only = '';
+        fill(pickLang,
+          h('option', { value: '', selected: only === '' }, L('vx.allLanguages', { n: voices.length })),
+          all.map(([code, list]) => h('option', { value: code, selected: only === code },
+            `${languageName(code) || code} (${list.length})${about.tag && sameLanguage(code, about.tag) ? ` · ${L('vx.onScreen')}` : ''}`)));
+        // The text on screen has no voice of its own: say so here, and how it
+        // can still be read (a voice in another language, chosen for it).
+        const none = available() && about.tag && voices.length && !voicesFor(about.tag).length;
+        note.hidden = !none;
+        if (none) {
+          fill(note,
+            h('p', {}, L('hint.noVoice', { lang: about.name })),
+            h('button', { class: 'btn', onclick: () => pickVoice({ all: true }).catch((err) => shell.notify(err.message, 'error')) }, icon('voice'), L('cmd.voiceAny')));
+        }
       }
 
+      function paintList() {
+        const q = filter.trim().toLowerCase();
+        const using = about.identify ? voiceFor(about) : null;
+        const hits = voices.filter((v) => (!only || toTag(v.lang) === only)
+          && (!q || `${v.name} ${v.lang} ${languageName(v.lang)}`.toLowerCase().includes(q)));
+        const order = groupsOf(hits);
+        stopBtn.hidden = !sample;
+        fill(list, order.length
+          ? order.map(([code, group]) => h('section', { class: 'vx-group' },
+            h('h2', {},
+              languageName(code) || code,
+              h('span', { class: 'vx-n' }, String(group.length)),
+              about.tag && sameLanguage(code, about.tag) ? h('span', { class: 'badge badge-hint' }, L('vx.onScreen')) : null),
+            h('ul', { class: 'vx-list' }, group.map((voice) => h('li', {
+              class: `vx-item${sample === voice.voiceURI ? ' is-playing' : ''}`,
+            },
+              h('button', {
+                class: 'vx-try', title: L('vx.try'), 'aria-label': `${L('vx.try')}: ${voice.name}`,
+                onclick: () => (sample === voice.voiceURI ? (stop(), paintList()) : tryOut(voice)),
+              }, icon(sample === voice.voiceURI ? 'stop' : 'play')),
+              h('span', { class: 'vx-name' }, voice.name),
+              h('span', { class: 'vx-badges' },
+                using && using.voiceURI === voice.voiceURI ? h('span', { class: 'badge badge-hint' }, L('vx.inUse', { tr: shell.workspace.primaryName() })) : null,
+                voice.default ? h('span', { class: 'badge badge-hint' }, L('vx.default')) : null,
+                voice.localService ? h('span', { class: 'badge badge-ok' }, L('vx.offline')) : h('span', { class: 'badge' }, L('val.online'))),
+              h('span', { class: 'vx-tag' }, voice.lang))))))
+          : h('p', { class: 'empty-hint' }, voices.length ? L('vx.noHits', { query: filter.trim() || languageName(only) || only }) : L('err.noVoices')));
+      }
+
+      const paint = () => { paintHead(); paintList(); };
       subject().then((found) => { about = found; paint(); }).catch(() => paint());
       paint();
       const refresh = () => { loadVoices(); paint(); };
@@ -628,17 +676,19 @@ export default {
     if (available()) {
       loadVoices();
       // Voices arrive asynchronously and differ per device and browser.
-      const refresh = () => loadVoices();
+      const refresh = () => { loadVoices(); recheck(); };
       try {
         window.speechSynthesis.addEventListener('voiceschanged', refresh);
       } catch {
         window.speechSynthesis.onvoiceschanged = refresh;
       }
     }
+    recheck();
 
     // Reading stops when the reader goes to another passage; a chapter drawn
     // again (a font, a layout) gets its lit verse back.
     state.subscribe((value) => {
+      if (value.translation !== readinessFor) { readinessFor = value.translation; recheck(); }
       if (speech.mode === 'idle') return;
       if (value.book !== speech.book || value.chapter !== speech.chapter) { stop(); return; }
       requestAnimationFrame(() => { if (speech.mode !== 'idle') markSpoken(speech.numbers[Math.min(speech.at, speech.numbers.length - 1)]); });

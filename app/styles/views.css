@@ -1378,8 +1378,22 @@ label.set-row:hover { background: var(--bg-hover); }
    names nobody recognises has no business being on the settings page. */
 .vx-doc { padding: 0; }
 .vx { padding: 22px 26px 30px; }
-.vx-tools { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-.vx-tools .field { flex: 1 1 220px; max-width: 320px; }
+.vx { max-width: 980px; }
+.vx-tools {
+  position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 14px -26px 0; padding: 10px 26px; background: var(--bg-primary); border-bottom: var(--divider);
+}
+.vx-tools .vx-search { flex: 1 1 260px; min-width: 0; max-width: 420px; }
+.vx-tools .vx-search input { width: 100%; min-width: 0; }
+.vx-lang {
+  flex: 0 1 260px; min-width: 0; height: 34px; padding: 0 30px 0 10px; border: 1px solid var(--border); border-radius: var(--radius-m);
+  background: var(--bg-secondary); color: var(--text-normal); font: var(--fs-ui-m) var(--font-ui);
+}
+.vx-tools .btn[hidden] { display: none; }
+.vx-note { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--accent-fade); }
+.vx-note[hidden] { display: none; }
+.vx-note p { margin: 0; flex: 1 1 260px; color: var(--text-normal); font-size: var(--fs-ui-m); }
+.vx-badges { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .vx-group { margin-top: 22px; }
 .vx-group h2 {
   display: flex; align-items: center; gap: 8px; margin: 0 0 6px;
@@ -2227,6 +2241,11 @@ body:not([data-phone]) .wk-status {
 }
 body:not([data-phone]) .wk-status[hidden] { display: none; }
 body:not([data-phone]) .wk-plain { padding: 22px 28px; max-width: 900px; }
+/* Tools: the form and what it builds side by side, across the page's width. */
+body:not([data-phone]) .wk-plain.wk-wide { max-width: none; }
+.wk-wide .tools-page { max-width: none; }
+.wk-wide .tools-grid { grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr); }
+.wk-wide .tools-fields { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 body:not([data-phone]) .wk-loading { padding: 22px 28px; }
 /* The Overview: numbers across, the chart and its lists beside it, the rest along the foot. */
 body:not([data-phone]) .wk-overview { gap: 0; min-height: 100%; }
@@ -2503,7 +2522,7 @@ button.wk-tile { cursor: pointer; }
 .tools-head h1 { margin: 0; font-size: 24px; font-weight: 650; letter-spacing: -.01em; }
 .tools-head p { margin: 6px 0 0; max-width: 880px; font-size: 14px; color: var(--text-muted); }
 .tools-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 400px); gap: 20px; margin-top: 18px; align-items: start; }
-@media (max-width: 900px) { .tools-grid { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .tools-grid, .wk-wide .tools-grid { grid-template-columns: 1fr; } }
 .tools-card { padding: 18px 20px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-secondary); }
 .tools-out { position: sticky; top: 16px; }
 .tools-row { display: grid; gap: 7px; margin-bottom: 14px; }

@@ -1098,9 +1098,23 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     const wanted = ['speech.toggle', 'reading.copy', 'composer.open', 'reading.add-pane', ...(second() ? ['reading.sync'] : []), 'reading.translationInfo', 'reading.mode'];
     const commands = wanted.map((id) => registry.commands().find((c) => c.id === id)).filter(Boolean);
     openSheet(`${workspace.bookName(book)} ${workspace.number(chapter)}`, [
-      h('div', { class: 'ph-list' }, commands.map((c) => row({
-        glyph: c.icon ?? 'cmd', title: c.title, chevron: false, check: Boolean(c.state?.()), onclick: () => { closeSheet(); c.run(); },
-      }))),
+      h('div', { class: 'ph-list' }, commands.flatMap((c) => {
+        let said = null;
+        try { said = c.state?.() ?? null; } catch { said = null; }
+        const s = said && typeof said === 'object' ? said : { on: Boolean(said) };
+        // A command that cannot work on this text (reading aloud with no voice
+        // for its language) says why, dimmed, and offers where to look.
+        if (s.unready) {
+          const fix = s.fix ? registry.commands().find((x) => x.id === s.fix) : null;
+          return [
+            h('div', { class: 'ph-row is-unready', role: 'note' },
+              h('span', { class: 'ph-row-ic' }, icon(c.icon ?? 'cmd')),
+              h('span', { class: 'ph-row-t' }, c.title, h('small', {}, s.unready))),
+            ...(fix ? [row({ glyph: fix.icon ?? 'cmd', title: fix.title, onclick: () => { closeSheet(); fix.run(); } })] : []),
+          ];
+        }
+        return [row({ glyph: c.icon ?? 'cmd', title: c.title, chevron: false, check: Boolean(s.on), onclick: () => { closeSheet(); c.run(); } })];
+      })),
       ...group(L('mob.history'), historyRows(6)),
     ]);
   }

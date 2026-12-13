@@ -331,6 +331,16 @@ test('Members and the Inbox come a page at a time: what fits, then more as the e
   assert.ok(befores.length >= 1 && befores.every((b, i) => names.includes(`Person ${b}`) && (i === 0 || b < befores[i - 1])), 'each page asked below the last one shown');
   await shot(page, 'workspace-members-paged');
 
+  // Tools: the form and what it builds, across the page's width.
+  await page.locator('.wk-switch').click();
+  await page.locator('.wk-menu [role="menuitem"]', { hasText: 'Tools' }).click();
+  const tools = page.locator('.wk-wide .tools-page');
+  await tools.waitFor();
+  const width = await tools.evaluate((el) => el.getBoundingClientRect().width);
+  const room = await page.locator('.wk-body').evaluate((el) => el.getBoundingClientRect().width);
+  assert.ok(width > room - 80, `Tools uses the width it is given (${Math.round(width)} of ${Math.round(room)})`);
+  await shot(page, 'workspace-tools');
+
   // The Inbox: its list scrolls on its own; the end of it brings the next page.
   await page.locator('.wk-switch').click();
   await page.locator('.wk-menu [role="menuitem"]', { hasText: 'Inbox' }).click();

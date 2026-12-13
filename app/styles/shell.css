@@ -1883,3 +1883,6 @@ body.has-drawer .scrim-mobile{opacity:1;pointer-events:auto}
 .rib-avatar{width:22px;height:22px;font-size:11px}
 .rib-account.is-signed-in{padding:0}
 .btn.small{min-height:28px;padding:0 10px;font-size:var(--fs-ui-s)}
+/* A command that cannot work on the text on screen (reading aloud with no voice for its language). */
+.rib.is-unready { color: var(--text-faint); }
+.rib.is-unready svg { opacity: .55; }

@@ -1003,6 +1003,9 @@ export function createChrome(root, ctx) {
   function paintRibButton(button, command, said) {
     const state = said && typeof said === 'object' ? said : { on: Boolean(said) };
     button.classList.toggle('is-active', Boolean(state.on));
+    // It cannot do its work here (reading aloud with no voice for the
+    // language): dimmed, and the tooltip says why. Pressing it still says so.
+    button.classList.toggle('is-unready', Boolean(state.unready));
     button.setAttribute('aria-pressed', String(Boolean(state.on)));
 
     const glyph = state.icon ?? (command.id === 'shell.theme'
@@ -1013,7 +1016,7 @@ export function createChrome(root, ctx) {
       fill(button, icon(glyph));
     }
 
-    const title = state.title ?? command.title;
+    const title = state.unready ? `${state.title ?? command.title} — ${state.unready}` : (state.title ?? command.title);
     if (button.title !== title) {
       button.title = title;
       button.setAttribute('aria-label', title);

@@ -1041,6 +1041,8 @@ test('the app in a browser', options, async (t) => {
     const before = await ids();
     const first = page.locator(`.rib[data-command="${before[0]}"]`);
     await first.click({ button: 'right' });
+    // Its own rows may take a moment (the Library asks the database): the menu is its once the name is.
+    await menu.locator('.menu-item', { hasText: 'Move down' }).waitFor();
     assert.equal(await menu.locator('.menu-item', { hasText: 'Move up' }).count(), 0, 'the top one cannot go up');
     await menu.locator('.menu-item', { hasText: 'Move down' }).click();
     assert.deepEqual((await ids()).slice(0, 2), [before[1], before[0]]);
@@ -1560,9 +1562,19 @@ test('the app in a browser', options, async (t) => {
     assert.ok(await page.locator('.vx-try').first().count(), 'every voice can be heard');
 
     // The filter narrows it, and nothing of it survives being closed.
-    await page.locator('.vx-tools input[type=search]').fill('nora');
-    await page.waitForTimeout(250);
+    // Typed a letter at a time: the field keeps its place while the list changes.
+    await page.locator('.vx-tools input[type=search]').click();
+    await page.keyboard.type('nora', { delay: 40 });
+    assert.equal(await page.locator('.vx-tools input[type=search]').inputValue(), 'nora');
     assert.equal(await page.locator('.vx-item').count(), 1);
+    await page.locator('.vx-tools input[type=search]').fill('');
+    // One language, from the list of those the device has.
+    const langs = await page.locator('.vx-lang option').allInnerTexts();
+    assert.match(langs[0], /^All languages \(2\)$/);
+    await page.locator('.vx-lang').selectOption({ index: 2 });
+    assert.equal(await page.locator('.vx-group').count(), 1);
+    await page.locator('.vx-lang').selectOption({ index: 0 });
+    assert.equal(await page.locator('.vx-item').count(), 2);
     await page.locator('.tabstrip .tab[data-kind="chapter"]').first().click();
     await page.waitForTimeout(300);
     assert.equal(await page.locator('.vx-list').count(), 0, 'built on demand, and gone with the tab');

@@ -608,6 +608,20 @@ test('the phone shell', options, async (t) => {
     await tab('read').tap();
     await page.waitForSelector('.leaf[data-pane="0"] .vblock');
     const tag = await page.evaluate(() => document.querySelector('.leaf[data-role="primary"] [lang]')?.getAttribute('lang') ?? 'en');
+    // No voice for the language on screen: the menu says so, and where to look.
+    await page.evaluate(() => {
+      window.speechSynthesis.getVoices = () => [{ name: 'Other', lang: 'ja-JP', voiceURI: 'o', localService: true, default: true }];
+      window.speechSynthesis.dispatchEvent(new Event('voiceschanged'));
+    });
+    await page.waitForTimeout(300);
+    await page.locator('.ph-menu').tap();
+    await sheet.waitFor();
+    const unready = sheet.locator('.ph-row.is-unready', { hasText: 'Read aloud' });
+    await unready.waitFor();
+    assert.match(await unready.innerText(), /no voice/i);
+    assert.equal(await sheet.locator('.ph-row', { hasText: 'Voices on this device' }).count(), 1);
+    assert.equal(await sheet.locator('.ph-row-check').count(), 0, 'nothing ticked that is not on');
+    await closeSheet();
     await page.evaluate((lang) => {
       const made = [{ name: 'Reader', lang, voiceURI: 'r', localService: true, default: true }];
       window.speechSynthesis.getVoices = () => made;
@@ -648,6 +662,10 @@ test('the phone shell', options, async (t) => {
     await page.waitForSelector('.set-nav-item');
     await page.locator('.set-nav-item', { hasText: 'Reading' }).first().tap();
     await page.locator('.set-section.is-open .rp-seg button[data-value="strip"]').tap();
+    // The page scrolled to the section, which puts the tab bar away; back up brings it.
+    await page.mouse.move(195, 400);
+    await page.mouse.wheel(0, -3000);
+    await page.waitForTimeout(500);
     await tab('read').tap();
     const player = page.locator('.ra-player.is-strip');
     await player.waitFor();

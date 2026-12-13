@@ -594,6 +594,13 @@ dependable on every engine; each utterance is numbered so one cancelled by a
 skip or a stop is not taken for a fault. The screen is kept on while reading
 (Wake Lock, where the browser has it), since a phone that locks stops the voice.
 
+**Whether it can read the text on screen is known before it is pressed.** The
+feature keeps the answer (no engine, no language, no voice for it) and works it
+out again when the translation, the voices or a chosen voice change; its state
+says `unready` (why) and `fix` (the command that shows the voices). The rail
+dims the button and puts the reason in its tooltip; the phone's chapter menu
+shows the reason under the row, ticks nothing, and offers the voices list.
+
 **The voices on the device are a document, built when it is opened.** A desktop
 with the cloud voices installed has well over a hundred, and a list that long on
 the Settings page would be built on every visit to a page nobody came to for

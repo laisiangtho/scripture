@@ -104,7 +104,7 @@ export default {
         { id: 'inbox', group: 'people', label: L('ws.inbox'), draw: drawInbox, count: () => account.member?.unread ?? 0 },
         { id: 'members', group: 'people', label: L('acct.members'), draw: drawMembers },
         ...(role === 'owner' ? [{ id: 'settings', group: 'site', label: L('acct.siteSettings'), draw: drawSettings }] : []),
-        { id: 'tools', group: 'site', label: L('ws.tools'), draw: (el) => fill(el, h('div', { class: 'wk-plain' }, toolsPane())) },
+        { id: 'tools', group: 'site', label: L('ws.tools'), draw: (el) => fill(el, h('div', { class: 'wk-plain wk-wide' }, toolsPane())) },
       ];
     }
     let current = null;
