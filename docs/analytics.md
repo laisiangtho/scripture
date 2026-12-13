@@ -55,6 +55,29 @@ app ──ping / pulse──▶ Worker ──writeDataPoint──▶ Analytics E
   is open: sittings per minute, reading now (a pulse in the last three
   minutes), the last 30 minutes, by country, platform, version and view.
 
+## Settings
+
+Owners set the counting for the site in Workspace › Site settings
+(`worker/lib/settings.js`, read by the routes on every count and by the apps
+from `GET /api/site` at their next start). beta and live share the database,
+so they share these too.
+
+| Setting | Values | Does |
+|---|---|---|
+| `usage.counting` | on, off | Off: the site keeps nothing and the apps stop sending |
+| `usage.live` | on, off | Off: no pulses, so no Now card; the daily counts go on |
+| `usage.pulse` | 30, 60, 120 | Seconds between pulses |
+| `usage.staff` | skipped, counted | Whether signed-in admins' and owners' devices count (skipped by default) |
+| `usage.city` | on, off | Off: the country only |
+| `usage.keep` | forever, 2y, 1y | How long the daily totals stay; the rollup removes older ones |
+
+Each admin arranges the Overview for themselves, on each device (Arrange:
+`laisiangtho:workspace:overview:<member id>` in the device's storage): which
+cards show and in what order, the period it opens on, how often the Now
+card asks again (15, 30 or 60 seconds, or only when asked), what counts as
+reading now (`GET /api/live?window=2|3|5`, minutes), and the time zone of its
+clocks and of Reading by hour.
+
 ## Setting it up
 
 In wrangler.toml, per environment: the `USAGE` dataset binding,

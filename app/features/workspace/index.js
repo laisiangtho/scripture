@@ -44,7 +44,24 @@ const LIST_KEY = 'laisiangtho:workspace:list-width';
 const LIST_WIDTH = { min: 280, normal: 360, max: 720 };
 /** A page of a list: what fits the window twice over, within these bounds. */
 const PAGE = { least: 10, most: 100, row: 56 };
-const OPTIONS = { 'signup.open': ['on', 'off'], 'signin.apple': ['on', 'existing', 'off'], 'contact.open': ['on', 'off'] };
+const OPTIONS = {
+  'signup.open': ['on', 'off'], 'signin.apple': ['on', 'existing', 'off'], 'contact.open': ['on', 'off'],
+  'usage.counting': ['on', 'off'], 'usage.live': ['on', 'off'], 'usage.pulse': ['30', '60', '120'],
+  'usage.staff': ['skipped', 'counted'], 'usage.city': ['on', 'off'], 'usage.keep': ['forever', '2y', '1y'],
+};
+/**
+ * The Overview as each admin arranges it, on each device (per member): which
+ * cards show and in what order, the period it opens on, how often the Now
+ * card asks again, what counts as reading now, and the time zone of its
+ * clocks. The counting itself is the site's (Site settings, usage.*).
+ */
+const VIEW_KEY = 'laisiangtho:workspace:overview';
+/** The Now card and the numbers stand at the top; the rest are in the order chosen. */
+const TOP_CARDS = ['now', 'tiles'];
+const CARDS = ['devices', 'translations', 'hours', 'regular', 'views', 'books', 'features', 'places', 'versions', 'sources', 'languages'];
+const VIEW_DEFAULT = Object.freeze({ order: CARDS, hidden: [], period: 7, refresh: 30, window: 3, zone: 'device' });
+const REFRESHES = [15, 30, 60, 0];
+const WINDOWS = [2, 3, 5];
 
 const remembered = (key = KEY) => { try { return localStorage.getItem(key); } catch { return null; } };
 const remember = (id, key = KEY) => { try { localStorage.setItem(key, id); } catch { /* a convenience only */ } };
@@ -290,15 +307,54 @@ export default {
     // ------------------------------------------------------------ the Overview
 
     const PERIODS = [[1, 'ws.today'], [7, 'ws.days7'], [30, 'ws.days30'], [365, 'ws.year']];
-    let period = 7;
+    /** The period in view; the one the Overview opens on until another is picked. */
+    let period = null;
+    /** Whether the panel that arranges the Overview is open, kept as it is drawn again. */
+    let arranging = false;
+
+    /** This member's Overview here, every value checked and every card placed. */
+    function view() {
+      let kept = {};
+      try { kept = JSON.parse(localStorage.getItem(`${VIEW_KEY}:${account.member?.id}`) ?? '{}') ?? {}; } catch { kept = {}; }
+      const order = [...(Array.isArray(kept.order) ? kept.order.filter((c) => CARDS.includes(c)) : []), ...CARDS];
+      return {
+        order: [...new Set(order)],
+        hidden: Array.isArray(kept.hidden) ? kept.hidden.filter((c) => CARDS.includes(c) || TOP_CARDS.includes(c)) : [],
+        period: PERIODS.some(([d]) => d === kept.period) ? kept.period : VIEW_DEFAULT.period,
+        refresh: REFRESHES.includes(kept.refresh) ? kept.refresh : VIEW_DEFAULT.refresh,
+        window: WINDOWS.includes(kept.window) ? kept.window : VIEW_DEFAULT.window,
+        zone: kept.zone === 'device' || kept.zone === 'UTC' || validZone(kept.zone) ? kept.zone : VIEW_DEFAULT.zone,
+      };
+    }
+    function keepView(next) {
+      try {
+        localStorage.setItem(`${VIEW_KEY}:${account.member?.id}`, JSON.stringify(next));
+      } catch (err) {
+        shell.notify(L('ws.layoutNotKept', { why: err.message }), 'error');
+      }
+    }
+    const validZone = (zone) => {
+      if (typeof zone !== 'string') return false;
+      try { new Intl.DateTimeFormat('en', { timeZone: zone }); return true; } catch { return false; }
+    };
+    /** The time zone for Intl: none for this device's own. */
+    const zoneOf = (v) => (v.zone === 'device' ? undefined : v.zone);
+    /** A zone's offset from UTC now, in whole hours. */
+    function offsetHours(zone) {
+      const at = new Date();
+      if (!zone) return Math.round(-at.getTimezoneOffset() / 60);
+      const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(at);
+      const get = (type) => Number(parts.find((x) => x.type === type)?.value);
+      return Math.round((Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute')) - at.getTime()) / 3600000);
+    }
+    const zoneName = (v) => (v.zone === 'device' ? L('ws.zone.device') : v.zone);
     const PLATFORMS = ['android', 'ios', 'web', 'desktop'];
     /** The versions' colours in the adoption chart: the four most used, then the rest. */
     const VERSION_TONES = ['is-v1', 'is-v2', 'is-v3', 'is-v4', 'is-vrest'];
     const nf = (n) => new Intl.NumberFormat().format(n);
-    /** How often the Now card asks again, while the Overview is open and in front. */
-    const LIVE_EVERY = 30_000;
-
     function drawOverview(el, tools, end, status) {
+      const v = view();
+      if (period === null) period = v.period;
       const choose = h('div', { class: 'wk-period', role: 'group', 'aria-label': L('ws.period') }, PERIODS.map(([days, key]) => h('button', {
         type: 'button', 'aria-pressed': String(days === period), onclick: () => { period = days; load(); },
       }, L(key))));
@@ -306,18 +362,30 @@ export default {
       fill(end);
       const fresh = updated(end, () => load());
       let last = null;
+      const custom = h('section', { class: 'wk-card wk-custom', hidden: !arranging, 'aria-label': L('ws.customize') });
+      const customize = h('button', { type: 'button', class: 'wk-text-btn', 'aria-expanded': String(arranging), title: L('ws.customizeHint') }, icon('tune'), L('ws.customize'));
+      const arrange = (open) => {
+        arranging = open;
+        custom.hidden = !open;
+        customize.setAttribute('aria-expanded', String(open));
+        if (open) customPanel(custom, () => paint());
+      };
+      customize.addEventListener('click', () => arrange(custom.hidden));
+      if (arranging) arrange(true);
       end.append(
-        h('button', { type: 'button', class: 'wk-text-btn', title: L('ws.csvHint'), onclick: () => { if (last) saveText(`lai-siangtho-usage-${last.from}-${last.to}.csv`, csvOf(last)); } }, icon('download'), L('ws.csv')));
+        h('button', { type: 'button', class: 'wk-text-btn', title: L('ws.csvHint'), onclick: () => { if (last) saveText(`lai-siangtho-usage-${last.from}-${last.to}.csv`, csvOf(last)); } }, icon('download'), L('ws.csv')),
+        customize);
       const now = h('section', { class: 'wk-card wk-now', 'aria-labelledby': 'wk-now-h' });
       const counts = h('div', { class: 'wk-counts' });
-      fill(el, h('div', { class: 'wk-overview' }, now, counts));
-      startLive(now);
+      const showNow = !v.hidden.includes('now');
+      fill(el, h('div', { class: 'wk-overview' }, custom, showNow ? now : null, counts));
+      if (showNow) startLive(now, v);
       function load() {
         for (const b of choose.children) b.setAttribute('aria-pressed', String(b === choose.children[PERIODS.findIndex(([d]) => d === period)]));
         if (!counts.firstChild) fill(counts, h('p', { class: 'acct-note wk-loading' }, L('acct.loading')));
         account.stats(period).then((s) => {
           last = s;
-          fill(counts, ...overview(s));
+          fill(counts, ...overview(s, v));
           say(status, rolled(s.rollup));
           fresh();
         }, (err) => fill(counts, h('p', { class: 'acct-note wk-loading' }, err.message)));
@@ -336,12 +404,13 @@ export default {
     // ---------------------------------------------------- the Now card
 
     /**
-     * The last 30 minutes, from the pulses (GET /api/live): asked again every
-     * 30 seconds while the Overview is open and the app in front. A failure
-     * is said in the card, as the site gave it.
-     * @param {HTMLElement} card
+     * The last 30 minutes, from the pulses (GET /api/live): asked again as
+     * often as chosen (every 30 seconds unless changed) while the Overview is
+     * open and the app in front. A failure is said in the card, as the site
+     * gave it.
+     * @param {HTMLElement} card @param {ReturnType<typeof view>} v
      */
-    function startLive(card) {
+    function startLive(card, v) {
       stopLive?.();
       let timer = 0;
       let alive = true;
@@ -366,13 +435,13 @@ export default {
         if (!alive) return;
         if (document.visibilityState === 'visible') {
           try {
-            const l = await account.live();
-            if (alive) fill(body, ...liveView(l));
+            const l = await account.live(v.window);
+            if (alive) fill(body, ...liveView(l, v));
           } catch (err) {
             if (alive) fill(body, h('p', { class: 'acct-note wk-now-error' }, err.message));
           }
         }
-        if (alive) timer = setTimeout(ask, LIVE_EVERY);
+        if (alive && v.refresh) timer = setTimeout(ask, v.refresh * 1000);
       };
       const back = () => { if (document.visibilityState === 'visible') ask(); };
       document.addEventListener('visibilitychange', back);
@@ -380,11 +449,11 @@ export default {
       stopLive = () => { alive = false; clearTimeout(timer); document.removeEventListener('visibilitychange', back); stopLive = null; };
     }
 
-    function liveView(l) {
+    function liveView(l, v) {
       const most = Math.max(1, ...l.minutes);
-      // Each bar's minute, in this device's time: the last is the one now.
+      // Each bar's minute, in the chosen time zone: the last is the one now.
       const last = Math.floor(Date.parse(l.at) / 60000) * 60000;
-      const clock = (i) => new Date(last - (l.minutes.length - 1 - i) * 60000).toLocaleTimeString(currentLocale(), { hour: '2-digit', minute: '2-digit' });
+      const clock = (i) => new Date(last - (l.minutes.length - 1 - i) * 60000).toLocaleTimeString(currentLocale(), { hour: '2-digit', minute: '2-digit', timeZone: zoneOf(v) });
       const readout = h('p', { class: 'wk-readout', 'aria-live': 'polite' });
       const minutes = h('div', { class: 'wk-minutes', role: 'img', 'aria-label': L('ws.perMinuteHint') }, l.minutes.map((n, i) => h('i', {
         'data-i': String(i), style: { height: `${Math.max(n ? 6 : 2, Math.round((n / most) * 100))}%` },
@@ -401,7 +470,7 @@ export default {
       const places = l.cities?.length ? l.cities.map((r) => ({ ...r, name: placeName(r.key) })) : l.countries.map((r) => ({ ...r, name: countryName(r.key) }));
       return [
         h('div', { class: 'wk-now-nums' },
-          h('div', {}, h('b', {}, nf(l.now)), h('span', {}, L('ws.readingNow'))),
+          h('div', { title: L('ws.readingNowHint', { n: l.window ?? v.window }) }, h('b', {}, nf(l.now)), h('span', {}, L('ws.readingNow'))),
           h('div', {}, h('b', { class: 'is-soft' }, nf(l.recent)), h('span', {}, L('ws.last30')))),
         h('div', { class: 'wk-now-chart' },
           h('span', { class: 'wk-now-label' }, L('ws.perMinute')),
@@ -493,11 +562,11 @@ export default {
     }
 
     /**
-     * Sittings by hour of the day, in this device's time: the counts are kept
-     * by the hour in UTC and moved by the time zone's offset in whole hours.
+     * Sittings by hour of the day, in the chosen time zone: the counts are
+     * kept by the hour in UTC and moved by the zone's offset in whole hours.
      */
-    function hoursChart(hours) {
-      const shift = Math.round(-new Date().getTimezoneOffset() / 60);
+    function hoursChart(hours, v) {
+      const shift = offsetHours(zoneOf(v));
       const local = Array.from({ length: 24 }, (_, h0) => hours[(((h0 - shift) % 24) + 24) % 24]);
       const most = Math.max(1, ...local);
       if (!local.some(Boolean)) return h('p', { class: 'acct-note' }, L('ws.noData'));
@@ -540,7 +609,7 @@ export default {
 
     // ---------------------------------------------------- the page
 
-    function overview(s) {
+    function overview(s, v) {
       const change = (now, was) => {
         if (!was) return null;
         const pct = Math.round(((now - was) / was) * 100);
@@ -574,41 +643,98 @@ export default {
       const fetchName = (k) => { const [src, how] = k.split(':'); return `${sourceName(src)} · ${L(`ws.fetch.${how}`)}`; };
       const problems = s.fetches.filter((r) => !r.key.endsWith(':ok'));
 
+      const tiles = h('div', { class: 'wk-tiles' },
+        tile(L('ws.devicesADay'), nf(perDay), change(s.totals.devices, s.previous.devices)),
+        tile(L('ws.newDevices'), nf(s.totals.newDevices), change(s.totals.newDevices, s.previous.newDevices), { title: L('ws.newDevicesHint') }),
+        tile(L('ws.chapters'), nf(s.totals.chapters), change(s.totals.chapters, s.previous.chapters)),
+        tile(L('ws.readingTime'), L('ws.minutesN', { n: nf(minutesEach) }), change(minutesEach, minutesBefore) ?? L('ws.readingTimeHint'), { title: L('ws.readingTimeHint') }),
+        tile(L('ws.downloads'), nf(s.totals.downloads), s.totals.translations ? L('ws.acrossN', { n: s.totals.translations }) : null),
+        tile(L('ws.inbox'), unread ? L('ws.nNew', { n: unread }) : L('ws.noneNewShort'), L('ws.openInbox'), { cls: 'wk-tile-inbox', onclick: () => go('inbox') }));
+      /** Each card by its name, made only if it is shown. */
+      const make = {
+        devices: () => devicesChart(s, most),
+        translations: () => card(L('ws.readMost'), meters(s.reading.slice(0, 5)), next(L('ws.downloadedMost')), meters(s.downloads.slice(0, 5))),
+        hours: () => card(L('ws.byHour'), ...[hoursChart(s.hours, v)].flat(), h('p', { class: 'wk-card-note' }, L('ws.byHourNote', { zone: zoneName(v) }))),
+        regular: () => card(L('ws.regular'), meters(s.regular, regularName), h('p', { class: 'wk-card-note' }, L('ws.regularNote'))),
+        views: () => card(L('ws.inFrontMost'), meters(s.views.slice(0, 6), viewName)),
+        books: () => card(L('ws.books'), meters(s.books.slice(0, 6), (k) => shell.workspace.bookName(Number(k)))),
+        features: () => card(L('ws.features'), meters(s.features.filter((r) => r.n), (k) => L(`ws.f.${k}`), true)),
+        places: () => card(L('ws.countries'), meters(s.countries.slice(0, 6), countryName),
+          s.cities?.length ? next(L('ws.cities')) : null,
+          s.cities?.length ? meters(s.cities.slice(0, 6), placeName) : null),
+        versions: () => card(L('ws.versions'), pairs(share(s.versions.slice(0, 4))), adoptionChart(s)),
+        sources: () => card(L('ws.sources'),
+          s.fetches.length ? pairs(s.fetches.slice(0, 8), fetchName, (r) => nf(r.n)) : h('p', { class: 'acct-note' }, L('ws.noData')),
+          problems.length ? h('p', { class: 'wk-card-note' }, L('ws.sourcesNote')) : null,
+          next(L('ws.errors')),
+          s.errors.length ? pairs(s.errors, (k) => k, (r) => nf(r.n)) : h('p', { class: 'acct-note' }, L('ws.noErrors'))),
+        languages: () => card(L('ws.languages'), pairs(share(s.languages.slice(0, 4)), languageName),
+          next(L('acct.members')),
+          h('div', { class: 'wk-pairs' },
+            h('span', {}, L('ws.inAll')), h('b', {}, nf(s.members.all)),
+            h('span', {}, L('ws.newIn')), h('b', {}, nf(s.members.fresh)),
+            h('span', {}, L('ws.appsLinked')), h('b', {}, nf(s.members.apps)))),
+      };
+      const BIG = new Set(['devices', 'translations']);
+      const shown = v.order.filter((id) => !v.hidden.includes(id));
       return [
-        h('div', { class: 'wk-tiles' },
-          tile(L('ws.devicesADay'), nf(perDay), change(s.totals.devices, s.previous.devices)),
-          tile(L('ws.newDevices'), nf(s.totals.newDevices), change(s.totals.newDevices, s.previous.newDevices), { title: L('ws.newDevicesHint') }),
-          tile(L('ws.chapters'), nf(s.totals.chapters), change(s.totals.chapters, s.previous.chapters)),
-          tile(L('ws.readingTime'), L('ws.minutesN', { n: nf(minutesEach) }), change(minutesEach, minutesBefore) ?? L('ws.readingTimeHint'), { title: L('ws.readingTimeHint') }),
-          tile(L('ws.downloads'), nf(s.totals.downloads), s.totals.translations ? L('ws.acrossN', { n: s.totals.translations }) : null),
-          tile(L('ws.inbox'), unread ? L('ws.nNew', { n: unread }) : L('ws.noneNewShort'), L('ws.openInbox'), { cls: 'wk-tile-inbox', onclick: () => go('inbox') })),
-        h('div', { class: 'wk-row2' },
-          devicesChart(s, most),
-          card(L('ws.readMost'), meters(s.reading.slice(0, 5)), next(L('ws.downloadedMost')), meters(s.downloads.slice(0, 5)))),
-        h('div', { class: 'wk-row3' },
-          card(L('ws.byHour'), ...[hoursChart(s.hours)].flat(), h('p', { class: 'wk-card-note' }, L('ws.byHourNote'))),
-          card(L('ws.regular'), meters(s.regular, regularName), h('p', { class: 'wk-card-note' }, L('ws.regularNote'))),
-          card(L('ws.inFrontMost'), meters(s.views.slice(0, 6), viewName))),
-        h('div', { class: 'wk-row3' },
-          card(L('ws.books'), meters(s.books.slice(0, 6), (k) => shell.workspace.bookName(Number(k)))),
-          card(L('ws.features'), meters(s.features.filter((r) => r.n), (k) => L(`ws.f.${k}`), true)),
-          card(L('ws.countries'), meters(s.countries.slice(0, 6), countryName),
-            s.cities?.length ? next(L('ws.cities')) : null,
-            s.cities?.length ? meters(s.cities.slice(0, 6), placeName) : null)),
-        h('div', { class: 'wk-row3' },
-          card(L('ws.versions'), pairs(share(s.versions.slice(0, 4))), adoptionChart(s)),
-          card(L('ws.sources'),
-            s.fetches.length ? pairs(s.fetches.slice(0, 8), fetchName, (r) => nf(r.n)) : h('p', { class: 'acct-note' }, L('ws.noData')),
-            problems.length ? h('p', { class: 'wk-card-note' }, L('ws.sourcesNote')) : null,
-            next(L('ws.errors')),
-            s.errors.length ? pairs(s.errors, (k) => k, (r) => nf(r.n)) : h('p', { class: 'acct-note' }, L('ws.noErrors'))),
-          card(L('ws.languages'), pairs(share(s.languages.slice(0, 4)), languageName),
-            next(L('acct.members')),
-            h('div', { class: 'wk-pairs' },
-              h('span', {}, L('ws.inAll')), h('b', {}, nf(s.members.all)),
-              h('span', {}, L('ws.newIn')), h('b', {}, nf(s.members.fresh)),
-              h('span', {}, L('ws.appsLinked')), h('b', {}, nf(s.members.apps))))),
+        v.hidden.includes('tiles') ? null : tiles,
+        shown.length ? h('div', { class: 'wk-grid' }, shown.map((id) => {
+          const el = make[id]();
+          el.dataset.card = id;
+          if (BIG.has(id)) el.classList.add('is-big');
+          if (id === 'devices') el.classList.add('is-wide');
+          return el;
+        })) : h('p', { class: 'acct-note wk-loading' }, L('ws.allHidden')),
       ];
+    }
+
+    // ---------------------------------------------------- arranging it
+
+    /** A card's name in the list that arranges them. */
+    const cardName = (id) => ({
+      now: L('ws.now'), tiles: L('ws.card.tiles'), devices: L('ws.devicesByDay'), translations: L('ws.card.translations'),
+      hours: L('ws.byHour'), regular: L('ws.regular'), views: L('ws.inFrontMost'), books: L('ws.books'), features: L('ws.features'),
+      places: L('ws.card.places'), versions: L('ws.versions'), sources: L('ws.card.sources'), languages: L('ws.card.languages'),
+    })[id] ?? id;
+
+    /**
+     * The panel that arranges this member's Overview: what it opens on, how
+     * often the Now card asks, what counts as reading now, the time zone, and
+     * the cards. Each change is kept at once and the Overview drawn again.
+     * @param {HTMLElement} el @param {() => void} redraw
+     */
+    function customPanel(el, redraw) {
+      const v = view();
+      const change = (patch) => { keepView({ ...v, ...patch }); redraw(); };
+      const select = (label, value, options, onchange) => h('label', { class: 'wk-custom-field' }, h('span', {}, label),
+        h('select', { class: 'fd-select', onchange: (e) => onchange(e.currentTarget.value) }, options.map(([val, text]) => h('option', { value: String(val), selected: String(val) === String(value) }, text))));
+      let zones = [];
+      try { zones = Intl.supportedValuesOf('timeZone'); } catch { zones = []; }
+      const move = (id, by) => {
+        const order = [...v.order];
+        const at = order.indexOf(id);
+        const to = at + by;
+        if (to < 0 || to >= order.length) return;
+        [order[at], order[to]] = [order[to], order[at]];
+        change({ order });
+      };
+      const toggle = (id, on) => change({ hidden: on ? v.hidden.filter((x) => x !== id) : [...v.hidden, id] });
+      const row = (id, i, movable) => h('li', { class: 'wk-custom-card' },
+        h('label', {}, h('input', { type: 'checkbox', checked: !v.hidden.includes(id), onchange: (e) => toggle(id, e.currentTarget.checked) }), h('span', {}, cardName(id))),
+        movable ? h('span', { class: 'wk-custom-move' },
+          h('button', { type: 'button', class: 'wk-icon-btn', disabled: i === 0, 'aria-label': L('ws.moveUp', { what: cardName(id) }), title: L('ws.moveUp', { what: cardName(id) }), onclick: () => move(id, -1) }, icon('arrow-up')),
+          h('button', { type: 'button', class: 'wk-icon-btn', disabled: i === v.order.length - 1, 'aria-label': L('ws.moveDown', { what: cardName(id) }), title: L('ws.moveDown', { what: cardName(id) }), onclick: () => move(id, 1) }, icon('arrow-down'))) : null);
+      fill(el,
+        h('div', { class: 'wk-custom-head' }, h('h2', {}, L('ws.customize')), h('p', { class: 'wk-card-note' }, L('ws.layoutNote'))),
+        h('div', { class: 'wk-custom-fields' },
+          select(L('ws.opensOn'), v.period, PERIODS.map(([d, key]) => [d, L(key)]), (val) => { period = Number(val); change({ period: Number(val) }); }),
+          select(L('ws.refreshEvery'), v.refresh, REFRESHES.map((n) => [n, n ? L('ws.secondsN', { n }) : L('ws.refreshOff')]), (val) => change({ refresh: Number(val) })),
+          select(L('ws.nowWindow'), v.window, WINDOWS.map((n) => [n, L('ws.minutesN', { n })]), (val) => change({ window: Number(val) })),
+          select(L('ws.zone'), v.zone, [['device', L('ws.zone.device')], ['UTC', 'UTC'], ...zones.filter((z) => z !== 'UTC').map((z) => [z, z])], (val) => change({ zone: val }))),
+        h('h3', { class: 'wk-custom-sub' }, L('ws.cards')),
+        h('ul', { class: 'wk-custom-cards' }, TOP_CARDS.map((id, i) => row(id, i, false)), v.order.map((id, i) => row(id, i, true))),
+        h('button', { type: 'button', class: 'wk-text-btn', onclick: () => { period = VIEW_DEFAULT.period; keepView({ ...VIEW_DEFAULT }); redraw(); } }, icon('sync'), L('ws.resetLayout')));
     }
 
     // ------------------------------------------------------------ the Inbox

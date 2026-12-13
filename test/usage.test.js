@@ -238,3 +238,60 @@ test('code ahead of the database says which migration is missing, not "something
   assert.equal(r.status, 503);
   assert.match((await r.json()).error.message, /no table usage_daily yet: a migration is waiting/);
 });
+
+test('owners\' settings: counting, the live signal, cities, admins\' devices, how long totals are kept', async () => {
+  const env = envUsage();
+  const set = (key, value) => env.APP.raw.prepare('INSERT OR REPLACE INTO settings (key, value, updated_by, updated_at) VALUES (?, ?, NULL, 0)').run(key, JSON.stringify(value));
+  const site = async () => (await (await call(env, '/api/site')).json()).usage;
+  assert.deepEqual(await site(), { counting: 'on', live: 'on', pulse: 60, staff: 'skipped' }, 'the defaults, for the apps');
+  const pulse = (headers = fromSite) => {
+    const r = new Request(`${SITE}/api/pulse`, { method: 'POST', headers: { ...headers, 'cf-ipcountry': 'NO' }, body: JSON.stringify({ view: 'reading', sitting: SITTING }) });
+    Object.defineProperty(r, 'cf', { value: { city: 'Oslo' } });
+    return worker.fetch(r, env);
+  };
+  set('usage.city', 'off');
+  await pulse();
+  assert.equal(env.USAGE.points.at(-1).blobs[5], '', 'no city');
+  set('usage.live', 'off');
+  const before = env.USAGE.points.length;
+  assert.deepEqual(await (await pulse()).json(), { ok: true, counted: false });
+  assert.equal(env.USAGE.points.length, before, 'no live signal kept');
+  assert.equal((await ping(env, fromSite, { lang: 'en' })).status, 200);
+  assert.equal(env.USAGE.points.length, before + 1, 'the daily count still is');
+  set('usage.counting', 'off');
+  assert.deepEqual(await (await ping(env, fromSite, { lang: 'en' })).json(), { ok: true, counted: false });
+  assert.equal(env.USAGE.points.length, before + 1, 'nothing kept');
+  set('usage.pulse', '30');
+  set('usage.staff', 'counted');
+  assert.deepEqual(await site(), { counting: 'off', live: 'off', pulse: 30, staff: 'counted' });
+
+  const { rollup } = await import('../worker/lib/usage-rollup.js');
+  env.APP.raw.exec("INSERT INTO usage_daily VALUES ('beta', '2023-01-01', 'devices', 'web', 3), ('beta', '2026-06-01', 'devices', 'web', 4), ('live', '2023-01-01', 'devices', 'web', 5)");
+  set('usage.keep', '1y');
+  await rollup(env, { now: new Date('2026-12-13T12:00:00Z'), fetcher: sqlApi(ANSWERS) });
+  const left = env.APP.raw.prepare("SELECT site, day FROM usage_daily WHERE day < '2026-12-01' ORDER BY site").all().map((r) => `${r.site} ${r.day}`);
+  assert.deepEqual(left, ['beta 2026-06-01', 'live 2023-01-01'], 'beta\'s older than a year gone; live\'s is live\'s own');
+  assert.equal((await call(env, '/api/settings')).status, 401);
+});
+
+test('live: "reading now" within the window the Overview asks for', async () => {
+  const env = envUsage();
+  const admin = await memberFor(env, 'google', { id: 'g1', name: 'A', email: 'a@example.com', avatar: null }, null);
+  env.APP.raw.exec(`UPDATE users SET role = 'admin' WHERE id = ${admin}`);
+  const cookie = (await startSession(env, admin)).split(';')[0];
+  const now = Math.floor(Date.now() / 1000);
+  const real = globalThis.fetch;
+  globalThis.fetch = sqlApi([[/toStartOfInterval/, []], [/argMax/, [
+    { sitting: 'a', platform: 'web', version: 'v', country: 'NO', view: 'reading', city: '', last: String(now - 100) },
+    { sitting: 'b', platform: 'web', version: 'v', country: 'NO', view: 'reading', city: '', last: String(now - 250) },
+  ]]]);
+  try {
+    const at = async (w) => (await (await call(env, `/api/live${w ? `?window=${w}` : ''}`, { headers: { cookie } })).json());
+    assert.equal((await at()).now, 1, 'three minutes, unless asked');
+    assert.equal((await at(2)).now, 1);
+    assert.equal((await at(5)).now, 2);
+    assert.equal((await call(env, '/api/live?window=9', { headers: { cookie } })).status, 400);
+  } finally {
+    globalThis.fetch = real;
+  }
+});

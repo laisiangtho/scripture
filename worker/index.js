@@ -26,7 +26,7 @@ import { VERSION } from '../app/version.js';
 import { trustedWrite } from './lib/app.js';
 import { AppError } from './lib/errors.js';
 import { body, errorResponse, json } from './lib/http.js';
-import { getSetting, getSettings, setSetting } from './lib/settings.js';
+import { getSetting, getSettings, setSetting, usageSettings } from './lib/settings.js';
 import { currentMember } from './lib/session.js';
 import { account } from './routes/account.js';
 import { auth, me, providersOffered } from './routes/auth.js';
@@ -94,7 +94,8 @@ async function api(request, env, parts) {
   if (!env.APP) throw new AppError('unavailable', 'Accounts are not set up on this site yet: the database (binding APP) is missing (docs/accounts.md).');
 
   if (head === 'site' && parts.length === 1 && request.method === 'GET') {
-    return json({ version: VERSION, env: env.ENV_NAME ?? 'unknown', signin: await providersOffered(env), contact: await getSetting(env, 'contact.open') === 'on' }, { headers: { 'cache-control': 'no-store' } });
+    const usage = await usageSettings(env);
+    return json({ version: VERSION, env: env.ENV_NAME ?? 'unknown', signin: await providersOffered(env), contact: await getSetting(env, 'contact.open') === 'on', usage: { counting: usage.counting, live: usage.live, pulse: Number(usage.pulse), staff: usage.staff } }, { headers: { 'cache-control': 'no-store' } });
   }
   if (head === 'me' && parts.length === 1 && request.method === 'GET') return me(request, env);
   if (head === 'auth') return auth(request, env, parts);

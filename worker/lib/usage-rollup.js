@@ -21,6 +21,7 @@
  *          blob5 sitting, blob6 city
  */
 import { dataset, query, sqlTime } from './analytics-engine.js';
+import { usageSettings } from './settings.js';
 
 /** Hours after midnight (UTC) during which yesterday is worked out again. */
 const LATE_HOURS = 3;
@@ -116,7 +117,15 @@ export async function rollup(env, { now = new Date(), fetcher = fetch } = {}) {
       const totals = totalsOf(pings, { hours, views, sittings: Number(sittings[0]?.n ?? 0) });
       written += await keep(env.APP, site, day, totals);
     }
-    await status(env.APP, site, true, `${days.join(', ')}: ${written} totals written`, written);
+    // Totals older than an owner chose to keep (usage.keep) go.
+    const { keep: kept } = await usageSettings(env);
+    let gone = 0;
+    if (kept !== 'forever') {
+      const years = kept === '1y' ? 1 : 2;
+      const before = dayOf(new Date(now.getTime() - years * 365 * 86400000));
+      gone = (await env.APP.prepare('DELETE FROM usage_daily WHERE site = ?1 AND day < ?2').bind(site, before).run()).meta.changes;
+    }
+    await status(env.APP, site, true, `${days.join(', ')}: ${written} totals written${gone ? `, ${gone} older than ${kept} removed` : ''}`, written);
     return { site, days, written };
   } catch (err) {
     await status(env.APP, site, false, err.message, written);

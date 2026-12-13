@@ -81,6 +81,7 @@ function site(page, { member, inbox = [], mine = [], people = null }) {
     if (path === '/api/ping') { state.pings.push(request.postDataJSON()); return answer({ ok: true }); }
     if (path === '/api/live') {
       state.liveAsked = (state.liveAsked ?? 0) + 1;
+      (state.liveWindows ??= []).push(Number(url.searchParams.get('window')));
       return answer({
         at: new Date().toISOString(), now: 12, recent: 31,
         minutes: Array.from({ length: 30 }, (_, i) => 5 + ((i * 5) % 9)),
@@ -267,7 +268,7 @@ test('the Workspace on a phone, for an admin', { skip: !(await available()) }, a
 test('the Workspace on the desktop: a button of the rail, once an admin is signed in', { skip: !(await available()) }, async (t) => {
   const app = await launch();
   const { page } = app;
-  site(page, { member: { ...MEMBER, role: 'admin' }, inbox: [{ id: 5, created_at: 1765100000, kind: 'feedback', body: 'Thank you!', reply_to: null, page: null, lang: 'en', app: null, status: 'new', note: null, member: 'Cing', answer: null }] });
+  const state = site(page, { member: { ...MEMBER, role: 'admin' }, inbox: [{ id: 5, created_at: 1765100000, kind: 'feedback', body: 'Thank you!', reply_to: null, page: null, lang: 'en', app: null, status: 'new', note: null, member: 'Cing', answer: null }] });
   t.after(() => app.close());
   await app.open();
   const button = page.locator('.rib[data-command="workspace"]');
@@ -298,8 +299,31 @@ test('the Workspace on the desktop: a button of the rail, once an admin is signe
   }
   assert.equal(await page.locator('.wk-hours i').count(), 24, 'a bar an hour');
   assert.equal(await page.locator('.wk-adopt-day').count(), 7, 'the versions, day by day');
-  await page.locator('.wk-row3').last().scrollIntoViewIfNeeded();
+  await page.locator('.wk-grid > .wk-card').last().scrollIntoViewIfNeeded();
   await shot(page, 'workspace-desktop-lower');
+  // Arranged by each admin, here: a card hidden, another moved first, the clock in UTC; kept over a repaint.
+  await page.locator('.wk-text-btn', { hasText: 'Arrange' }).click();
+  await page.locator('.wk-custom-card', { hasText: 'Books read most' }).locator('input').uncheck();
+  await page.waitForFunction(() => !document.querySelector('.wk-grid [data-card="books"]'));
+  for (let i = 0; i < 10; i += 1) {
+    const first = await page.locator('.wk-grid > .wk-card').first().getAttribute('data-card');
+    if (first === 'languages') break;
+    await page.locator('.wk-custom-card', { hasText: 'Languages and members' }).getByRole('button', { name: /up/ }).click();
+    await page.waitForTimeout(150);
+  }
+  assert.equal(await page.locator('.wk-grid > .wk-card').first().getAttribute('data-card'), 'languages', 'moved to the front');
+  await page.locator('.wk-custom-field', { hasText: 'Time zone' }).locator('select').selectOption('UTC');
+  await page.locator('.wk-card[data-card="hours"] .wk-card-note', { hasText: 'in UTC' }).waitFor();
+  await page.locator('.wk-custom-field', { hasText: 'Reading now' }).locator('select').selectOption('5');
+  await page.waitForFunction(() => document.querySelector('.wk-custom-field:nth-child(3) select')?.value === '5');
+  assert.equal(await page.locator('.wk-custom').isVisible(), true, 'the panel stays open as it is drawn again');
+  await shot(page, 'workspace-arrange');
+  const kept = await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('laisiangtho:workspace:overview:')))));
+  assert.deepEqual([kept.hidden, kept.order[0], kept.zone, kept.window], [['books'], 'languages', 'UTC', 5]);
+  assert.ok(state.liveWindows.includes(5), 'the Now card asks with the window chosen');
+  await page.locator('.wk-custom .wk-text-btn', { hasText: 'Back to the usual' }).click();
+  await page.locator('.wk-grid [data-card="books"]').waitFor();
+  await page.locator('.wk-text-btn', { hasText: 'Arrange' }).click();
   const download = page.waitForEvent('download');
   await page.locator('.wk-text-btn', { hasText: 'Export CSV' }).click();
   const csv = await (await download).path().then((p) => import('node:fs').then((fs) => fs.readFileSync(p, 'utf8')));

@@ -40,6 +40,7 @@ import { appOf } from '../lib/app.js';
 import { AppError } from '../lib/errors.js';
 import { body as bodyOf, json } from '../lib/http.js';
 import { atLeast } from '../lib/roles.js';
+import { usageSettings } from '../lib/settings.js';
 import { dayOf, rollup, siteOf } from '../lib/usage-rollup.js';
 
 export { dayOf };
@@ -61,8 +62,9 @@ export const SOURCES = Object.freeze(['getbible', 'ebible', 'other']);
 export const OUTCOMES = Object.freeze(['ok', 'offline', 'unreachable', 'cors', 'status', 'app', 'error']);
 export const PERIODS = Object.freeze([1, 7, 30, 365]);
 const PLATFORMS = ['android', 'ios', 'web', 'desktop'];
-/** A sitting with a pulse this recently is "reading now". */
+/** A sitting with a pulse this recently is "reading now", unless the Overview asks for 2 or 5. */
 const NOW_MINUTES = 3;
+const NOW_CHOICES = [2, 3, 5];
 const LIVE_MINUTES = 30;
 
 /**
@@ -82,13 +84,14 @@ async function limited(request, binding, name) {
 /**
  * Platform, version, country and city of a request. The city is Cloudflare's
  * estimate from the address (request.cf.city), which is not kept; empty
- * where it has none.
+ * where it has none, or where an owner turned cities off (usage.city).
  * @param {Request} request
+ * @param {{ city: string }} set
  */
-function origin(request) {
+function origin(request, set) {
   const app = appOf(request);
   const country = (request.headers.get('cf-ipcountry') ?? '').toUpperCase();
-  const city = typeof request.cf?.city === 'string' ? request.cf.city.replace(/[,:\t\n]/g, ' ').trim().slice(0, 30) : '';
+  const city = set.city === 'on' && typeof request.cf?.city === 'string' ? request.cf.city.replace(/[,:\t\n]/g, ' ').trim().slice(0, 30) : '';
   return {
     platform: app ? app.split('/')[0] : 'web',
     version: app ? app.split('/')[1].replace('+', '.') : VERSION,
@@ -117,6 +120,7 @@ function times(value, name, allowed) {
 export async function ping(request, env) {
   await limited(request, env.RATE_PING, 'RATE_PING');
   const usage = writer(env);
+  const set = await usageSettings(env);
   const data = await bodyOf(request);
   const chapters = whole(data.chapters, 'chapters', CHAPTERS_MAX);
   const names = (name) => {
@@ -143,7 +147,9 @@ export async function ping(request, env) {
     return more === undefined && SOURCES.includes(source) && OUTCOMES.includes(outcome);
   });
 
-  const { platform, version, country, city } = origin(request);
+  // Turned off by an owner: taken, so the app does not keep it to send again, and not kept.
+  if (set.counting === 'off') return json({ ok: true, counted: false }, NO_STORE);
+  const { platform, version, country, city } = origin(request, set);
   usage.writeDataPoint({
     indexes: ['ping'],
     blobs: [platform, version, country, data.lang, reading.join(','), downloads.join(','), [...new Set(books)].join(','),
@@ -157,10 +163,12 @@ export async function ping(request, env) {
 export async function pulse(request, env) {
   await limited(request, env.RATE_PULSE, 'RATE_PULSE');
   const usage = writer(env);
+  const set = await usageSettings(env);
   const data = await bodyOf(request);
   if (typeof data.sitting !== 'string' || !SITTING.test(data.sitting)) throw new AppError('bad_request', 'sitting is a random id of 8 to 32 letters and digits');
   if (typeof data.view !== 'string' || !VIEW.test(data.view)) throw new AppError('bad_request', 'view is the name of what is in front');
-  const { platform, version, country, city } = origin(request);
+  if (set.counting === 'off' || set.live === 'off') return json({ ok: true, counted: false }, NO_STORE);
+  const { platform, version, country, city } = origin(request, set);
   usage.writeDataPoint({ indexes: ['pulse'], blobs: [platform, version, country, data.view, data.sitting, city] });
   return json({ ok: true }, NO_STORE);
 }
@@ -270,6 +278,9 @@ export async function rollupNow(request, env, actor, fetcher = fetch) {
  */
 export async function live(request, env, actor, fetcher = fetch) {
   admin(actor);
+  const asked = new URL(request.url).searchParams.get('window');
+  const window = asked === null ? NOW_MINUTES : Number(asked);
+  if (!NOW_CHOICES.includes(window)) throw new AppError('bad_request', `window is one of ${NOW_CHOICES.join(', ')} (minutes)`);
   const ds = dataset(env);
   const recent = `index1 = 'pulse' AND timestamp > now() - INTERVAL '${LIVE_MINUTES}' MINUTE`;
   const [minutes, sittings] = await Promise.all([
@@ -279,7 +290,7 @@ export async function live(request, env, actor, fetcher = fetch) {
   const at = Math.floor(Date.now() / 1000);
   const start = Math.floor(at / 60) * 60 - (LIVE_MINUTES - 1) * 60;
   const per = new Map(minutes.map((r) => [Math.floor(Date.parse(`${String(r.minute).replace(' ', 'T')}Z`) / 1000), Number(r.n)]));
-  const nowOnes = sittings.filter((s) => at - Number(s.last) <= NOW_MINUTES * 60);
+  const nowOnes = sittings.filter((s) => at - Number(s.last) <= window * 60);
   const tally = (rows, field) => {
     const out = new Map();
     for (const r of rows) out.set(String(r[field]), (out.get(String(r[field])) ?? 0) + 1);
@@ -287,6 +298,7 @@ export async function live(request, env, actor, fetcher = fetch) {
   };
   return json({
     at: new Date(at * 1000).toISOString(),
+    window,
     now: nowOnes.length,
     recent: sittings.length,
     minutes: Array.from({ length: LIVE_MINUTES }, (_, i) => per.get(start + i * 60) ?? 0),

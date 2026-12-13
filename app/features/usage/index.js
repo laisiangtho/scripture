@@ -18,7 +18,8 @@
  *              each ended
  *   errors     errors the app met
  *
- * And while the app is in front, once a minute, a pulse: what is in front
+ * And while the app is in front, once a minute (the site's usage.pulse), a
+ * pulse: what is in front
  * (body[data-view]) and the sitting, a random id made when the app starts,
  * held in memory only and gone when it closes.
  *
@@ -26,7 +27,9 @@
  * start of a day (and on coming back to the app on a new day), then begun
  * again. A site that is not there, or a send that fails, keeps the counts
  * for the next day. Nothing is sent while Settings › Send usage counts is
- * off, and what was gathered is dropped when it is turned off.
+ * off, and what was gathered is dropped when it is turned off; nor while
+ * the site's owners turned counting off, nor from a signed-in admin's or
+ * owner's device unless the site counts those (worker/lib/settings.js).
  */
 import { currentLocale } from '../../shell/i18n.js';
 import { counting, USED } from '../../services/used.js';
@@ -36,7 +39,8 @@ const KEY = 'usage';
 const WRITE_DELAY = 3000;
 const LIST_MAX = 20;
 const BOOKS_MAX = 100;
-const PULSE_EVERY = 60000;
+/** The longest a minute's share of time in front can be, whatever the pulse. */
+const GATHER_MOST = 240000;
 const FEATURES = ['search', 'speech', 'parallel', 'note', 'mark', 'ink', 'card'];
 
 /** A day on this device, 2026-12-08. @param {Date} [d] */
@@ -128,14 +132,27 @@ export default {
     const gather = () => {
       if (since === null) return;
       const now = Date.now();
-      counts = { ...counts, seconds: counts.seconds + Math.min(now - since, 2 * PULSE_EVERY) / 1000 };
+      counts = { ...counts, seconds: counts.seconds + Math.min(now - since, GATHER_MOST) / 1000 };
       since = document.visibilityState === 'visible' ? now : null;
       keep();
     };
 
+    /**
+     * Whether this device counts now: the reader's switch, the site's
+     * (an owner may turn counting off), and not the device of a signed-in
+     * admin or owner unless the site counts those too.
+     */
+    const sends = () => {
+      if (!counting() || !account.available) return false;
+      const set = account.usage;
+      if (set.counting === 'off') return false;
+      return !(set.staff !== 'counted' && ['admin', 'owner'].includes(account.member?.role));
+    };
+    const pulses = () => sends() && account.usage.live !== 'off';
+
     let sending = false;
     async function send() {
-      if (!counting()) return;
+      if (!sends()) return;
       if (sending || counts.sent === dayOf() || !account.available) return;
       sending = true;
       gather();
@@ -177,7 +194,7 @@ export default {
     let beat = null;
     let warned = '';
     async function pulse() {
-      if (!counting() || !account.available || document.visibilityState !== 'visible') return;
+      if (!pulses() || document.visibilityState !== 'visible') return;
       gather();
       const view = (document.body.dataset.view || 'reading').replace(/[^a-z0-9:._-]/gi, '').slice(0, 40) || 'reading';
       try {
@@ -189,10 +206,13 @@ export default {
         warned = err.message;
       }
     }
+    const period = () => Math.max(30, Number(account.usage.pulse) || 60) * 1000;
+    let every = 0;
     const beating = (on) => {
       clearInterval(beat);
-      beat = on ? setInterval(pulse, PULSE_EVERY) : null;
-      if (on) pulse();
+      every = period();
+      beat = on && pulses() ? setInterval(pulse, every) : null;
+      if (beat) pulse();
     };
 
     // Turned off: nothing more is sent, and what was gathered goes.
@@ -204,7 +224,12 @@ export default {
     });
 
     // Once the site has answered whether it is there.
-    account.onChange(() => { send(); if (account.available && !beat) beating(document.visibilityState === 'visible'); });
+    // The site answered, or someone signed in or out: what is sent, and how often, may differ.
+    account.onChange(() => {
+      send();
+      const want = pulses() && document.visibilityState === 'visible';
+      if (want !== Boolean(beat) || (beat && every !== period())) beating(want);
+    });
     shell.whenReady(() => { if (account.available) { send(); beating(document.visibilityState === 'visible'); } });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {

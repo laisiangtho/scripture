@@ -81,6 +81,9 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
   let available = null;
   /** Whether the site's contact form takes messages, as last seen. */
   let contactOpen = false;
+  /** How the site's owners set counting (worker/lib/settings.js, usage.*), as last seen. */
+  const USAGE_DEFAULT = Object.freeze({ counting: 'on', live: 'on', pulse: 60, staff: 'skipped' });
+  let usage = USAGE_DEFAULT;
   const listeners = new Set();
 
   const url = (path) => `${apiBase}${path}`;
@@ -122,12 +125,13 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
       const [site, me] = await Promise.all([call('/api/site'), call('/api/me')]);
       providers = Array.isArray(site.signin) ? site.signin : [];
       contactOpen = site.contact === true;
+      usage = site.usage && typeof site.usage === 'object' ? { ...USAGE_DEFAULT, ...site.usage } : USAGE_DEFAULT;
       member = me.member ?? null;
       available = true;
     } catch (err) {
       const silent = (err instanceof AccountError && err.code === 'unavailable') || err instanceof TypeError;
       if (!silent) throw err;
-      available = false; member = null; providers = []; contactOpen = false;
+      available = false; member = null; providers = []; contactOpen = false; usage = USAGE_DEFAULT;
     }
     emit();
     return member;
@@ -140,6 +144,8 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
     get providers() { return providers; },
     /** Whether the site's contact form takes messages. */
     get contactOpen() { return contactOpen; },
+    /** How counting is set for the site: { counting, live, pulse (seconds), staff }. */
+    get usage() { return usage; },
     /** Whether the site has accounts at all; null before the first refresh. */
     get available() { return available; },
     refresh,
@@ -241,8 +247,8 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
     async stats(days = 7) { return call(`/api/stats?days=${days}`); },
     /** Admins and owners: the totals worked out now, rather than at the hour. */
     async rollup() { return call('/api/stats/rollup', { method: 'POST' }); },
-    /** Admins and owners: the last 30 minutes. */
-    async live() { return call('/api/live'); },
+    /** Admins and owners: the last 30 minutes; reading now is a signal within `window` minutes. */
+    async live(window = 3) { return call(`/api/live?window=${window}`); },
     /** The member's own messages, with the answers. */
     async myMessages() { return (await call('/api/messages')).messages; },
     /** The member has read the answers: the count goes. */
