@@ -1010,6 +1010,53 @@ test('the app in a browser', options, async (t) => {
     assert.ok(await page.locator('.tabstrip .tab').count() > 1);
   });
 
+  await t.test('a rail button\'s own menu: its name, what it offers, then the button itself', async () => {
+    const ids = () => page.evaluate(() => [...document.querySelectorAll('.rib[data-command]')].map((b) => b.dataset.command));
+    const menu = page.locator('.popover.menu');
+    // The Library: the translations to read, the one being read marked.
+    const library = page.locator('.rib[data-command="library.open"]');
+    await library.click({ button: 'right' });
+    await menu.locator('.menu-head').waitFor();
+    assert.equal(await menu.locator('.menu-head-name').innerText(), 'Library');
+    const rail = await library.boundingBox();
+    const box = await menu.boundingBox();
+    assert.ok(box.x >= rail.x + rail.width, 'beside the rail, not over it');
+    const reading = menu.locator('.menu-item.is-active');
+    assert.equal(await reading.count(), 1, 'the translation being read is marked');
+    assert.ok(await menu.locator('.menu-item', { hasText: 'Get translations' }).count() + await menu.locator('.menu-item', { hasText: 'All translations' }).count() === 1);
+    assert.equal(await menu.locator('.menu-sep').count(), 1, 'its own rows, then the button\'s');
+    await menu.locator('.menu-item', { hasText: 'Take this off the ribbon' }).waitFor();
+    await page.keyboard.press('Escape');
+
+    // The theme: the three, the one in use marked; choosing one sets it.
+    const theme = page.locator('.rib[data-command="shell.theme"]');
+    await theme.click({ button: 'right' });
+    await menu.locator('.menu-item', { hasText: 'Light' }).click();
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme ?? document.body.dataset.theme), 'light');
+    await theme.click({ button: 'right' });
+    assert.equal(await menu.locator('.menu-item.is-active').innerText(), 'Light');
+    await page.keyboard.press('Escape');
+
+    // Move down, then up again: the order follows.
+    const before = await ids();
+    const first = page.locator(`.rib[data-command="${before[0]}"]`);
+    await first.click({ button: 'right' });
+    // Its own rows may take a moment (the Library asks the database): the menu is its once the name is.
+    await menu.locator('.menu-item', { hasText: 'Move down' }).waitFor();
+    assert.equal(await menu.locator('.menu-item', { hasText: 'Move up' }).count(), 0, 'the top one cannot go up');
+    await menu.locator('.menu-item', { hasText: 'Move down' }).click();
+    assert.deepEqual((await ids()).slice(0, 2), [before[1], before[0]]);
+    await page.locator(`.rib[data-command="${before[0]}"]`).click({ button: 'right' });
+    await menu.locator('.menu-item', { hasText: 'Move up' }).click();
+    assert.deepEqual(await ids(), before);
+
+    // A command with nothing of its own to offer: Open, which runs it.
+    await page.locator('.rib[data-command="search.open"]').click({ button: 'right' });
+    assert.equal(await menu.locator('.menu-head-sub').count(), 1, 'its keys beside its name');
+    await menu.locator('.menu-item', { hasText: 'Open' }).first().click();
+    await page.locator('.search-input, input[type="search"]').first().waitFor();
+  });
+
   await t.test('a pane strip that cannot show every tab hides them and says so', async () => {
     await page.evaluate(() => {
       document.querySelector('.sidebar.left').style.width = '150px';
@@ -1450,6 +1497,57 @@ test('the app in a browser', options, async (t) => {
     assert.ok(!await button.evaluate((n) => n.classList.contains('has-progress')), 'with no ring left behind');
   });
 
+  await t.test('reading aloud: the verse lit, the player at the foot, and on into the next chapter', async () => {
+    const button = page.locator('.rib[data-command="speech.toggle"]');
+    if (!await button.count()) return; // not on this reader's ribbon
+    const player = page.locator('.ra-player');
+    const lit = () => page.evaluate(() => document.querySelector('.verse.is-spoken')?.closest('.vblock')?.dataset.verse ?? null);
+    await button.click();
+    await player.waitFor();
+    await page.waitForFunction(() => document.querySelectorAll('.verse.is-spoken').length === 1);
+    const first = await lit();
+    await page.waitForFunction((was) => document.querySelector('.verse.is-spoken')?.closest('.vblock')?.dataset.verse !== was, first);
+    assert.equal(await page.locator('.verse.is-spoken').count(), 1, 'one verse lit at a time');
+
+    // Over the middle of the text, at its foot.
+    const leaf = await page.locator('.leaf[data-role="primary"]').boundingBox();
+    const box = await player.boundingBox();
+    assert.ok(Math.abs((box.x + box.width / 2) - (leaf.x + leaf.width / 2)) < 2, 'centred on the reading');
+    assert.ok(box.y + box.height <= leaf.y + leaf.height, 'inside it, at the foot');
+
+    // A verse on.
+    const before = Number(await lit());
+    await page.locator('.ra-player .ra-next').click();
+    await page.waitForFunction((n) => Number(document.querySelector('.verse.is-spoken')?.closest('.vblock')?.dataset.verse) > n, before);
+    assert.match(await page.locator('.ra-ref').innerText(), / 1:\d+$/, 'the book in the translation\'s own words, and the verse');
+
+    // The speed, kept.
+    await page.locator('.ra-speed').click();
+    await page.waitForFunction(() => document.querySelector('.ra-speed')?.textContent === '1.25×');
+
+    // Then…: the options. Continue is what it does unless told otherwise.
+    assert.match(await page.locator('.ra-then').innerText(), /^Then .+ 2$/);
+    await page.locator('.ra-then').click();
+    const options = page.locator('.popover.ra-options');
+    await options.waitFor();
+    assert.equal(await options.locator('.ra-choice.is-on b').innerText(), 'Continue');
+    await options.locator('.ra-chip', { hasText: '30 min' }).click();
+    assert.ok(await page.locator('.ra-moon').evaluate((n) => n.classList.contains('is-on')), 'the moon says a sleep timer is set');
+    await page.keyboard.press('Escape');
+
+    // To the last verse, and over the end: Genesis 2, its first verse lit.
+    for (let i = 0; i < 40; i += 1) await page.locator('.ra-player .ra-next').click();
+    await page.waitForFunction(() => / 2:\d+$/.test(document.querySelector('.ra-ref')?.textContent ?? ''), null, { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector('.verse.is-spoken')?.closest('.leaf[data-role="primary"]') !== null);
+    // The page turned with it (the crumbs are drawn a moment after the turn).
+    await page.waitForFunction(() => /(^|\n)2\s*$/.test(document.querySelector('.crumb.is-current, .crumbs')?.innerText ?? ''), null, { timeout: 5000 });
+
+    // Stop: nothing left behind.
+    await page.locator('.ra-player .ra-stop').click();
+    await page.waitForFunction(() => document.querySelector('.ra-player')?.hidden === true);
+    assert.equal(await page.locator('.verse.is-spoken').count(), 0);
+  });
+
   await t.test('the voices on this device are listed only when somebody asks', async () => {
     await page.keyboard.press('Control+p');
     await page.locator('.modal-input').fill('Voices on this device');
@@ -1465,9 +1563,19 @@ test('the app in a browser', options, async (t) => {
     assert.ok(await page.locator('.vx-try').first().count(), 'every voice can be heard');
 
     // The filter narrows it, and nothing of it survives being closed.
-    await page.locator('.vx-tools input[type=search]').fill('nora');
-    await page.waitForTimeout(250);
+    // Typed a letter at a time: the field keeps its place while the list changes.
+    await page.locator('.vx-tools input[type=search]').click();
+    await page.keyboard.type('nora', { delay: 40 });
+    assert.equal(await page.locator('.vx-tools input[type=search]').inputValue(), 'nora');
     assert.equal(await page.locator('.vx-item').count(), 1);
+    await page.locator('.vx-tools input[type=search]').fill('');
+    // One language, from the list of those the device has.
+    const langs = await page.locator('.vx-lang option').allInnerTexts();
+    assert.match(langs[0], /^All languages \(2\)$/);
+    await page.locator('.vx-lang').selectOption({ index: 2 });
+    assert.equal(await page.locator('.vx-group').count(), 1);
+    await page.locator('.vx-lang').selectOption({ index: 0 });
+    assert.equal(await page.locator('.vx-item').count(), 2);
     await page.locator('.tabstrip .tab[data-kind="chapter"]').first().click();
     await page.waitForTimeout(300);
     assert.equal(await page.locator('.vx-list').count(), 0, 'built on demand, and gone with the tab');

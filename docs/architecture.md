@@ -440,7 +440,7 @@ A page that reads settings on every paint cannot repaint while a control on it i
 
 ### 3c-iii. The ribbon is the reader's
 
-What a feature asks for (`ribbon: true`) is only the starting arrangement. `settings.ribbonItems` — a list of command ids, or null for "this build's own" — is what the rail draws once the reader has touched it. A button is dragged up or down the rail to move it and off the rail to remove it (with an undo in the toast that restores the exact order), right-clicked for the rest, and any command in the build can be added by name. The four fixed buttons — go to, the palette, help, theme — stay, because they are how the reader reaches everything else, including the way back from a ribbon they have emptied.
+What a feature asks for (`ribbon: true`) is only the starting arrangement. `settings.ribbonItems` — a list of command ids, or null for "this build's own" — is what the rail draws once the reader has touched it. A button is dragged up or down the rail to move it and off the rail to remove it (with an undo in the toast that restores the exact order), right-clicked for the rest, and any command in the build can be added by name. The right-click menu is in three parts: the command's name and keys; the command's own rows, from its `menu` (a function answering with menu rows, or a promise of them: what the reader is likely to want from it short of opening it); then the button's own rows (move up, move down, take off, add, defaults). A command without a `menu` gets one row that runs it. The four fixed buttons — go to, the palette, help, theme — stay, because they are how the reader reaches everything else, including the way back from a ribbon they have emptied.
 
 Every shell command carries its own icon — the quick switcher and the palette used to share a fallback glyph — and a button can say what is happening: `state()` for something that is on or off, `opens` for something that brings up a document. The Library button is lit while the Library is the tab in front of the reader, the ink button while ink is on.
 
@@ -574,6 +574,32 @@ it is; the rail draws that as a ring round the button, one conic gradient masked
 to the edge, so advancing it costs a single custom property and nothing at all
 when idle. Nothing polls: the feature calls `shell.refreshCommands()` as each
 verse begins.
+
+**The player is there only while a chapter is read** (`features/speech/player.js`).
+The verse being read is lit (`.verse.is-spoken`) and kept in view. On a desktop
+the player floats at the foot of the primary reading pane, centred on it: the
+verse, a verse back, play or pause, a verse on, the speed, "Then …" (what
+happens at the end of the chapter) and a sleep timer, whose options open beside
+it. On a phone the strip over the tab bar stays as it is, and the player stands
+in the top bar in place of the chapter's name (`phone.nowPlaying(el)`), or
+above the strip; which one is kept per device (Settings → Reading) while the
+two are compared. Everything it can do is in a sheet there. The decisions are
+in `core/speechplan.js` (pure, tested): at the end of a chapter stop, continue
+(on into the next chapter, across the end of a book, saying the new chapter's
+name first) or repeat it; the sleep timer (end of chapter, 15, 30, 60 minutes)
+wins over continuing. Speed, the end-of-chapter choice and the phone's place are
+the feature's record (`speech`); the sleep timer is for one sitting. A pause
+ends the verse and a resume says it again, since pausing mid-sentence is not
+dependable on every engine; each utterance is numbered so one cancelled by a
+skip or a stop is not taken for a fault. The screen is kept on while reading
+(Wake Lock, where the browser has it), since a phone that locks stops the voice.
+
+**Whether it can read the text on screen is known before it is pressed.** The
+feature keeps the answer (no engine, no language, no voice for it) and works it
+out again when the translation, the voices or a chosen voice change; its state
+says `unready` (why) and `fix` (the command that shows the voices). The rail
+dims the button and puts the reason in its tooltip; the phone's chapter menu
+shows the reason under the row, ticks nothing, and offers the voices list.
 
 **The voices on the device are a document, built when it is opened.** A desktop
 with the cloud voices installed has well over a hundred, and a list that long on

@@ -1,9 +1,12 @@
 /**
  * Members, for admins and owners.
  *
- *   GET  /api/members?q=&role=&status=&offset=   newest first, 100 a page;
- *        q matches name or email. Each with its providers, linked apps and
- *        last visit; with counts of everyone by level and suspended.
+ *   GET  /api/members?q=&role=&status=&before=&limit=   newest first,
+ *        `limit` (10–100, 50 when not given) a page, the next below `before`
+ *        (the last id shown; a page is found by the id, never by skipping
+ *        rows, so the hundredth page costs what the first does). q matches
+ *        name or email. Each with its providers, linked apps and last visit;
+ *        with counts by level and suspended of those the search matches.
  *   POST /api/members/{id}   { role?, status? }
  *
  * Who may change what (worker/lib/roles.js): an owner gives and takes every
@@ -17,10 +20,11 @@
  * anywhere admins see: only how many there are, once they exist.
  */
 import { AppError } from '../lib/errors.js';
+import { beforeOf, limitOf } from '../lib/paging.js';
 import { body, json } from '../lib/http.js';
 import { atLeast, isRole } from '../lib/roles.js';
 
-const PAGE = 100;
+const PAGE = 50;
 
 /**
  * @param {Request} request
@@ -41,23 +45,26 @@ async function list(request, env) {
   const q = (url.searchParams.get('q') ?? '').trim().toLowerCase().slice(0, 100);
   const role = url.searchParams.get('role') ?? '';
   const status = url.searchParams.get('status') ?? '';
-  const offset = Number(url.searchParams.get('offset') ?? 0);
+  const before = beforeOf(url);
+  const limit = limitOf(url, PAGE);
   if (role && !isRole(role)) throw new AppError('bad_request', `No role ${role}`);
   if (status && status !== 'active' && status !== 'suspended') throw new AppError('bad_request', `No status ${status}`);
-  if (!Number.isInteger(offset) || offset < 0) throw new AppError('bad_request', 'offset is a whole number, 0 or more');
   const { results } = await env.APP.prepare(
     `SELECT u.id, u.name, u.email, u.avatar_url, u.role, u.status, u.created_at, u.seen_at,
             (SELECT group_concat(provider) FROM identities WHERE user_id = u.id) AS providers,
             (SELECT count(*) FROM sessions WHERE user_id = u.id AND device IS NOT NULL AND expires_at > unixepoch()) AS apps
      FROM users u
      WHERE (?1 = '' OR lower(u.name) LIKE '%' || ?1 || '%' OR u.email LIKE '%' || ?1 || '%')
-       AND (?2 = '' OR u.role = ?2) AND (?3 = '' OR u.status = ?3)
-     ORDER BY u.id DESC LIMIT ?4 OFFSET ?5`,
-  ).bind(q, role, status, PAGE + 1, offset).all();
-  const rows = results.slice(0, PAGE).map((r) => ({ ...r, providers: r.providers ? String(r.providers).split(',') : [] }));
-  // How many there are at each level, and suspended, for the filter: of everyone, not of the search.
+       AND (?2 = '' OR u.role = ?2) AND (?3 = '' OR u.status = ?3) AND u.id < ?4
+     ORDER BY u.id DESC LIMIT ?5`,
+  ).bind(q, role, status, before, limit + 1).all();
+  const rows = results.slice(0, limit).map((r) => ({ ...r, providers: r.providers ? String(r.providers).split(',') : [] }));
+  // How many there are at each level, and suspended, for the filter: of those the search matches.
   const counted = /** @type {{ role: string, status: string, n: number }[]} */ (
-    (await env.APP.prepare('SELECT role, status, count(*) AS n FROM users GROUP BY role, status').all()).results
+    (await env.APP.prepare(
+      `SELECT role, status, count(*) AS n FROM users u
+       WHERE (?1 = '' OR lower(u.name) LIKE '%' || ?1 || '%' OR u.email LIKE '%' || ?1 || '%') GROUP BY role, status`,
+    ).bind(q).all()).results
   );
   const counts = { all: 0, owner: 0, admin: 0, member: 0, suspended: 0 };
   for (const c of counted) {
@@ -65,7 +72,7 @@ async function list(request, env) {
     if (c.status === 'suspended') counts.suspended += Number(c.n);
     else if (c.role in counts) counts[/** @type {'owner' | 'admin' | 'member'} */ (c.role)] += Number(c.n);
   }
-  return json({ members: rows, next: results.length > PAGE ? offset + PAGE : null, counts });
+  return json({ members: rows, next: results.length > limit ? rows.at(-1).id : null, counts });
 }
 
 /**

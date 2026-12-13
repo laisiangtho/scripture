@@ -90,6 +90,8 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   // --- elements ---------------------------------------------------------------
 
   const nav = h('header', { class: 'ph-nav' });
+  /** The read-aloud player in the top bar, while there is one (nowPlaying). */
+  let playing = null;
   const rootTitle = h('h1', { class: 'ph-root-title' });
   // Navigation between places, not a tab widget: a landmark of plain buttons,
   // the one in front marked as the current page.
@@ -457,7 +459,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
         : !reading && now !== 'search' ? TABS.find((t) => t.id === now)?.name() ?? '' : '';
     // The page's own button, opposite Back, when it has one (registry.doc's `trail`).
     const trail = paged && typeof doc?.trail === 'function' ? doc.trail() : null;
-    const drawn = reading && tab ? `read|${workspace.primaryName()}|${workspace.bookName(book)}|${workspace.number(chapter)}|${workspace.lang()}|${second() ? 2 : 1}|${state.get().syncScroll ? 'linked' : ''}`
+    const drawn = reading && tab ? `read|${playing ? 'np' : ''}|${workspace.primaryName()}|${workspace.bookName(book)}|${workspace.number(chapter)}|${workspace.lang()}|${second() ? 2 : 1}|${state.get().syncScroll ? 'linked' : ''}`
       : named ? `${paged ? 'page' : 'top'}|${named}|${trail ? `${trail.icon}:${trail.badge ?? 0}` : ''}` : '';
     if (drawn !== nav.dataset.drawn) {
       nav.dataset.drawn = drawn;
@@ -515,7 +517,8 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     place.textContent = `${workspace.bookName(book)} ${workspace.number(chapter)} · ${workspace.primaryName()}`;
     fill(nav,
       glass(navButton(L('cmd.translation'), h('span', { class: 'ph-pill' }, workspace.primaryName()), openTranslations, 'ph-tr')),
-      h('button', {
+      // While a chapter is read aloud, its player may stand here instead (features/speech).
+      playing ?? h('button', {
         class: 'ph-glass ph-where', 'aria-haspopup': 'dialog', lang: workspace.lang(), onclick: openPicker,
         'aria-label': `${workspace.englishRef(book, chapter)} — ${L('mob.books')}`,
       }, h('span', {}, `${workspace.bookName(book)} ${workspace.number(chapter)}`), icon('chev')),
@@ -1095,9 +1098,23 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     const wanted = ['speech.toggle', 'reading.copy', 'composer.open', 'reading.add-pane', ...(second() ? ['reading.sync'] : []), 'reading.translationInfo', 'reading.mode'];
     const commands = wanted.map((id) => registry.commands().find((c) => c.id === id)).filter(Boolean);
     openSheet(`${workspace.bookName(book)} ${workspace.number(chapter)}`, [
-      h('div', { class: 'ph-list' }, commands.map((c) => row({
-        glyph: c.icon ?? 'cmd', title: c.title, chevron: false, check: Boolean(c.state?.()), onclick: () => { closeSheet(); c.run(); },
-      }))),
+      h('div', { class: 'ph-list' }, commands.flatMap((c) => {
+        let said = null;
+        try { said = c.state?.() ?? null; } catch { said = null; }
+        const s = said && typeof said === 'object' ? said : { on: Boolean(said) };
+        // A command that cannot work on this text (reading aloud with no voice
+        // for its language) says why, dimmed, and offers where to look.
+        if (s.unready) {
+          const fix = s.fix ? registry.commands().find((x) => x.id === s.fix) : null;
+          return [
+            h('div', { class: 'ph-row is-unready', role: 'note' },
+              h('span', { class: 'ph-row-ic' }, icon(c.icon ?? 'cmd')),
+              h('span', { class: 'ph-row-t' }, c.title, h('small', {}, s.unready))),
+            ...(fix ? [row({ glyph: fix.icon ?? 'cmd', title: fix.title, onclick: () => { closeSheet(); fix.run(); } })] : []),
+          ];
+        }
+        return [row({ glyph: c.icon ?? 'cmd', title: c.title, chevron: false, check: Boolean(s.on), onclick: () => { closeSheet(); c.run(); } })];
+      })),
       ...group(L('mob.history'), historyRows(6)),
     ]);
   }
@@ -2020,6 +2037,19 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   return {
     /** Whether the phone shell is the one in front. */
     get on() { return on(); },
+    /**
+     * What stands in the top bar in place of the chapter's name while a
+     * chapter is read aloud (features/speech); null gives the name back.
+     * @param {HTMLElement|null} el
+     */
+    nowPlaying(el) {
+      if (playing === el) return;
+      playing = el;
+      nav.dataset.drawn = '';
+      paint();
+    },
+    /** The books and chapters, as the chapter's name in the top bar opens them. */
+    openBooks: () => openPicker(),
     paint,
     openVerse,
     openSheet,

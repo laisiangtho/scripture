@@ -5,7 +5,9 @@
  *                                 anyone; the contact form
  *   GET  /api/messages            a member's own messages, with the answers
  *   POST /api/messages/seen       the member has read the answers
- *   GET  /api/inbox?status=new|read|replied|done|all&before=&q=
+ *   GET  /api/inbox?status=new|read|replied|done|all&before=&q=&limit=
+ *                                 newest first, `limit` (10–100, 30 when not
+ *                                 given) a page, the next below `before`
  *                                 admins and owners
  *   POST /api/inbox/read          admins: every new message marked read
  *   POST /api/inbox/{id}          { status?, note?, answer? }   admins
@@ -28,6 +30,7 @@ import { appOf } from '../lib/app.js';
 import { atLeast } from '../lib/roles.js';
 import { getSetting } from '../lib/settings.js';
 import { currentMember } from '../lib/session.js';
+import { beforeOf, limitOf } from '../lib/paging.js';
 
 export const KINDS = Object.freeze(['feedback', 'question', 'problem', 'translation']);
 export const STATES = Object.freeze(['new', 'read', 'replied', 'done']);
@@ -145,7 +148,8 @@ async function list(request, env) {
   const url = new URL(request.url);
   const status = url.searchParams.get('status') ?? 'new';
   if (status !== 'all' && !STATES.includes(status)) throw new AppError('bad_request', `status must be one of ${STATES.join(', ')} or all`);
-  const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
+  const before = beforeOf(url);
+  const limit = limitOf(url, PAGE_SIZE);
   const q = (url.searchParams.get('q') ?? '').normalize('NFC').trim();
   if (q.length > 100) throw new AppError('bad_request', 'q is longer than 100 characters');
   const like = q ? `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : '';
@@ -156,13 +160,13 @@ async function list(request, env) {
             u.name AS member, a.name AS handled_by
      FROM messages m LEFT JOIN users u ON u.id = m.user_id LEFT JOIN users a ON a.id = m.handled_by
      WHERE ${match} AND (?2 = 'all' OR m.status = ?2) AND m.id < ?3 ORDER BY m.id DESC LIMIT ?4`,
-  ).bind(like, status, before, PAGE_SIZE + 1).all();
+  ).bind(like, status, before, limit + 1).all();
   const { results: counted } = await env.APP.prepare(
     `SELECT m.status, count(*) AS n FROM messages m LEFT JOIN users u ON u.id = m.user_id WHERE ${match} GROUP BY m.status`,
   ).bind(like).all();
   const counts = Object.fromEntries(STATES.map((s) => [s, 0]));
   for (const r of counted) counts[String(r.status)] = Number(r.n);
-  return json({ messages: results.slice(0, PAGE_SIZE).map((r) => ({ ...r, answer_seen: Boolean(r.answer_seen) })), more: results.length > PAGE_SIZE, counts }, NO_STORE);
+  return json({ messages: results.slice(0, limit).map((r) => ({ ...r, answer_seen: Boolean(r.answer_seen) })), more: results.length > limit, counts }, NO_STORE);
 }
 
 /**
