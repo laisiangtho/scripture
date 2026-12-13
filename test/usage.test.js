@@ -172,7 +172,7 @@ test('the statistics: for admins, by day and in all, with the period before', as
   assert.deepEqual(s.totals, { devices: 55, chapters: 300, downloads: 4, translations: 1, newDevices: 6, minutes: 900, sittings: 0, errors: 0 });
   assert.deepEqual(s.previous, { devices: 20, chapters: 0, downloads: 0, newDevices: 0, minutes: 0 });
   assert.equal(s.daily.length, 7);
-  assert.deepEqual(s.daily.at(-1), { day: day(0), devices: { android: 40, ios: 10, web: 0, desktop: 0 }, chapters: 300, versions: [45, 5, 0] });
+  assert.deepEqual(s.daily.at(-1), { day: day(0), devices: { android: 40, ios: 10, web: 0, desktop: 0 }, chapters: 300, newDevices: 6, sittings: 0, minutes: 900, downloads: 4, versions: [45, 5, 0] });
   assert.deepEqual(s.adoption, ['26.12.08.224', '26.12.08.223']);
   assert.deepEqual(s.reading.map((r) => r.key), ['tedim1977', 'kjv1611']);
   assert.deepEqual(s.countries, [{ key: 'MM', n: 30 }]);

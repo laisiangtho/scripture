@@ -53,7 +53,7 @@ function site(page, { member, inbox = [], mine = [], people = null }) {
     if (path === '/api/stats') {
       const days = Number(url.searchParams.get('days'));
       const day = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
-      const daily = Array.from({ length: days }, (_, i) => ({ day: day(days - 1 - i), devices: { android: 20 + i, ios: 10, web: 5, desktop: i % 2 }, chapters: 300 + i, versions: [30 + i, Math.max(0, 6 - i), 2] }));
+      const daily = Array.from({ length: days }, (_, i) => ({ day: day(days - 1 - i), devices: { android: 20 + i, ios: 10, web: 5, desktop: i % 2 }, chapters: 300 + i, newDevices: i % 3, sittings: 50 + i * 3, minutes: 500 + i * 20, downloads: 4 + (i % 4), versions: [30 + i, Math.max(0, 6 - i), 2] }));
       state.statsAsked.push(days);
       return answer({
         days, from: day(days - 1), to: day(0),
@@ -206,7 +206,7 @@ test('the Workspace on a phone, for an admin', { skip: !(await available()) }, a
     await row.waitFor();
     assert.equal(await row.locator('.wk-badge').innerText(), '2');
     await row.tap();
-    await page.locator('.wk-page.is-overview .wk-tile').first().waitFor();
+    await page.locator('.wk-page.is-overview .wk-kpi').first().waitFor();
     assert.equal(await page.locator('.wk-titles h1').innerText(), 'Overview');
     assert.equal(await page.locator('.ph-nav .ph-trail-btn .ph-badge').innerText(), '2', 'the unread count on the menu button, top right');
     assert.equal(await page.locator('.wk-menu-btn').isVisible(), false, 'the page\'s own button is the bar\'s on a phone');
@@ -275,7 +275,7 @@ test('the Workspace on the desktop: a button of the rail, once an admin is signe
   await button.waitFor();
   assert.equal(await button.locator('use').getAttribute('href'), '#i-briefcase', 'its own icon, not the Settings one');
   await button.click();
-  await page.locator('.wk-page.is-overview .wk-tile').first().waitFor();
+  await page.locator('.wk-page.is-overview .wk-kpi').first().waitFor();
   await shot(page, 'workspace-desktop');
   // One slim bar, as Projects and Cards have: Workspace / the section, which opens the menu.
   assert.equal(await page.locator('.wk-crumb').isVisible(), false, 'the bar says where, not a crumb over a title');
@@ -294,10 +294,17 @@ test('the Workspace on the desktop: a button of the rail, once an admin is signe
   assert.match(await page.locator('.wk-now-chart .wk-readout').innerText(), new RegExp(`${5 + ((3 * 5) % 9)} reading`), 'the minute pointed at');
   // The counts the app now sends, each where it is read.
   const text = await page.locator('.wk-counts').textContent();
-  for (const want of ['New devices', 'Reading time', 'Reading by hour', 'How regular', 'Where the time goes', 'Books read most', 'John', 'What is used', 'Read aloud', 'Countries', 'Not known', 'Cities', 'Mandalay, Myanmar', 'eBible.org · refused to web pages', 'Errors, by version']) {
+  for (const want of ['New devices', 'Sittings', 'Reading time', 'Reading by hour', 'Busiest:', 'How regular', 'Where the time goes', 'Books read most', 'John', 'What is used', 'Read aloud', 'Where readers are', 'Not known', 'Cities', 'Mandalay, Myanmar', 'eBible.org · refused to web pages', 'Errors the app met']) {
     assert.ok(text.includes(want), `the Overview has "${want}"`);
   }
   assert.equal(await page.locator('.wk-hours i').count(), 24, 'a bar an hour');
+  // Sections of cards, each card titled and saying what it counts.
+  assert.deepEqual(await page.locator('.wk-section').evaluateAll((els) => els.map((e) => e.dataset.section)), ['now', 'readers', 'reading', 'health']);
+  assert.equal(await page.locator('.wk-counts .wk-card:not(.wk-kpi)').evaluateAll((els) => els.filter((e) => !e.querySelector('.wk-card-t') || !e.querySelector('.wk-card-sub')).length), 0, 'every card: a title and what it counts');
+  assert.equal(await page.locator('.wk-kpi .wk-spark').count(), 6, 'the numbers with their days\' line');
+  const devices = await page.locator('[data-card="devices"]').boundingBox();
+  const places = await page.locator('[data-card="places"]').boundingBox();
+  assert.ok(Math.abs(devices.y - places.y) < 2 && Math.abs(devices.height - places.height) < 2, 'side by side, the same height');
   assert.equal(await page.locator('.wk-adopt-day').count(), 7, 'the versions, day by day');
   await page.locator('.wk-grid > .wk-card').last().scrollIntoViewIfNeeded();
   await shot(page, 'workspace-desktop-lower');
@@ -306,20 +313,22 @@ test('the Workspace on the desktop: a button of the rail, once an admin is signe
   await page.locator('.wk-custom-card', { hasText: 'Books read most' }).locator('input').uncheck();
   await page.waitForFunction(() => !document.querySelector('.wk-grid [data-card="books"]'));
   for (let i = 0; i < 10; i += 1) {
-    const first = await page.locator('.wk-grid > .wk-card').first().getAttribute('data-card');
+    const first = await page.locator('[data-section="readers"] .wk-grid > .wk-card').first().getAttribute('data-card');
     if (first === 'languages') break;
-    await page.locator('.wk-custom-card', { hasText: 'Languages and members' }).getByRole('button', { name: /up/ }).click();
+    await page.locator('.wk-custom-card', { hasText: 'Interface languages' }).getByRole('button', { name: /up/ }).click();
     await page.waitForTimeout(150);
   }
-  assert.equal(await page.locator('.wk-grid > .wk-card').first().getAttribute('data-card'), 'languages', 'moved to the front');
+  assert.equal(await page.locator('[data-section="readers"] .wk-grid > .wk-card').first().getAttribute('data-card'), 'languages', 'moved to the front of its section');
+  await page.locator('.wk-custom-section[data-section="health"] .wk-custom-sub input').uncheck();
+  await page.waitForFunction(() => !document.querySelector('.wk-counts [data-section="health"]'));
   await page.locator('.wk-custom-field', { hasText: 'Time zone' }).locator('select').selectOption('UTC');
-  await page.locator('.wk-card[data-card="hours"] .wk-card-note', { hasText: 'in UTC' }).waitFor();
+  await page.locator('.wk-card[data-card="hours"] .wk-card-sub', { hasText: 'in UTC' }).waitFor();
   await page.locator('.wk-custom-field', { hasText: 'Reading now' }).locator('select').selectOption('5');
   await page.waitForFunction(() => document.querySelector('.wk-custom-field:nth-child(3) select')?.value === '5');
   assert.equal(await page.locator('.wk-custom').isVisible(), true, 'the panel stays open as it is drawn again');
   await shot(page, 'workspace-arrange');
   const kept = await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('laisiangtho:workspace:overview:')))));
-  assert.deepEqual([kept.hidden, kept.order[0], kept.zone, kept.window], [['books'], 'languages', 'UTC', 5]);
+  assert.deepEqual([kept.hidden, kept.sections.readers[0], kept.zone, kept.window], [['books', 'health'], 'languages', 'UTC', 5]);
   assert.ok(state.liveWindows.includes(5), 'the Now card asks with the window chosen');
   await page.locator('.wk-custom .wk-text-btn', { hasText: 'Back to the usual' }).click();
   await page.locator('.wk-grid [data-card="books"]').waitFor();
@@ -338,7 +347,8 @@ test('the Workspace on the desktop: a button of the rail, once an admin is signe
   await shot(page, 'workspace-menu-desktop');
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('.wk-menu').isVisible(), false, 'Escape closes the menu');
-  await page.locator('.wk-tile-inbox').click();
+  await page.locator('.wk-switch').click();
+  await page.locator('.wk-menu [role="menuitem"]', { hasText: 'Inbox' }).click();
   await page.locator('.wk-page.is-inbox .wk-pane-empty').waitFor();
   assert.equal(await page.locator('.wk-list-col').isVisible(), true, 'wide: the list beside the pane');
   assert.equal(await page.locator('.wk-list-col input[type="search"]').isVisible(), true, 'its search at the head of the list');

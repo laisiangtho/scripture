@@ -2251,23 +2251,7 @@ body:not([data-phone]) .wk-plain.wk-wide { max-width: none; }
 .wk-wide .tools-fields { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 body:not([data-phone]) .wk-loading { padding: 22px 28px; }
 /* The Overview: numbers across, the chart and its lists beside it, the rest along the foot. */
-body:not([data-phone]) .wk-overview { gap: 0; min-height: 100%; }
-body:not([data-phone]) .wk-counts { gap: 0; flex: 1 0 auto; }
-body:not([data-phone]) .wk-now { padding: 20px 28px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: none; }
-/* The cards as one surface, ruled between them rather than boxed. */
-body:not([data-phone]) .wk-grid { gap: 0; border-bottom: 1px solid var(--border); }
-body:not([data-phone]) .wk-grid > .wk-card { box-shadow: inset -1px 0 0 var(--border), inset 0 -1px 0 var(--border); }
-body:not([data-phone]) .wk-grid > .wk-card:not(.is-big) h2 { font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text-muted); }
-body:not([data-phone]) .wk-grid > .is-wide .wk-bars { height: 220px; }
-body:not([data-phone]) .wk-custom { padding: 20px 28px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: none; }
-body:not([data-phone]) .wk-tiles { display: flex; gap: 0; border-bottom: 1px solid var(--border); }
-body:not([data-phone]) .wk-tile { flex: 1 1 0; min-width: 0; padding: 20px 28px; border: 0; border-radius: 0; background: none; }
-body:not([data-phone]) .wk-tile + .wk-tile { border-inline-start: 1px solid var(--border); }
 body:not([data-phone]) button.wk-tile:hover { background: var(--bg-hover); }
-body:not([data-phone]) .wk-tile b { font-size: 32px; font-weight: 650; letter-spacing: -.02em; }
-body:not([data-phone]) .wk-tile-inbox { background: none; }
-body:not([data-phone]) .wk-card { padding: 20px 28px; border: 0; border-radius: 0; background: none; }
-.wk-h2-next { margin-top: 10px !important; padding-top: 16px; border-top: 1px solid var(--border); }
 /* The Inbox: the list (its search and states at its head) and the message, to the edges. */
 body:not([data-phone]) .wk-inbox { display: flex; height: 100%; min-height: 0; border: 0; border-radius: 0; background: none; }
 body:not([data-phone]) .wk-list-col { flex: 0 0 var(--wk-list-w, 360px); width: var(--wk-list-w, 360px); min-height: 0; border-inline-end: 1px solid var(--border); }
@@ -2339,19 +2323,42 @@ span.wk-crumb { cursor: default; }
 .wk-period button[aria-pressed="true"] { background: var(--bg-hover); color: var(--text-normal); font-weight: 650; }
 
 /* The Overview */
-.wk-overview { display: flex; flex-direction: column; gap: 12px; }
-.wk-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
-.wk-tile, .wk-card { border: 1px solid var(--border); border-radius: 14px; background: var(--bg-secondary); }
-.wk-tile { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; color: var(--text-normal); font: inherit; text-align: start; }
-button.wk-tile { cursor: pointer; }
-.wk-tile-label { color: var(--text-muted); font-size: 13px; }
-.wk-tile b { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
-.wk-tile-under { color: var(--text-muted); font-size: 12px; }
-.wk-tile-inbox { background: var(--accent-fade); border-color: var(--accent-line); }
-.wk-tile-inbox .wk-tile-label, .wk-tile-inbox .wk-tile-under { color: var(--accent-2); }
 .wk-up { color: #2f9e68; } .wk-down { color: var(--c-red); }
-.wk-card { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; min-width: 0; }
-.wk-card h2 { margin: 0; font-size: 15px; font-weight: 600; }
+/* The Overview: sections of cards on a twelve-column grid. A card takes
+   --span columns where there is room (small 3, medium 4 or 6, large 8);
+   cards in a row share its height; a narrow page puts one card on a line,
+   the small ones two to a line. */
+.wk-overview { display: flex; flex-direction: column; gap: 26px; max-width: 1400px; margin: 0 auto; width: 100%; box-sizing: border-box; }
+body:not([data-phone]) .wk-overview { padding: 22px 28px 28px; }
+.wk-counts { display: flex; flex-direction: column; gap: 26px; }
+.wk-section { display: flex; flex-direction: column; gap: 12px; }
+.wk-section-h { display: flex; align-items: center; gap: 12px; margin: 0; color: var(--text-muted); font: 600 12px/1 var(--font-ui); letter-spacing: .08em; text-transform: uppercase; }
+.wk-section-h::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.wk-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-flow: dense; gap: 14px; }
+.wk-grid > .wk-card { grid-column: span var(--span, 4); }
+.wk-grid > .is-tall { grid-row: span 2; }
+.wk-grid > [data-card="devices"] .wk-bars { height: 200px; }
+@media (max-width: 1100px) { .wk-grid > .wk-card { grid-column: span 6; } .wk-grid > .wk-card[style*="--span: 8"] { grid-column: span 12; } }
+@media (max-width: 720px) { .wk-grid > .wk-card { grid-column: span 12; } .wk-grid > .wk-kpi { grid-column: span 6; } .wk-grid > .is-tall { grid-row: auto; } }
+.wk-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 18px 20px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-secondary); box-sizing: border-box; }
+.wk-card-t { margin: 0; font-size: 15px; font-weight: 600; }
+.wk-card-sub { margin: -6px 0 2px; color: var(--text-muted); font-size: 12.5px; }
+.wk-card-foot { margin: auto 0 0; padding-top: 4px; color: var(--text-muted); font-size: 12px; }
+.wk-card-next { margin: 6px 0 0; color: var(--text-muted); font: 600 11.5px/1.2 var(--font-ui); letter-spacing: .05em; text-transform: uppercase; }
+.wk-card-next + * { margin-top: -2px; }
+/* A number card: the number, the days' line, how it changed. */
+.wk-kpi { gap: 8px; }
+.wk-kpi .wk-card-t { color: var(--text-muted); font-size: 13.5px; font-weight: 500; }
+.wk-kpi-n { font-size: 30px; font-weight: 700; letter-spacing: -.02em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.wk-kpi-under { color: var(--text-muted); font-size: 12.5px; }
+.wk-spark { display: block; width: 100%; height: 26px; overflow: visible; }
+.wk-spark polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.wk-pairs b.wk-down { color: var(--c-red, #e5484d); }
+.wk-now { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.wk-now-h { display: flex; align-items: center; gap: 8px; }
+.wk-custom { gap: 14px; }
+.wk-custom-sections { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px 28px; align-items: start; }
+.wk-custom-section .wk-custom-sub label { display: flex; align-items: center; gap: 10px; }
 .wk-bars { height: 150px; display: flex; align-items: flex-end; gap: 6px; border-bottom: 1px solid var(--border); }
 .wk-bars.is-numbered { height: 168px; padding-top: 18px; box-sizing: border-box; }
 .wk-bar { flex: 1; height: 100%; display: flex; align-items: flex-end; min-width: 2px; cursor: default; }
@@ -2388,9 +2395,7 @@ button.wk-tile { cursor: pointer; }
 .wk-foot { margin: 4px 0 0; }
 
 /* The Overview's Now card: the last 30 minutes, asked again every 30 seconds. */
-.wk-now { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .wk-now-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.wk-now-h { display: flex; align-items: center; gap: 8px; font-size: 12px !important; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text-muted); }
 .wk-now-dot { display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--c-green, #3fb97a); animation: wk-beat 2s ease-in-out infinite; }
 @keyframes wk-beat { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .wk-now-dot { animation: none; } }
@@ -2422,20 +2427,14 @@ button.wk-tile { cursor: pointer; }
 :is(.wk-adopt-day, .wk-legend) .is-v3 { background: #2bb0b3; }
 :is(.wk-adopt-day, .wk-legend) .is-v4 { background: #e0a04a; }
 :is(.wk-adopt-day, .wk-legend) .is-vrest { background: #7a7a7a; }
-.wk-counts { display: flex; flex-direction: column; gap: 12px; }
-/* The cards, in the order each admin chose: the devices chart two wide where there is room. */
-.wk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
-.wk-grid > .is-wide { grid-column: span 2; }
-@media (max-width: 700px) { .wk-grid > .is-wide { grid-column: auto; } }
 /* Arranging the Overview. */
-.wk-custom { gap: 14px; }
 .wk-custom[hidden] { display: none; }
 .wk-custom-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
 .wk-custom-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
 .wk-custom-field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--text-muted); }
 .wk-custom-field .fd-select { height: 36px; }
 .wk-custom-sub { margin: 4px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text-muted); }
-.wk-custom-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-width: 520px; }
+.wk-custom-cards { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; }
 .wk-custom-card { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; border-bottom: 1px solid var(--border); }
 .wk-custom-card label { display: flex; align-items: center; gap: 10px; font-size: 13.5px; min-width: 0; }
 .wk-custom-move { display: flex; gap: 2px; }

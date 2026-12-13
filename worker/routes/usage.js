@@ -218,6 +218,11 @@ export async function stats(request, env, actor) {
       day,
       devices: Object.fromEntries(PLATFORMS.map((p) => [p, of('devices', p)])),
       chapters: of('chapters'),
+      // For the trend lines under the Overview's numbers.
+      newDevices: PLATFORMS.reduce((a, p) => a + of('new', p), 0),
+      sittings: of('sittings'),
+      minutes: of('minutes'),
+      downloads: rows.filter((r) => r.metric === 'download').reduce((a, r) => a + Number(r.n), 0),
       versions: [...top.map((v) => of('version', v)), all - top.reduce((a, v) => a + of('version', v), 0)],
     };
   });
