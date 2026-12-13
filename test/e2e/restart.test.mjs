@@ -188,6 +188,27 @@ test('the app across a restart', options, async (t) => {
     assert.ok(await inkAt(again.x + 60, again.y - 2) > 0, 'and there after a restart');
   });
 
+  await t.test('storage the system closed under the app (a phone back from the background) is opened again, and nothing is lost', async () => {
+    const before = (await stored()).theme;
+    // The next transaction finds its connection closing, as a phone leaves it.
+    await page.evaluate(() => {
+      const made = IDBDatabase.prototype.transaction;
+      let once = true;
+      IDBDatabase.prototype.transaction = function transaction(...args) {
+        if (once) { once = false; this.close(); throw new DOMException('Failed to execute transaction on IDBDatabase: The database connection is closing.', 'InvalidStateError'); }
+        return made.apply(this, args);
+      };
+    });
+    await page.keyboard.press('Control+p');
+    await page.locator('.modal-input').fill('Theme');
+    await page.waitForTimeout(250);
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(800);
+    const after = (await stored()).theme;
+    assert.notEqual(after, before, 'the change was saved on a new connection');
+    assert.equal(await page.locator('.toast.is-error, .toast[data-kind="error"]').count(), 0, 'and nobody was told it was not');
+  });
+
   await t.test('nothing went wrong on the way', () => {
     assert.deepEqual(app.problems, []);
   });
