@@ -2194,7 +2194,10 @@ label.set-row:hover { background: var(--bg-hover); }
 .wk-who-text b { font-weight: 600; }
 .wk-owner { color: var(--accent-2); font-weight: 600; }
 .wk-suspended { margin-inline-start: 8px; color: var(--c-red); font-size: var(--fs-ui-s); }
-.wk-col-act { text-align: end; white-space: nowrap; }
+.wk-col-act { text-align: end; white-space: nowrap; width: 1%; }
+.wk-table :is(th, td).wk-col-level { text-align: center; }
+.wk-col-seen.is-now { color: var(--c-green, #2e9d55); font-weight: 500; }
+.wk-more-btn { width: 32px; height: 32px; }
 .wk-col-act > * + * { margin-inline-start: 6px; }
 .wk-levels .wk-count { margin-inline-start: 5px; }
 @container (max-width: 760px) { .wk-col-signin, .wk-col-joined, .wk-col-apps { display: none; } }

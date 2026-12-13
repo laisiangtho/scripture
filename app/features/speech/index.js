@@ -77,10 +77,15 @@ export default {
       const { translation } = state.get();
       if (!translation) return { identify: '', tag: '', name: '' };
       const meta = await store.getMeta(translation);
+      // A language's text may list its other names ("Tedim, Zolai, Chin"):
+      // a message names it once, by the first, beside the translation's name,
+      // so it is plain which text it is about.
+      const named = String(meta.info.language.text || meta.info.language.code).split(',')[0].trim();
       return {
         identify: translation,
         tag: toTag(meta.info.language.code),
-        name: meta.info.language.text || meta.info.language.code,
+        name: named,
+        translation: meta.info.shortname || meta.info.name || translation,
       };
     }
 
@@ -109,7 +114,7 @@ export default {
       if (!available()) return L('err.noSpeech');
       const about = at ?? await subject();
       if (!about.tag) return L('hint.noLang');
-      if (!voiceFor(about)) return L('hint.noVoice', { lang: about.name });
+      if (!voiceFor(about)) return L('hint.noVoice', { lang: about.name, tr: about.translation });
       return '';
     }
 
@@ -580,7 +585,7 @@ export default {
         note.hidden = !none;
         if (none) {
           fill(note,
-            h('p', {}, L('hint.noVoice', { lang: about.name })),
+            h('p', {}, L('hint.noVoice', { lang: about.name, tr: about.translation })),
             h('button', { class: 'btn', onclick: () => pickVoice({ all: true }).catch((err) => shell.notify(err.message, 'error')) }, icon('voice'), L('cmd.voiceAny')));
         }
       }

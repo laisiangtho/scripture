@@ -28,6 +28,7 @@ import { avatar } from '../../shell/avatar.js';
 import { PROVIDER_NAMES } from '../../shell/signin.js';
 import { h, fill } from '../../shell/dom.js';
 import { icon } from '../../shell/icons.js';
+import { openMenu } from '../../shell/menu.js';
 import { L, currentLocale, locales, when as dates } from '../../shell/i18n.js';
 import { toolsPane } from '../tools/page.js';
 
@@ -603,7 +604,7 @@ export default {
       settingSwitch(end, 'signup.open', ['ws.signupsOpen', 'ws.signupsClosed']);
       const rows = h('tbody');
       const more = pager(() => load(true));
-      const head = (key) => h('th', { scope: 'col', class: `wk-col-${key}` }, L(`ws.col.${key}`));
+      const head = (key) => h('th', { scope: 'col', class: `wk-col-${key}`, title: key === 'apps' ? L('ws.col.appsHint') : null }, L(`ws.col.${key}`));
       fill(el, h('div', { class: 'wk-table-wrap' },
         h('table', { class: 'wk-table' },
           h('thead', {}, h('tr', {}, head('name'), head('level'), head('signin'), head('apps'), head('joined'), head('seen'), h('th', { scope: 'col', class: 'wk-col-act', 'aria-label': L('ws.col.act') }))),
@@ -703,15 +704,30 @@ export default {
         controls.push(h('select', { class: 'acct-role-pick', 'aria-label': L('acct.level'), onchange: (e) => act({ role: e.currentTarget.value }) },
           ROLES.map((r) => h('option', { value: r, selected: r === m.role }, L(`acct.role.${r}`)))));
       }
+      const level = controls.shift() ?? h('span', { class: m.role === 'owner' ? 'wk-owner' : '' }, L(`acct.role.${m.role}`));
+      // What can be done to a member is behind one button, not a red one on
+      // every row: suspending is rare, and a row of them is a row of chances
+      // to press the wrong one. It still asks before it acts.
+      const rows = [];
+      if (m.email) rows.push({ id: 'mail', title: L('ws.mailTo'), sub: m.email, icon: 'mail', run: () => { window.location.href = `mailto:${m.email}`; } });
       if (!self && (actor.role === 'owner' || m.role === 'member')) {
-        controls.push(m.status === 'suspended'
-          ? h('button', { class: 'btn small', onclick: () => act({ status: 'active' }) }, L('acct.reinstate'))
-          : h('button', { class: 'btn small danger', onclick: async () => {
+        rows.push(m.status === 'suspended'
+          ? { id: 'reinstate', title: L('acct.reinstate'), icon: 'undo', run: () => act({ status: 'active' }) }
+          : { id: 'suspend', title: `${L('acct.suspend')}…`, icon: 'x', run: async () => {
             if (!await shell.confirm({ title: L('acct.suspendTitle', { name: m.name }), body: L('acct.suspendBody'), confirm: L('acct.suspend'), danger: true })) return;
             act({ status: 'suspended' });
-          } }, L('acct.suspend')));
+          } });
       }
-      const level = !self && actor.role === 'owner' ? controls.shift() : h('span', { class: m.role === 'owner' ? 'wk-owner' : '' }, L(`acct.role.${m.role}`));
+      if (rows.length) {
+        controls.push(h('button', {
+          class: 'wk-icon-btn wk-more-btn', type: 'button', 'aria-haspopup': 'menu', title: L('ws.memberMore', { name: m.name }), 'aria-label': L('ws.memberMore', { name: m.name }),
+          onclick: (e) => openMenu(e.currentTarget, [{ kind: 'head', title: m.name }, ...rows]),
+        }, icon('more')));
+      }
+      // When they last used the site or an app (kept to within five minutes by the Worker).
+      const seenAgo = m.seen_at ? Date.now() / 1000 - m.seen_at : null;
+      const seen = seenAgo === null ? '' : seenAgo < 600 ? L('ws.seenNow') : dates.ago(m.seen_at * 1000);
+      const apps = Array.isArray(m.apps) ? m.apps : [];
       return h('tr', { class: m.status === 'suspended' ? 'is-suspended' : '' },
         h('td', { class: 'wk-col-name' }, h('span', { class: 'wk-who' },
           avatar(m, 'acct-avatar small'),
@@ -720,9 +736,9 @@ export default {
             m.email ? h('span', { class: 'acct-sub' }, m.email) : null))),
         h('td', { class: 'wk-col-level' }, level, m.status === 'suspended' ? h('span', { class: 'wk-suspended' }, L('acct.suspended')) : null),
         h('td', { class: 'wk-col-signin' }, m.providers.map((p) => PROVIDER_NAMES[p] ?? p).join(', ')),
-        h('td', { class: 'wk-col-apps' }, nf(m.apps ?? 0)),
-        h('td', { class: 'wk-col-joined' }, m.created_at ? dates.date(m.created_at * 1000) : ''),
-        h('td', { class: 'wk-col-seen' }, m.seen_at ? dates.ago(m.seen_at * 1000) : ''),
+        h('td', { class: 'wk-col-apps', title: apps.length ? '' : L('ws.noApps') }, apps.length ? apps.map((a) => L(`ws.app.${a}`)).join(', ') : '—'),
+        h('td', { class: 'wk-col-joined', title: m.created_at ? dates.dateTime(m.created_at * 1000) : '' }, m.created_at ? dates.date(m.created_at * 1000) : ''),
+        h('td', { class: `wk-col-seen${seenAgo !== null && seenAgo < 600 ? ' is-now' : ''}`, title: m.seen_at ? dates.dateTime(m.seen_at * 1000) : '' }, seen),
         h('td', { class: 'wk-col-act' }, ...controls));
     }
 

@@ -70,7 +70,7 @@ function site(page, { member, inbox = [], mine = [], people = null }) {
     if (path === '/api/ping') { state.pings.push(request.postDataJSON()); return answer({ ok: true }); }
     if (path === '/api/settings') return answer({ settings: [{ key: 'signup.open', value: 'on', about: 'New accounts.' }, { key: 'contact.open', value: 'on', about: 'The contact form.' }] });
     if (path === '/api/members') {
-      const people = state.people ?? [{ ...state.member, status: 'active', providers: ['google'], apps: 1, seen_at: 1765000000 }];
+      const people = state.people ?? [{ ...state.member, status: 'active', providers: ['google'], apps: ['android'], seen_at: 1765000000 }];
       const limit = Number(url.searchParams.get('limit') || 50);
       const before = Number(url.searchParams.get('before') || Infinity);
       state.asked.push({ limit, before });
@@ -301,7 +301,7 @@ test('the Workspace on the desktop: a button of the rail, once an admin is signe
 test('Members and the Inbox come a page at a time: what fits, then more as the end comes into view', { skip: !(await available()) }, async (t) => {
   const app = await launch();
   const { page } = app;
-  const people = Array.from({ length: 140 }, (_, i) => ({ id: 1000 - i, name: `Person ${1000 - i}`, email: `p${i}@example.com`, avatar: null, role: i ? 'member' : 'owner', status: 'active', providers: ['google'], apps: 0, created_at: 1765000000, seen_at: 1765000000 }));
+  const people = Array.from({ length: 140 }, (_, i) => ({ id: 1000 - i, name: `Person ${1000 - i}`, email: `p${i}@example.com`, avatar: null, role: i ? 'member' : 'owner', status: 'active', providers: ['google'], apps: [], created_at: 1765000000, seen_at: 1765000000 }));
   const inbox = Array.from({ length: 75 }, (_, i) => ({ id: 500 - i, created_at: 1765100000 - i * 60, kind: 'feedback', body: `Message ${500 - i}`, reply_to: null, page: null, lang: 'en', app: null, status: 'new', note: null, member: 'Cing', answer: null }));
   const state = site(page, { member: { ...MEMBER, id: 1000, role: 'owner' }, people, inbox });
   t.after(() => app.close());

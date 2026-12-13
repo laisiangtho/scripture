@@ -5,7 +5,9 @@
  *        `limit` (10–100, 50 when not given) a page, the next below `before`
  *        (the last id shown; a page is found by the id, never by skipping
  *        rows, so the hundredth page costs what the first does). q matches
- *        name or email. Each with its providers, linked apps and last visit;
+ *        name or email. Each with its providers, the kinds of app signed in
+ *        as them (ios, android, desktop; a list, each once) and when they were
+ *        last seen (any request, brought up to date at most every 5 minutes);
  *        with counts by level and suspended of those the search matches.
  *   POST /api/members/{id}   { role?, status? }
  *
@@ -52,13 +54,18 @@ async function list(request, env) {
   const { results } = await env.APP.prepare(
     `SELECT u.id, u.name, u.email, u.avatar_url, u.role, u.status, u.created_at, u.seen_at,
             (SELECT group_concat(provider) FROM identities WHERE user_id = u.id) AS providers,
-            (SELECT count(*) FROM sessions WHERE user_id = u.id AND device IS NOT NULL AND expires_at > unixepoch()) AS apps
+            (SELECT group_concat(DISTINCT device) FROM sessions WHERE user_id = u.id AND device IS NOT NULL AND expires_at > unixepoch()) AS apps
      FROM users u
      WHERE (?1 = '' OR lower(u.name) LIKE '%' || ?1 || '%' OR u.email LIKE '%' || ?1 || '%')
        AND (?2 = '' OR u.role = ?2) AND (?3 = '' OR u.status = ?3) AND u.id < ?4
      ORDER BY u.id DESC LIMIT ?5`,
   ).bind(q, role, status, before, limit + 1).all();
-  const rows = results.slice(0, limit).map((r) => ({ ...r, providers: r.providers ? String(r.providers).split(',') : [] }));
+  const rows = results.slice(0, limit).map((r) => ({
+    ...r,
+    providers: r.providers ? String(r.providers).split(',') : [],
+    // The apps signed in as this member, by kind (ios, android, desktop), each once.
+    apps: r.apps ? String(r.apps).split(',').sort() : [],
+  }));
   // How many there are at each level, and suspended, for the filter: of those the search matches.
   const counted = /** @type {{ role: string, status: string, n: number }[]} */ (
     (await env.APP.prepare(

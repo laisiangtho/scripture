@@ -140,6 +140,54 @@ test('the app across a restart', options, async (t) => {
     await page.waitForSelector('.ink-layer', { timeout: 5000 });
   });
 
+  await t.test('a line of ink stays on the words it was drawn under, when the column moves and after a restart', async () => {
+    const layer = page.locator('.ink-layer');
+    await layer.waitFor();
+    const under = async (n) => page.evaluate((v) => { const r = document.querySelector(`.leaf[data-role="primary"] .vblock[data-verse="${v}"] .verse`).getBoundingClientRect(); return { x: r.left, y: r.bottom, w: r.width }; }, n);
+    // A line drawn under the start of verse 3.
+    const at = await under(3);
+    await page.mouse.move(at.x + 10, at.y - 2);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 120, at.y - 2, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    /** How much ink there is in a small box at a point on the page. */
+    const inkAt = (x, y) => page.evaluate(([px, py]) => {
+      const c = document.querySelector('.ink-layer');
+      const r = c.getBoundingClientRect();
+      const k = c.width / r.width;
+      const data = c.getContext('2d').getImageData(Math.round((px - r.left) * k) - 4, Math.round((py - r.top) * k) - 4, 8, 8).data;
+      let n = 0;
+      for (let i = 3; i < data.length; i += 4) if (data[i] > 0) n += 1;
+      return n;
+    }, [x, y]);
+    assert.ok(await inkAt(at.x + 60, at.y - 2) > 0, 'drawn where the pointer went');
+    const kept = await page.evaluate(async () => new Promise((done) => {
+      const open = indexedDB.open('lai-siangtho');
+      open.onsuccess = () => {
+        const get = open.result.transaction('records').objectStore('records').get('ink');
+        get.onsuccess = () => done(get.result);
+      };
+    }));
+    const strokes = Object.values(kept?.value ?? kept ?? {}).flat();
+    assert.ok(strokes.some((s) => s.verse === '3'), 'pinned to verse 3');
+
+    // The column moves (the books sidebar opened beside it): the line goes with the verse.
+    await page.setViewportSize({ width: 1500, height: 800 });
+    await page.keyboard.press('Control+b');
+    await page.waitForTimeout(600);
+    const moved = await under(3);
+    assert.notEqual(Math.round(moved.x), Math.round(at.x), 'the text did move');
+    assert.ok(await inkAt(moved.x + 60, moved.y - 2) > 0, 'the line is still under verse 3');
+    assert.equal(await inkAt(at.x + 60, at.y - 2) > 0 && Math.abs(moved.x - at.x) > 20, false, 'and not left where the verse was');
+
+    await restart();
+    await page.locator('.ink-layer').waitFor();
+    await page.waitForTimeout(400);
+    const again = await under(3);
+    assert.ok(await inkAt(again.x + 60, again.y - 2) > 0, 'and there after a restart');
+  });
+
   await t.test('nothing went wrong on the way', () => {
     assert.deepEqual(app.problems, []);
   });

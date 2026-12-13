@@ -8,7 +8,7 @@ import { test } from 'node:test';
 
 import worker from '../worker/index.js';
 import { memberFor } from '../worker/routes/auth.js';
-import { startSession } from '../worker/lib/session.js';
+import { startDeviceSession, startSession } from '../worker/lib/session.js';
 import { d1 } from './d1.js';
 
 const SITE = 'https://beta.laisiangtho.com';
@@ -154,4 +154,27 @@ test('the lists come a page at a time: as many as asked, the next below the last
   const rest = await get(`/api/inbox?limit=10&before=${first.messages.at(-1).id}`);
   assert.deepEqual(rest.messages.map((m) => m.body), ['note 1', 'note 0']);
   assert.equal(rest.more, false);
+});
+
+test('a member is seen when they use the site, not only when they sign in; their apps are listed by kind', async () => {
+  const env = envOf();
+  const { admin, member, as } = await people(env);
+  const cookie = await as(admin);
+  await startDeviceSession(env, member, 'android');
+  await startDeviceSession(env, member, 'android');
+  await startDeviceSession(env, member, 'ios');
+  // Signed in two days ago, and reading since.
+  env.APP.raw.exec(`UPDATE users SET seen_at = unixepoch() - 172800 WHERE id = ${admin}`);
+  await call(env, '/api/me', { headers: { cookie } });
+  const seen = () => env.APP.raw.prepare(`SELECT seen_at FROM users WHERE id = ${admin}`).get().seen_at;
+  const now = Math.floor(Date.now() / 1000);
+  assert.ok(Math.abs(seen() - now) <= 2, 'brought up to date by the request');
+  // Within five minutes, a request does not write it again.
+  env.APP.raw.exec(`UPDATE users SET seen_at = unixepoch() - 60 WHERE id = ${admin}`);
+  await call(env, '/api/me', { headers: { cookie } });
+  assert.ok(now - seen() >= 59, 'not written on every request');
+
+  const { members } = await (await call(env, '/api/members', { headers: { cookie } })).json();
+  assert.deepEqual(members.find((m) => m.id === member).apps, ['android', 'ios'], 'each kind once');
+  assert.deepEqual(members.find((m) => m.id === admin).apps, []);
 });

@@ -67,6 +67,9 @@ export function sessionToken(request) {
   return bearer ? bearer[1] : readCookie(request, SESSION_COOKIE);
 }
 
+/** How stale last seen may get before a request brings it up to date (seconds). */
+export const SEEN_EVERY = 300;
+
 /**
  * The member signed in, or null: no token, an unknown or expired session, or
  * a suspended member.
@@ -78,10 +81,18 @@ export async function currentMember(request, env) {
   const token = sessionToken(request);
   if (!token) return null;
   const row = await env.APP.prepare(
-    `SELECT u.id, u.name, u.email, u.avatar_url, u.role FROM sessions s JOIN users u ON u.id = s.user_id
+    `SELECT u.id, u.name, u.email, u.avatar_url, u.role, u.seen_at FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.id_hash = ?1 AND s.expires_at > unixepoch() AND u.status = 'active'`,
   ).bind(await sha256hex(token)).first();
-  return /** @type {Member | null} */ (row);
+  if (!row) return null;
+  // Last seen is when the member last used the site or an app, not when they
+  // last signed in (a session lasts weeks). Written at most once in SEEN_EVERY
+  // seconds, so a member reading is not a write on every request.
+  if (!row.seen_at || Number(row.seen_at) < Date.now() / 1000 - SEEN_EVERY) {
+    await env.APP.prepare('UPDATE users SET seen_at = unixepoch() WHERE id = ?1').bind(row.id).run();
+  }
+  const { seen_at: _seen, ...member } = row;
+  return /** @type {Member} */ (member);
 }
 
 /**
