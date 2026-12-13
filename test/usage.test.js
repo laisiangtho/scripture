@@ -295,3 +295,15 @@ test('live: "reading now" within the window the Overview asks for', async () => 
     globalThis.fetch = real;
   }
 });
+
+test('beta and live count together: the site of the counts is USAGE_SITE where set', async () => {
+  const { siteOf } = await import('../worker/lib/usage-rollup.js');
+  assert.equal(siteOf({ ENV_NAME: 'beta', USAGE_SITE: 'live' }), 'live');
+  assert.equal(siteOf({ ENV_NAME: 'beta' }), 'beta');
+  assert.throws(() => siteOf({ ENV_NAME: 'staging' }), /not local, beta or live/);
+  const toml = (await import('node:fs')).readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
+  const beta = toml.slice(toml.indexOf('[env.beta]'), toml.indexOf('[env.live]'));
+  assert.match(beta, /USAGE_SITE = "live"/);
+  assert.match(beta, /dataset = "laisiangtho_live"/);
+  assert.doesNotMatch(beta, /\[env\.beta\.triggers\]/, 'the totals are worked out once, by live');
+});

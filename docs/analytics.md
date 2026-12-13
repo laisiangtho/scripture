@@ -40,11 +40,13 @@ app ──ping / pulse──▶ Worker ──writeDataPoint──▶ Analytics E
 ```
 
 - **Analytics Engine** takes every ping and pulse as it comes, so the
-  database is not written per device. Datasets: `laisiangtho_beta`,
-  `laisiangtho_live` (`laisiangtho_local` for `wrangler dev`). Another
-  project on the same Cloudflare account uses datasets of its own name; they
-  never mix.
-- **The rollup** works out the day's totals once an hour (and yesterday's
+  database is not written per device. beta and live count together: both
+  Workers write to the dataset `laisiangtho_live` and keep their totals
+  under the site `live` (`USAGE_SITE`), so both Overviews show the same
+  numbers, wherever a reader came in (`laisiangtho_local` is for
+  `wrangler dev`). Another project on the same Cloudflare account uses
+  datasets of its own name; they never mix.
+- **The rollup** (live's Worker; beta has no trigger) works out the day's totals once an hour (and yesterday's
   again in the first three hours after midnight UTC) and writes to
   `usage_daily` only the totals that grew: a few hundred rows a day, however
   many devices. A total is never lowered. An admin can run it at once from
@@ -95,7 +97,8 @@ rollup and the Now card say so; the counts are still written.
 
 Migration `0004_usage_by_site.sql` adds `usage_daily` (copying the counts
 in `daily_counts`, which came through the beta Worker) and `usage_rollups`;
-`0005_usage_city.sql` lets `usage_daily` keep cities.
+`0005_usage_city.sql` lets `usage_daily` keep cities; `0006_usage_together.sql`
+adds the totals kept under beta to live's.
 `daily_counts` stays until master runs this code, so a Worker still on the
 older code keeps working.
 

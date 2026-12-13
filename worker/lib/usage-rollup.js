@@ -133,10 +133,14 @@ export async function rollup(env, { now = new Date(), fetcher = fetch } = {}) {
   }
 }
 
-/** The site's name as usage_daily has it. @param {{ ENV_NAME?: string }} env */
+/**
+ * The site whose counts these are, as usage_daily has it: USAGE_SITE where
+ * set (beta and live both count as live), else the Worker's own.
+ * @param {{ ENV_NAME?: string, USAGE_SITE?: string }} env
+ */
 export function siteOf(env) {
-  const site = env.ENV_NAME ?? '';
-  if (!['local', 'beta', 'live'].includes(site)) throw new Error(`ENV_NAME "${site}" is not local, beta or live (wrangler.toml)`);
+  const site = env.USAGE_SITE ?? env.ENV_NAME ?? '';
+  if (!['local', 'beta', 'live'].includes(site)) throw new Error(`USAGE_SITE or ENV_NAME "${site}" is not local, beta or live (wrangler.toml)`);
   return site;
 }
 
