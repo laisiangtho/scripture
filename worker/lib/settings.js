@@ -22,7 +22,59 @@ export const SETTINGS = {
     valid: (v) => v === 'on' || v === 'existing' || v === 'off',
     about: 'Sign in with Apple: on; existing (members who already use Apple still sign in with it; no new Apple accounts or links); off (not offered). Needs the Apple configuration (docs/accounts.md).',
   },
+  // Counting use (docs/analytics.md). The apps read these from GET /api/site
+  // at their next start; the site honours them at once.
+  'usage.counting': {
+    fallback: 'on',
+    valid: (v) => v === 'on' || v === 'off',
+    about: 'Whether the app\'s own counts are taken at all. Off, the site takes nothing and the apps stop sending.',
+  },
+  'usage.live': {
+    fallback: 'on',
+    valid: (v) => v === 'on' || v === 'off',
+    about: 'The once-a-minute signal behind the Now card. Off, only the daily counts are taken.',
+  },
+  'usage.pulse': {
+    fallback: '60',
+    valid: (v) => v === '30' || v === '60' || v === '120',
+    about: 'How often an app in front sends its signal, in seconds. Faster is livelier and writes more.',
+  },
+  'usage.staff': {
+    fallback: 'skipped',
+    valid: (v) => v === 'skipped' || v === 'counted',
+    about: 'Whether the devices of signed-in admins and owners are counted. Skipped keeps testing out of the numbers.',
+  },
+  'usage.city': {
+    fallback: 'on',
+    valid: (v) => v === 'on' || v === 'off',
+    about: 'Whether the city Cloudflare estimates is kept with the counts. Off, only the country.',
+  },
+  'usage.keep': {
+    fallback: 'forever',
+    valid: (v) => v === 'forever' || v === '2y' || v === '1y',
+    about: 'How long the daily totals are kept. The signals themselves go after three months.',
+  },
 };
+
+/**
+ * The counting settings in one read, as the routes that take counts need
+ * them on every request.
+ * @param {{ APP: D1Database }} env
+ * @returns {Promise<{ counting: string, live: string, pulse: string, staff: string, city: string, keep: string }>}
+ */
+export async function usageSettings(env) {
+  const { results } = await env.APP.prepare("SELECT key, value FROM settings WHERE key LIKE 'usage.%'").all();
+  const stored = new Map(results.map((r) => [r.key, r.value]));
+  const out = {};
+  for (const [key, known] of Object.entries(SETTINGS)) {
+    if (!key.startsWith('usage.')) continue;
+    const raw = stored.get(key);
+    const value = raw === undefined ? known.fallback : JSON.parse(raw);
+    if (!known.valid(value)) throw new AppError('internal', `Setting ${key} holds ${raw}, which it does not accept`);
+    out[key.slice(6)] = value;
+  }
+  return /** @type {any} */ (out);
+}
 
 /** @param {{ APP: D1Database }} env @param {string} key */
 export async function getSetting(env, key) {

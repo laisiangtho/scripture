@@ -120,8 +120,8 @@ test('the guide', options, async (t) => {
     await page.waitForTimeout(250);
     await page.keyboard.press('Enter');
     await page.waitForSelector('.settings');
+    // Clicking scrolls the row into view, and waits again if Settings repaints under it.
     const row = page.locator('.set-row', { hasText: 'Learned from' });
-    await row.scrollIntoViewIfNeeded();
     await row.locator('button', { hasText: 'Forget' }).click();
     await page.locator('.scrim:not([hidden]) .btn', { hasText: 'Forget' }).click();
     await page.waitForTimeout(400);

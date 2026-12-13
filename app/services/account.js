@@ -81,8 +81,9 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
   let available = null;
   /** Whether the site's contact form takes messages, as last seen. */
   let contactOpen = false;
-  /** Whether the law where the reader is asks for consent before analytics; null until the site says. */
-  let consentRequired = null;
+  /** How the site's owners set counting (worker/lib/settings.js, usage.*), as last seen. */
+  const USAGE_DEFAULT = Object.freeze({ counting: 'on', live: 'on', pulse: 60, staff: 'skipped' });
+  let usage = USAGE_DEFAULT;
   const listeners = new Set();
 
   const url = (path) => `${apiBase}${path}`;
@@ -124,13 +125,13 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
       const [site, me] = await Promise.all([call('/api/site'), call('/api/me')]);
       providers = Array.isArray(site.signin) ? site.signin : [];
       contactOpen = site.contact === true;
-      consentRequired = site.consent !== false;
+      usage = site.usage && typeof site.usage === 'object' ? { ...USAGE_DEFAULT, ...site.usage } : USAGE_DEFAULT;
       member = me.member ?? null;
       available = true;
     } catch (err) {
       const silent = (err instanceof AccountError && err.code === 'unavailable') || err instanceof TypeError;
       if (!silent) throw err;
-      available = false; member = null; providers = []; contactOpen = false; consentRequired = null;
+      available = false; member = null; providers = []; contactOpen = false; usage = USAGE_DEFAULT;
     }
     emit();
     return member;
@@ -143,8 +144,8 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
     get providers() { return providers; },
     /** Whether the site's contact form takes messages. */
     get contactOpen() { return contactOpen; },
-    /** Whether analytics waits for the reader's yes where they are (worker/lib/consent.js); null before the site answered. */
-    get consentRequired() { return consentRequired; },
+    /** How counting is set for the site: { counting, live, pulse (seconds), staff }. */
+    get usage() { return usage; },
     /** Whether the site has accounts at all; null before the first refresh. */
     get available() { return available; },
     refresh,
@@ -228,13 +229,26 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
     /**
      * The day's count of use (worker/routes/usage.js), sent without the
      * session, so it cannot be told whose it is.
-     * @param {{ chapters: number, reading: string[], downloads: string[], lang: string }} counts
+     * @param {object} counts  as features/usage gathers them
      */
     async ping(counts) {
       await call('/api/ping', { method: 'POST', headers: JSON_TYPE, body: JSON.stringify(counts) }, { anonymous: true });
     },
+    /**
+     * What is in front, once a minute while the app is: with the sitting, a
+     * random id held in memory for as long as the app is open. Sent without
+     * the session, as the daily count is.
+     * @param {{ view: string, sitting: string }} pulse
+     */
+    async pulse(pulse) {
+      await call('/api/pulse', { method: 'POST', headers: JSON_TYPE, body: JSON.stringify(pulse) }, { anonymous: true });
+    },
     /** Admins and owners: the statistics for the last `days` days. */
     async stats(days = 7) { return call(`/api/stats?days=${days}`); },
+    /** Admins and owners: the totals worked out now, rather than at the hour. */
+    async rollup() { return call('/api/stats/rollup', { method: 'POST' }); },
+    /** Admins and owners: the last 30 minutes; reading now is a signal within `window` minutes. */
+    async live(window = 3) { return call(`/api/live?window=${window}`); },
     /** The member's own messages, with the answers. */
     async myMessages() { return (await call('/api/messages')).messages; },
     /** The member has read the answers: the count goes. */

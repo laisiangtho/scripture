@@ -23,6 +23,7 @@ import {
   parseTemplate, readTemplateFile, resizeFrame, snapLines, snapTo,
 } from '../../core/card.js';
 import { downloadJson, pickJson } from '../../services/transfer.js';
+import { used } from '../../services/used.js';
 import { fill, h, keepPlace, themeValue as tone } from '../../shell/dom.js';
 import { icon } from '../../shell/icons.js';
 import { openMenu } from '../../shell/menu.js';
@@ -277,7 +278,7 @@ export default {
       id: 'card.verse',
       title: L('cmd.card'),
       icon: 'card',
-      run: guard((p) => makeCard(p)),
+      run: guard((p) => { used('feature', 'card'); return makeCard(p); }),
     });
 
     registry.command({
@@ -287,6 +288,7 @@ export default {
       needsChapter: true,
       run: guard(() => {
         const { book, chapter } = state.get();
+        used('feature', 'card');
         return makeCard({ book, chapter, verse: 1, to: null });
       }),
     });

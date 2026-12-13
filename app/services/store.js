@@ -42,6 +42,20 @@ const SCAN_PAGE = 100;
  */
 export async function openStore({ name = DB_NAME, onLost = null } = {}) {
   if (typeof indexedDB === 'undefined') throw new Error('IndexedDB is not available in this environment');
+  const store = new TranslationStore(() => connect(name, store, onLost));
+  await store.ready();
+  return store;
+}
+
+/**
+ * One connection to the database. A connection the system closes (a phone
+ * suspending the app takes its storage connections away; so can a browser
+ * reclaiming space) is not the end of storage: the store opens another the
+ * next time it is used (TranslationStore#tx). Only a newer version of the app
+ * opening the database elsewhere is reported, since that one cannot be
+ * reopened from here.
+ */
+async function connect(name, store, onLost) {
   const db = await new Promise((resolve, reject) => {
     const req = indexedDB.open(name, DB_VERSION);
     req.onupgradeneeded = () => {
@@ -78,9 +92,9 @@ export async function openStore({ name = DB_NAME, onLost = null } = {}) {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(storageError(req.error));
   });
-  db.onversionchange = () => { db.close(); onLost?.('A newer version of this app opened in another window.'); };
-  db.onclose = () => onLost?.('The browser closed this app\'s storage.');
-  return new TranslationStore(db);
+  db.onversionchange = () => { db.close(); store.lost(); onLost?.('A newer version of this app opened in another window.'); };
+  db.onclose = () => store.closed(db);
+  return db;
 }
 
 /** Delete everything this app has stored. The caller reloads afterwards. */
@@ -106,21 +120,50 @@ export function storageError(err) {
 }
 
 class TranslationStore {
-  #db;
+  /** @type {IDBDatabase | null} */
+  #db = null;
+  /** @type {Promise<IDBDatabase> | null} */
+  #opening = null;
+  #open;
+  #gone = false;
 
-  constructor(db) {
-    this.#db = db;
+  /** @param {() => Promise<IDBDatabase>} open */
+  constructor(open) {
+    this.#open = open;
+  }
+
+  /** The first connection, made before the store is handed out. */
+  async ready() {
+    await this.#connection();
+  }
+
+  /** Called when the system closes this connection: the next use opens another. */
+  closed(db) {
+    if (this.#db === db) this.#db = null;
+  }
+
+  /** A newer version of the app has the database: nothing here can reopen it. */
+  lost() {
+    this.#gone = true;
+    this.#db = null;
+  }
+
+  async #connection() {
+    if (this.#db) return this.#db;
+    if (this.#gone) throw new Error('A newer version of this app opened in another window. Reload to use it.');
+    this.#opening ??= this.#open().then((db) => { this.#db = db; return db; }).finally(() => { this.#opening = null; });
+    return this.#opening;
   }
 
   /** Installed translations, without the chapter text. */
   async list() {
-    const all = await request(this.#tx('translations').objectStore('translations').getAll());
+    const all = await request((await this.#tx('translations')).objectStore('translations').getAll());
     return all.map(({ identify, version, info, bytes, installedAt, stats, diagnostics, source, overlays }) => (
       { identify, version, info, bytes, installedAt, stats: stats ?? null, diagnostics: diagnostics ?? null, source: source ?? null, overlays: overlays ?? {} }));
   }
 
   async getMeta(identify) {
-    const meta = await request(this.#tx('translations').objectStore('translations').get(identify));
+    const meta = await request((await this.#tx('translations')).objectStore('translations').get(identify));
     if (!meta) throw new Error(`translation ${identify} is not installed`);
     return meta;
   }
@@ -138,7 +181,7 @@ class TranslationStore {
    * @returns {Promise<Record<string, object> | null>}
    */
   async getChapter(identify, book, chapter, { markup = false } = {}) {
-    const rec = await request(this.#tx('chapters').objectStore('chapters').get([identify, book, chapter]));
+    const rec = await request((await this.#tx('chapters')).objectStore('chapters').get([identify, book, chapter]));
     if (!rec) return null;
     return markup ? rec.verses : plainVerses(rec.verses);
   }
@@ -160,7 +203,7 @@ class TranslationStore {
   async install(parsed, { bytes, source = null, overlays = {} }) {
     const { identify } = parsed.meta;
     const found = parsed.diagnostics ?? [];
-    const tx = this.#tx(['translations', 'chapters'], 'readwrite');
+    const tx = (await this.#tx(['translations', 'chapters'], 'readwrite'));
     const chapters = tx.objectStore('chapters');
     // Array keys sort after numbers, so [identify, []] is greater than every
     // [identify, book, chapter]; the range covers exactly this translation.
@@ -198,19 +241,19 @@ class TranslationStore {
 
   /** A lexicon this device has already fetched, or null. */
   async getLexicon(id) {
-    const row = await request(this.#tx('lexicon').objectStore('lexicon').get(id));
+    const row = await request((await this.#tx('lexicon')).objectStore('lexicon').get(id));
     return row?.entries ?? null;
   }
 
   async putLexicon(id, entries, meta = {}) {
-    const tx = this.#tx('lexicon', 'readwrite');
+    const tx = (await this.#tx('lexicon', 'readwrite'));
     tx.objectStore('lexicon').put({ id, entries, ...meta, fetchedAt: new Date().toISOString() });
     await done(tx);
   }
 
   /** What is held, for the settings page: which lexicons, and how big. */
   async lexicons() {
-    const all = await request(this.#tx('lexicon').objectStore('lexicon').getAll());
+    const all = await request((await this.#tx('lexicon')).objectStore('lexicon').getAll());
     return all.map(({ id, entries, bytes, fetchedAt }) => (
       { id, count: Object.keys(entries ?? {}).length, bytes: bytes ?? 0, fetchedAt }));
   }
@@ -221,24 +264,24 @@ class TranslationStore {
    * catalog store beside the catalog, under `source:<id>`.
    */
   async sourceList(id) {
-    const row = await request(this.#tx('catalog').objectStore('catalog').get(`source:${id}`));
+    const row = await request((await this.#tx('catalog')).objectStore('catalog').get(`source:${id}`));
     return row ? { rows: row.rows, fetchedAt: row.fetchedAt } : null;
   }
 
   async putSourceList(id, rows) {
-    const tx = this.#tx('catalog', 'readwrite');
+    const tx = (await this.#tx('catalog', 'readwrite'));
     tx.objectStore('catalog').put({ id: `source:${id}`, rows, fetchedAt: new Date().toISOString() });
     await done(tx);
   }
 
   /** Every downloaded guide file: { path, sha, lang, topic, entries, modified, fetchedAt }. */
   async guideFiles() {
-    return request(this.#tx('guide').objectStore('guide').getAll());
+    return request((await this.#tx('guide')).objectStore('guide').getAll());
   }
 
   /** Put these guide files and take those paths away, in one transaction. */
   async changeGuideFiles({ put = [], remove = [] } = {}) {
-    const tx = this.#tx('guide', 'readwrite');
+    const tx = (await this.#tx('guide', 'readwrite'));
     const files = tx.objectStore('guide');
     for (const row of put) files.put(row);
     for (const path of remove) files.delete(path);
@@ -247,29 +290,29 @@ class TranslationStore {
 
   /** Every interface language kept here: { code, name, english, forms, review, version, strings, fetchedAt }. */
   async locales() {
-    return request(this.#tx('locales').objectStore('locales').getAll());
+    return request((await this.#tx('locales')).objectStore('locales').getAll());
   }
 
   async putLocale(record) {
-    const tx = this.#tx('locales', 'readwrite');
+    const tx = (await this.#tx('locales', 'readwrite'));
     tx.objectStore('locales').put(record);
     await done(tx);
   }
 
   async clearGuideFiles() {
-    const tx = this.#tx('guide', 'readwrite');
+    const tx = (await this.#tx('guide', 'readwrite'));
     tx.objectStore('guide').clear();
     await done(tx);
   }
 
   async removeLexicon(id) {
-    const tx = this.#tx('lexicon', 'readwrite');
+    const tx = (await this.#tx('lexicon', 'readwrite'));
     tx.objectStore('lexicon').delete(id);
     await done(tx);
   }
 
   async remove(identify) {
-    const tx = this.#tx(['translations', 'chapters', 'lemmas'], 'readwrite');
+    const tx = (await this.#tx(['translations', 'chapters', 'lemmas'], 'readwrite'));
     tx.objectStore('chapters').delete(IDBKeyRange.bound([identify], [identify, []]));
     tx.objectStore('translations').delete(identify);
     tx.objectStore('lemmas').delete(identify);
@@ -280,7 +323,7 @@ class TranslationStore {
 
   /** Every study data set on this device, without its data. */
   async studySets() {
-    return request(this.#tx('study').objectStore('study').getAll());
+    return request((await this.#tx('study')).objectStore('study').getAll());
   }
 
   /**
@@ -291,7 +334,7 @@ class TranslationStore {
    * @param {Record<string, unknown>} parts its data by part
    */
   async putStudySet(meta, parts) {
-    const tx = this.#tx(['study', 'studyrows'], 'readwrite');
+    const tx = (await this.#tx(['study', 'studyrows'], 'readwrite'));
     tx.objectStore('studyrows').delete(IDBKeyRange.bound([meta.id], [meta.id, []]));
     tx.objectStore('study').put(meta);
     for (const [part, data] of Object.entries(parts)) tx.objectStore('studyrows').put({ id: meta.id, part, data });
@@ -300,11 +343,11 @@ class TranslationStore {
 
   /** One part of a set's data, or null. */
   async studyPart(id, part) {
-    return (await request(this.#tx('studyrows').objectStore('studyrows').get([id, part])))?.data ?? null;
+    return (await request((await this.#tx('studyrows')).objectStore('studyrows').get([id, part])))?.data ?? null;
   }
 
   async removeStudySet(id) {
-    const tx = this.#tx(['study', 'studyrows'], 'readwrite');
+    const tx = (await this.#tx(['study', 'studyrows'], 'readwrite'));
     tx.objectStore('studyrows').delete(IDBKeyRange.bound([id], [id, []]));
     tx.objectStore('study').delete(id);
     await done(tx);
@@ -312,36 +355,36 @@ class TranslationStore {
 
   /** A translation's gathered Strong's numbers, or null: { identify, stamp, index }. */
   async getLemmas(identify) {
-    return (await request(this.#tx('lemmas').objectStore('lemmas').get(identify))) ?? null;
+    return (await request((await this.#tx('lemmas')).objectStore('lemmas').get(identify))) ?? null;
   }
 
   /** `stamp` says which install of the translation the index was built from. */
   async putLemmas(identify, stamp, index) {
-    const tx = this.#tx('lemmas', 'readwrite');
+    const tx = (await this.#tx('lemmas', 'readwrite'));
     tx.objectStore('lemmas').put({ identify, stamp, index });
     await done(tx);
   }
 
   /** @returns {Promise<{ raw: unknown, fetchedAt: string } | null>} */
   async getCatalog() {
-    const rec = await request(this.#tx('catalog').objectStore('catalog').get('current'));
+    const rec = await request((await this.#tx('catalog')).objectStore('catalog').get('current'));
     return rec ? { raw: rec.raw, fetchedAt: rec.fetchedAt } : null;
   }
 
   /** What the catalog repository has to lay over its translations, as last fetched: { strongs, refs } raw indexes. */
   async getOverlayIndex() {
-    const rec = await request(this.#tx('catalog').objectStore('catalog').get('overlays'));
+    const rec = await request((await this.#tx('catalog')).objectStore('catalog').get('overlays'));
     return rec ? rec.raw : null;
   }
 
   async putOverlayIndex(raw) {
-    const tx = this.#tx('catalog', 'readwrite');
+    const tx = (await this.#tx('catalog', 'readwrite'));
     tx.objectStore('catalog').put({ id: 'overlays', raw, fetchedAt: new Date().toISOString() });
     await done(tx);
   }
 
   async putCatalog(raw, fetchedAt = new Date().toISOString()) {
-    const tx = this.#tx('catalog', 'readwrite');
+    const tx = (await this.#tx('catalog', 'readwrite'));
     tx.objectStore('catalog').put({ id: 'current', raw, fetchedAt });
     await done(tx);
   }
@@ -385,7 +428,7 @@ class TranslationStore {
     for (;;) {
       if (carryOn && !carryOn()) return;
       const page = IDBKeyRange.bound(lower, range.upper, lowerOpen, range.upperOpen);
-      const records = await request(this.#tx('chapters').objectStore('chapters').getAll(page, SCAN_PAGE));
+      const records = await request((await this.#tx('chapters')).objectStore('chapters').getAll(page, SCAN_PAGE));
       for (const record of records) {
         if (carryOn && !carryOn()) return;
         visit(record);
@@ -400,20 +443,20 @@ class TranslationStore {
   /** Notes and bookmarks: small records, read whole and filtered by the caller. */
   async annotations() {
     const [notes, marks] = await Promise.all([
-      request(this.#tx('notes').objectStore('notes').getAll()),
-      request(this.#tx('marks').objectStore('marks').getAll()),
+      request((await this.#tx('notes')).objectStore('notes').getAll()),
+      request((await this.#tx('marks')).objectStore('marks').getAll()),
     ]);
     return { notes, marks };
   }
 
   async putAnnotation(kind, record) {
-    const tx = this.#tx(kind, 'readwrite');
+    const tx = (await this.#tx(kind, 'readwrite'));
     tx.objectStore(kind).put(record);
     await done(tx);
   }
 
   async deleteAnnotation(kind, id) {
-    const tx = this.#tx(kind, 'readwrite');
+    const tx = (await this.#tx(kind, 'readwrite'));
     tx.objectStore(kind).delete(id);
     await done(tx);
   }
@@ -427,7 +470,7 @@ class TranslationStore {
    * @param {{ remove?: string[], put?: object[] }} change
    */
   async replaceAnnotations(kind, { remove = [], put = [] }) {
-    const tx = this.#tx(kind, 'readwrite');
+    const tx = (await this.#tx(kind, 'readwrite'));
     const os = tx.objectStore(kind);
     for (const id of remove) os.delete(id);
     for (const record of put) os.put(record);
@@ -436,7 +479,7 @@ class TranslationStore {
 
   /** Bulk replace used by import; existing records with the same id are overwritten. */
   async mergeAnnotations({ notes = [], marks = [] }) {
-    const tx = this.#tx(['notes', 'marks'], 'readwrite');
+    const tx = (await this.#tx(['notes', 'marks'], 'readwrite'));
     for (const note of notes) tx.objectStore('notes').put(note);
     for (const mark of marks) tx.objectStore('marks').put(mark);
     await done(tx);
@@ -444,14 +487,14 @@ class TranslationStore {
 
   /** @returns {Promise<object|null>} raw settings; validation belongs to the caller */
   async getSettings() {
-    const rec = await request(this.#tx('settings').objectStore('settings').get('current'));
+    const rec = await request((await this.#tx('settings')).objectStore('settings').get('current'));
     if (!rec) return null;
     const { id, ...settings } = rec;
     return settings;
   }
 
   async putSettings(settings) {
-    const tx = this.#tx('settings', 'readwrite');
+    const tx = (await this.#tx('settings', 'readwrite'));
     tx.objectStore('settings').put({ id: 'current', ...settings });
     await done(tx);
   }
@@ -462,24 +505,37 @@ class TranslationStore {
    * @returns {Promise<Record<string, unknown>>} every record, by key
    */
   async records() {
-    const all = await request(this.#tx('records').objectStore('records').getAll());
+    const all = await request((await this.#tx('records')).objectStore('records').getAll());
     return Object.fromEntries(all.map(({ id, value }) => [id, value]));
   }
 
   async putRecord(id, value) {
-    const tx = this.#tx('records', 'readwrite');
+    const tx = (await this.#tx('records', 'readwrite'));
     tx.objectStore('records').put({ id, value });
     await done(tx);
   }
 
   async deleteRecord(id) {
-    const tx = this.#tx('records', 'readwrite');
+    const tx = (await this.#tx('records', 'readwrite'));
     tx.objectStore('records').delete(id);
     await done(tx);
   }
 
-  #tx(names, mode = 'readonly') {
-    return this.#db.transaction(names, mode);
+  /**
+   * A transaction on a live connection. A connection that is closing (the
+   * system took it away while the app was in the background, before its close
+   * event arrived) is set aside and the transaction is made on a new one:
+   * once, since a second failure is not that.
+   */
+  async #tx(names, mode = 'readonly') {
+    const db = await this.#connection();
+    try {
+      return db.transaction(names, mode);
+    } catch (err) {
+      if (err?.name !== 'InvalidStateError') throw err;
+      this.closed(db);
+      return (await this.#connection()).transaction(names, mode);
+    }
   }
 }
 

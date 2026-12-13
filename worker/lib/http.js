@@ -19,6 +19,11 @@ export function json(data, init = {}) {
 export function errorResponse(err) {
   if (err instanceof AppError) return json(err.toJSON(), { status: err.status });
   console.error(err);
+  // The code is ahead of the database: a migration has not been applied.
+  const missing = /no such (table|column): ([\w.]+)/.exec(String(err?.message ?? ''));
+  if (missing) {
+    return json(new AppError('unavailable', `The database has no ${missing[1]} ${missing[2]} yet: a migration is waiting (Actions › Run on this branch: database migrate --apply).`).toJSON(), { status: 503 });
+  }
   return json(new AppError('internal', 'Something went wrong on the server').toJSON(), { status: 500 });
 }
 

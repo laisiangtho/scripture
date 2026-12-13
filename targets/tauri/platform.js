@@ -110,15 +110,24 @@ export function createPlatform() {
  * fetch_bytes answers with one buffer: a u32 (big-endian) giving the length of
  * the content type, the type in UTF-8, then the body.
  *
- * @param {ArrayBuffer} buffer
+ * How the bytes arrive depends on how the shell reaches the page: over its own
+ * protocol they are an ArrayBuffer; when it falls back to posting a message,
+ * the same bytes can arrive as a typed array or a list of numbers. All of
+ * these are the download; anything else is not.
+ *
+ * @param {ArrayBuffer | ArrayBufferView | number[]} answer
  * @returns {{ bytes: Uint8Array, type: string }}
  */
-export function unpackBytes(buffer) {
-  if (!(buffer instanceof ArrayBuffer) || buffer.byteLength < 4) {
-    throw new Error('fetch-bytes: the shell answered with something that is not a download');
+export function unpackBytes(answer) {
+  const all = answer instanceof ArrayBuffer ? new Uint8Array(answer)
+    : ArrayBuffer.isView(answer) ? new Uint8Array(answer.buffer, answer.byteOffset, answer.byteLength)
+      : Array.isArray(answer) && answer.every((n) => Number.isInteger(n) && n >= 0 && n < 256) ? Uint8Array.from(answer)
+        : null;
+  if (!all || all.byteLength < 4) {
+    throw new Error(`fetch-bytes: the shell answered with something that is not a download (${answer === null ? 'null' : Array.isArray(answer) ? 'a list' : typeof answer})`);
   }
-  const length = new DataView(buffer).getUint32(0);
-  if (4 + length > buffer.byteLength) throw new Error('fetch-bytes: the answer is cut short');
-  const type = new TextDecoder().decode(new Uint8Array(buffer, 4, length));
-  return { bytes: new Uint8Array(buffer, 4 + length), type };
+  const length = new DataView(all.buffer, all.byteOffset, all.byteLength).getUint32(0);
+  if (4 + length > all.byteLength) throw new Error('fetch-bytes: the answer is cut short');
+  const type = new TextDecoder().decode(all.subarray(4, 4 + length));
+  return { bytes: all.subarray(4 + length), type };
 }
