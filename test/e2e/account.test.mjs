@@ -53,12 +53,12 @@ function site(page, { member, inbox = [], mine = [], people = null }) {
     if (path === '/api/stats') {
       const days = Number(url.searchParams.get('days'));
       const day = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
-      const daily = Array.from({ length: days }, (_, i) => ({ day: day(days - 1 - i), devices: { android: 20 + i, ios: 10, web: 5, desktop: i % 2 }, chapters: 300 + i, newDevices: i % 3, sittings: 50 + i * 3, minutes: 500 + i * 20, downloads: 4 + (i % 4), versions: [30 + i, Math.max(0, 6 - i), 2] }));
+      const daily = Array.from({ length: days }, (_, i) => ({ day: day(days - 1 - i), devices: { android: 20 + i, ios: 10, web: 5, desktop: i % 2 }, chapters: 300 + i, newDevices: i % 3, sittings: 50 + i * 3, minutes: 500 + i * 20, reporting: 30 + i, downloads: 4 + (i % 4), versions: [30 + i, Math.max(0, 6 - i), 2] }));
       state.statsAsked.push(days);
       return answer({
         days, from: day(days - 1), to: day(0),
-        totals: { devices: daily.reduce((a, d) => a + d.devices.android + d.devices.ios + d.devices.web + d.devices.desktop, 0), chapters: 2200, downloads: 41, translations: 6, newDevices: 9, minutes: 4200, sittings: 410, errors: 3 },
-        previous: { devices: 200, chapters: 2000, downloads: 30, newDevices: 6, minutes: 3600 },
+        totals: { devices: daily.reduce((a, d) => a + d.devices.android + d.devices.ios + d.devices.web + d.devices.desktop, 0), chapters: 2200, downloads: 41, translations: 6, newDevices: 9, minutes: 4200, reporting: 260, sittings: 410, errors: 3 },
+        previous: { devices: 200, chapters: 2000, downloads: 30, newDevices: 6, minutes: 3600, reporting: 200 },
         daily,
         adoption: ['26.12.08.224', '26.12.08.223'],
         countries: [{ key: 'MM', n: 120 }, { key: 'IN', n: 60 }, { key: 'NO', n: 20 }, { key: 'XX', n: 4 }],

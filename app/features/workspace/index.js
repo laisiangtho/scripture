@@ -659,8 +659,9 @@ export default {
         return h('span', { class: pct >= 0 ? 'wk-up' : 'wk-down' }, L('ws.change', { pct: `${pct >= 0 ? '+' : ''}${pct}` }));
       };
       const perDay = Math.round(s.totals.devices / s.days);
-      const minutesEach = s.totals.devices ? Math.round(s.totals.minutes / s.totals.devices) : 0;
-      const minutesBefore = s.previous.devices ? Math.round(s.previous.minutes / s.previous.devices) : 0;
+      // Minutes a device a day, among the devices that report them: older versions of the app do not.
+      const minutesEach = s.totals.reporting ? Math.round(s.totals.minutes / s.totals.reporting) : 0;
+      const minutesBefore = s.previous.reporting ? Math.round(s.previous.minutes / s.previous.reporting) : 0;
       const most = Math.max(1, ...s.daily.map((d) => PLATFORMS.reduce((a, p) => a + d.devices[p], 0)));
       const devicesOf = (d) => PLATFORMS.reduce((a, p) => a + d.devices[p], 0);
       const name = (id) => library.catalog?.get(id)?.name ?? id;
@@ -703,7 +704,7 @@ export default {
         newDevices: () => kpi(L('ws.newDevices'), nf(s.totals.newDevices), change(s.totals.newDevices, s.previous.newDevices), s.daily.map((d) => d.newDevices ?? 0), L('ws.newDevicesHint')),
         sittings: () => kpi(L('ws.sittings'), nf(s.totals.sittings), null, s.daily.map((d) => d.sittings ?? 0), L('ws.sittingsHint')),
         readingTime: () => kpi(L('ws.readingTime'), L('ws.minutesN', { n: nf(minutesEach) }), change(minutesEach, minutesBefore) ?? L('ws.readingTimeHint'),
-          s.daily.map((d) => (devicesOf(d) ? (d.minutes ?? 0) / devicesOf(d) : 0)), L('ws.readingTimeHint')),
+          s.daily.map((d) => (d.reporting ? (d.minutes ?? 0) / d.reporting : 0)), L('ws.readingTimeHint')),
         devices: () => devicesChart(s, most),
         places: () => card(L('ws.where'), L('ws.sub.places'),
           meters(s.countries.slice(0, 4), countryName),

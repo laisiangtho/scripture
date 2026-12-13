@@ -1471,7 +1471,7 @@ export default {
   'ws.newDevicesHint': 'Enheter på sin første dag med appen',
   'ws.readingTime': 'Lesetid',
   'ws.minutesN': '{n} min',
-  'ws.readingTimeHint': 'Minutter åpen, per enhet per dag',
+  'ws.readingTimeHint': 'Minutter i forgrunnen, per enhet per dag, blant enheter med en versjon som rapporterer det',
   'ws.regular': 'Hvor jevnlig',
   'ws.regularNote': 'Dager hver enhet brukte appen av de siste sju.',
   'ws.regular.1': '1 dag',
