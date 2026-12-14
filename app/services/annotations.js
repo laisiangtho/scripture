@@ -120,6 +120,33 @@ export async function createAnnotations({ store, category }) {
     },
 
     /**
+     * Bookmark a passage in a colour (null: no colour), in place of any
+     * bookmark already over it: a verse carries one mark, so choosing
+     * another colour changes it rather than adding a second.
+     */
+    async markWith(book, chapter, verse, colour, to = null) {
+      const mark = parseBookmark({ book, chapter, verse, to, colour }, { source: 'bookmark', category });
+      await this.unmark(book, chapter, verse, to, { quiet: true });
+      marks.set(mark.id, mark);
+      await store.putAnnotation('marks', mark);
+      used('feature', 'mark');
+      emit();
+      return mark;
+    },
+
+    /** Remove the bookmarks over a passage; whether there were any. */
+    async unmark(book, chapter, verse, to = null, { quiet = false } = {}) {
+      const covering = [...marks.values()].filter((m) => m.book === book && m.chapter === chapter
+        && verseRange({ verse, to }).some((v) => coversVerse(m, v)));
+      for (const mark of covering) {
+        marks.delete(mark.id);
+        await store.deleteAnnotation('marks', mark.id);
+      }
+      if (covering.length && !quiet) emit();
+      return covering.length > 0;
+    },
+
+    /**
      * Replace every note of one chapter — what source mode saves. Notes that
      * vanished from the text are deleted, the rest are written as given.
      *

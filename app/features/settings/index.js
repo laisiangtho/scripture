@@ -7,7 +7,8 @@
  * again in one step.
  */
 
-import { buildExport, defaultSettings, parseExport, READING, READING_FONTS, STRONGS_MODES } from '../../core/settings.js';
+import { buildExport, defaultSettings, HIGHLIGHT_STYLES, MARK_NAME_MAX, markNamesOf, parseExport, READING, READING_FONTS, STRONGS_MODES } from '../../core/settings.js';
+import { COLOURS as MARK_COLOURS } from '../../core/annotations.js';
 import { numberRow } from '../../shell/numberrow.js';
 import { createRows } from '../../shell/settingrows.js';
 import { requestPersistence, resetStore, storageStatus } from '../../services/store.js';
@@ -153,6 +154,7 @@ export default {
         const SECTIONS = [
           ['appearance', 'set.appearance', 'eye'],
           ['reading', 'set.reading', 'book-open'],
+          ['highlights', 'set.highlights', 'bookmark'],
           ['typography', 'set.typography', 'type'],
           ['study', 'set.study', 'files'],
           ['keys', 'set.keys', 'cmd'],
@@ -510,6 +512,33 @@ export default {
                     deskOnly(flag('paneTabs', L('set.paneTabs'), L('set.paneTabsHint'))),
                     deskOnly(flag('restoreTabs', L('set.restore'), L('set.restoreHint')))),
                   directionRows(installed)),
+
+                section('highlights', 'set.highlights',
+                  h('div', { class: 'set-group' },
+                    ui.choice({
+                      name: L('set.highlightStyle'), hint: L('set.highlightStyleHint'),
+                      options: HIGHLIGHT_STYLES.map((id) => [id, L(`val.hl.${id}`)]), value: current.highlight,
+                      onChange: (value) => state.set({ highlight: value }),
+                    })),
+                  h('p', { class: 'muted set-after' }, L('set.markNamesHint')),
+                  h('div', { class: 'set-group' },
+                    MARK_COLOURS.map((colour) => {
+                      // Kept as the reader leaves the field, or presses Enter; never mid-word.
+                      const input = h('input', {
+                        class: 'set-mark-name', type: 'text', maxlength: String(MARK_NAME_MAX),
+                        value: current.markNames?.[colour] ?? '', placeholder: L('set.markNamePlaceholder'),
+                        'aria-label': L('set.markNameFor', { colour: L(`mob.colour.${colour}`) }),
+                        dataset: { colour },
+                      });
+                      const keep = () => {
+                        const next = markNamesOf({ ...state.get().markNames, [colour]: input.value });
+                        if (JSON.stringify(next) !== JSON.stringify(state.get().markNames ?? {})) state.set({ markNames: next });
+                      };
+                      input.addEventListener('change', keep);
+                      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); input.blur(); } });
+                      return ui.row({ name: h('span', { class: 'mk-row' }, h('i', { class: 'mk-dot', dataset: { colour } }), L(`mob.colour.${colour}`)) }, input);
+                    })),
+                  h('p', { class: 'muted set-after' }, L('set.inkColoursNote'))),
 
                 section('typography', 'set.typography',
                   h('div', { class: 'set-group set-sliders' },

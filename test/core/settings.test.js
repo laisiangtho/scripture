@@ -110,3 +110,12 @@ test('the two old Strong\'s switches become the one choice they add up to', asyn
   old.settings.tintStrongs = true;
   assert.equal(parseExport(old, { source: 'old.json', category }).settings.strongsMode, 'numbers');
 });
+
+test('highlights: how they look, and the names of the colours, kept only as they should be', () => {
+  assert.equal(parseSettings({ highlight: 'underline' }, opts).highlight, 'underline');
+  assert.equal(parseSettings({ highlight: 'glow' }, opts).highlight, 'background', 'an unknown style falls back');
+  assert.deepEqual(parseSettings({ markNames: { yellow: '  Promises   of God ', blue: 'Prayer', pink: 'Not a colour', red: 7, green: '   ' } }, opts).markNames,
+    { yellow: 'Promises of God', blue: 'Prayer' }, 'trimmed, only the five colours, never empty');
+  assert.equal(parseSettings({ markNames: { purple: 'x'.repeat(60) } }, opts).markNames.purple.length, 24, 'cut to the longest a name may be');
+  assert.deepEqual(parseSettings({ markNames: ['yellow'] }, opts).markNames, {});
+});

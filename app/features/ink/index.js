@@ -18,9 +18,19 @@ import { h } from '../../shell/dom.js';
 import { icon } from '../../shell/icons.js';
 import { L } from '../../shell/i18n.js';
 import { used } from '../../services/used.js';
+import { COLOURS as MARK_COLOURS } from '../../core/annotations.js';
 
 const KEY = 'ink';
-const COLOURS = Object.freeze(['#7c3aed', '#e9973f', '#44cf6e', '#53dfdd', '#fa99cd']);
+/**
+ * Ink takes the highlight colours (core/annotations.js), by name, so a stroke
+ * is drawn in the theme's own shade of it: the yellow that reads on a dark
+ * page is not the one that reads on a light one. Strokes drawn before keep
+ * the colour they were drawn in.
+ */
+const COLOURS = MARK_COLOURS;
+const inkOf = (colour) => (COLOURS.includes(colour)
+  ? getComputedStyle(document.body).getPropertyValue(`--c-${colour}`).trim() || colour
+  : colour);
 const ERASE_RADIUS = 12;
 
 export default {
@@ -28,7 +38,7 @@ export default {
   setup(ctx) {
     const { records, registry, shell, state } = ctx;
 
-    const tool = { colour: COLOURS[1], size: 2.5, erase: false };
+    const tool = { colour: 'blue', size: 2.5, erase: false };
     let mounted = null; // { canvas, bar, key, scroll, strokes, moved }
 
     const all = () => {
@@ -168,7 +178,7 @@ export default {
             const pinned = pin(stroke, shown.points, at);
             if (pinned) { strokes[i] = pinned; migrated = true; }
           }
-          context.strokeStyle = stroke.colour;
+          context.strokeStyle = inkOf(stroke.colour);
           context.lineWidth = stroke.size * shown.k;
           context.lineCap = 'round';
           context.lineJoin = 'round';
@@ -177,7 +187,7 @@ export default {
           context.stroke();
         }
         if (drawing) {
-          context.strokeStyle = drawing.colour;
+          context.strokeStyle = inkOf(drawing.colour);
           context.lineWidth = drawing.size;
           context.lineCap = 'round';
           context.lineJoin = 'round';
@@ -234,11 +244,12 @@ export default {
       redraw();
 
       function buildBar() {
+        const names = state.get().markNames ?? {};
         const swatches = COLOURS.map((colour) => h('button', {
-          title: L('cmd.inkColour'),
+          title: `${L('cmd.inkColour')}: ${names[colour] || L(`mob.colour.${colour}`)}`,
           onclick: () => { tool.colour = colour; tool.erase = false; paintBar(); },
           dataset: { colour },
-        }, h('span', { class: 'swatch', style: { background: colour } })));
+        }, h('span', { class: 'swatch', style: { background: `var(--c-${colour})` } })));
         const erase = h('button', { title: L('cmd.erase'), onclick: () => { tool.erase = !tool.erase; paintBar(); } }, icon('eraser'));
         const undo = h('button', { title: L('cmd.undo'), onclick: () => { strokes.pop(); redraw(); commit(); } }, icon('undo'));
         const clear = h('button', {

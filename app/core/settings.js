@@ -10,6 +10,7 @@
 
 import { expectArray, expectObject, expectString, fail, isPlainObject } from './errors.js';
 import { isLocaleCode } from './locale.js';
+import { COLOURS as MARK_COLOURS } from './annotations.js';
 
 export const APP = 'lai-siangtho';
 export const SCHEMA = 1;
@@ -55,6 +56,10 @@ export const SOURCE_FORMATS = Object.freeze(['markdown', 'native', 'usfm', 'usx'
 
 /** Typefaces the scripture can be set in. The interface keeps its own. */
 export const READING_FONTS = Object.freeze(['serif', 'sans', 'mono']);
+/** How a bookmarked verse looks while reading: a tint behind it, a line under it, or a bar in the margin. */
+export const HIGHLIGHT_STYLES = Object.freeze(['background', 'underline', 'bar']);
+/** The longest name a highlight colour can carry. */
+export const MARK_NAME_MAX = 24;
 
 /**
  * The sections of the settings page, in order. Named here rather than in the
@@ -74,6 +79,24 @@ export const SETTING_SECTIONS = Object.freeze([
 /** How many rows a sidebar may be split into. Beyond this nothing is readable. */
 export const MAX_ROWS = 4;
 
+
+/**
+ * The highlight colours' names as kept: only the five colours, each a
+ * trimmed name of at most MARK_NAME_MAX characters; anything else is left
+ * out, so a settings file from elsewhere cannot put markup or a long text
+ * where a label goes.
+ * @param {unknown} raw
+ * @returns {Record<string, string>}
+ */
+export function markNamesOf(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out = {};
+  for (const colour of MARK_COLOURS) {
+    const name = typeof raw[colour] === 'string' ? raw[colour].replace(/\s+/g, ' ').trim().slice(0, MARK_NAME_MAX) : '';
+    if (name) out[colour] = name;
+  }
+  return out;
+}
 
 export const defaultSettings = Object.freeze({
   /** Last translation read, or null before anything is installed. */
@@ -115,6 +138,14 @@ export const defaultSettings = Object.freeze({
   sourceFormat: 'markdown',
   /** Typeface for the scripture itself. */
   readingFont: 'serif',
+  /** How a bookmarked verse looks (HIGHLIGHT_STYLES). */
+  highlight: 'background',
+  /**
+   * A name for each highlight colour the reader chose to name (yellow:
+   * "Promises"): shown on a verse's hover, under the colours, and on the
+   * Bookmarks pane, whose filter goes by it. Colours without one are absent.
+   */
+  markNames: {},
   /** Reopen last session's tabs, or start on the last passage alone. */
   restoreTabs: true,
   /** Transitions and animations. Off is a setting, not a fault. */
@@ -327,6 +358,8 @@ export function parseSettings(raw, { source, category }) {
     besideShare: clamp(raw.besideShare, { min: 0.2, max: 0.86 }, defaultSettings.besideShare), headings: flag('headings'), xrefs: flag('xrefs'),
     sourceFormat: SOURCE_FORMATS.includes(raw.sourceFormat) ? raw.sourceFormat : defaultSettings.sourceFormat,
     readingFont: READING_FONTS.includes(raw.readingFont) ? raw.readingFont : defaultSettings.readingFont,
+    highlight: HIGHLIGHT_STYLES.includes(raw.highlight) ? raw.highlight : defaultSettings.highlight,
+    markNames: markNamesOf(raw.markNames),
     restoreTabs: flag('restoreTabs'), motion: flag('motion'),
     ribbonItems: commandList(raw.ribbonItems, source, '$.ribbonItems'),
     statusItems: commandList(raw.statusItems, source, '$.statusItems'),

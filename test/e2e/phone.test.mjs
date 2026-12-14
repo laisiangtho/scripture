@@ -83,6 +83,7 @@ test('the phone shell', options, async (t) => {
     const names = await page.locator('.ph-act span').allInnerTexts();
     assert.ok(names.includes('Bookmark') && names.includes('Note') && names.includes('Copy verse'), names.join(', '));
     assert.equal(await page.locator('.leaf[data-pane="0"] .verse.is-selected').count(), 1, 'the verse is tinted while the sheet is up');
+    assert.deepEqual(await page.locator('.ph-dot-name').allInnerTexts(), ['None', 'Yellow', 'Green', 'Blue', 'Purple', 'Red'], 'each colour says its name');
     await page.locator('.ph-dot[data-colour="green"]').tap();
     await page.waitForSelector('.leaf[data-pane="0"] .verse.is-marked[data-colour="green"]');
     assert.equal(await page.locator('.leaf[data-pane="0"] .verse.is-selected').count(), 0);

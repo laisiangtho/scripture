@@ -21,7 +21,7 @@ import { numberRow } from './numberrow.js';
  * is resolved where it is declared. Set on the body, the whole panel moved
  * numbers that the text never saw.
  */
-export function applyReading({ readingSize, readingLeading, readingMeasure, uiSize, readingFont, motion }) {
+export function applyReading({ readingSize, readingLeading, readingMeasure, uiSize, readingFont, motion, highlight }) {
   const style = document.documentElement.style;
   style.setProperty('--reading-size', `${readingSize}px`);
   style.setProperty('--lh-text', String(readingLeading));
@@ -35,6 +35,8 @@ export function applyReading({ readingSize, readingLeading, readingMeasure, uiSi
   // anything moves. Both are read by the stylesheet off the body.
   document.body.dataset.font = readingFont ?? 'serif';
   document.body.dataset.motion = motion === false ? 'off' : 'on';
+  // How a bookmarked verse looks (Settings › Highlights), read by the stylesheet off the body too.
+  document.body.dataset.highlight = highlight ?? 'background';
 }
 
 export function createReadingPanel(ctx) {

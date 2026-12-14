@@ -200,6 +200,58 @@ test('the app in a browser', options, async (t) => {
     assert.deepEqual(await marked(), before, 'and one press clears it');
   });
 
+  await t.test('a highlight in a colour, a name for it, and the Bookmarks pane by colour', async () => {
+    await toChapter();
+    const verse = (n) => page.locator(`.vblock[data-verse="${n}"] .verse`).first();
+    const pick = async (n, colour) => {
+      await page.locator(`.vblock[data-verse="${n}"] .vnum`).first().click();
+      await page.waitForSelector('.vbar:not([hidden])');
+      await page.locator(`.vbar .mk-pick[data-colour="${colour}"]`).click();
+      await page.waitForFunction(([v, c]) => document.querySelector(`.vblock[data-verse="${v}"] .verse`)?.dataset.colour === c, [n, colour]);
+    };
+    await pick(10, 'purple');
+    assert.equal(await verse(10).getAttribute('class'), 'verse is-marked');
+    await pick(10, 'blue');
+    assert.equal(await verse(10).getAttribute('data-colour'), 'blue', 'another colour changes it, not a second mark');
+    await pick(12, 'yellow');
+
+    // Named in Settings › Highlights; drawn as a line under the words.
+    await page.keyboard.press('Control+p');
+    await page.locator('.modal-input').fill('Settings');
+    await page.waitForTimeout(300);
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#set-highlights');
+    const name = page.locator('#set-highlights .set-mark-name[data-colour="blue"]');
+    await name.fill('Prayer');
+    await name.press('Enter');
+    await page.locator('#set-highlights .rp-seg button[data-value="underline"]').click();
+    assert.equal(await page.evaluate(() => document.body.dataset.highlight), 'underline');
+    await page.locator('#set-highlights .rp-seg button[data-value="background"]').click();
+    await page.locator('.tab', { hasText: /Genesis/ }).first().click();
+    await page.waitForFunction(() => document.querySelector('.vblock[data-verse="10"] .verse')?.title === 'Prayer');
+
+    // The verse bar says the name; the pane filters by colour.
+    await page.locator('.vblock[data-verse="10"] .vnum').first().click();
+    assert.equal(await page.locator('.vbar .mk-name').innerText(), 'Prayer');
+    await page.keyboard.press('Escape');
+    await page.locator('.sidebar.left .pane-tab[data-view="marks"]').click();
+    await page.locator('.mk-chip[data-filter="blue"]').waitFor();
+    assert.match(await page.locator('.mk-chip[data-filter="blue"]').innerText(), /Prayer\s*1/);
+    await page.locator('.mk-chip[data-filter="blue"]').click();
+    // The pane draws again once each row's verse text is read.
+    await page.waitForFunction(() => document.querySelectorAll('.mark-row').length === 1);
+    assert.equal(await page.locator('.mark-row').first().getAttribute('data-colour'), 'blue', 'only the blue ones');
+    await page.locator('.mk-chip[data-filter="all"]').click();
+    await page.waitForFunction(() => document.querySelectorAll('.mark-row').length >= 2);
+
+    // The first dot takes the bookmark away.
+    for (const n of [10, 12]) {
+      await page.locator(`.vblock[data-verse="${n}"] .vnum`).first().click();
+      await page.locator('.vbar .mk-pick.is-none').click();
+      await page.waitForFunction((v) => !document.querySelector(`.vblock[data-verse="${v}"] .verse`)?.classList.contains('is-marked'), n);
+    }
+  });
+
   await t.test('a reference typed in shorthand goes there', async () => {
     await toChapter();
     const offered = async (text) => {
