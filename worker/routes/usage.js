@@ -33,6 +33,9 @@
  *   fetches    { 'getbible:ok': n, 'ebible:cors': n, … }: downloads from a
  *              source, and how they ended
  *   errors     errors the app met
+ *   again      true on a top-up later the same day: it adds to the numbers
+ *              without counting the device (no first, days, version,
+ *              country or language counted again)
  */
 import { VERSION } from '../../app/version.js';
 import { dataset, query, writer } from '../lib/analytics-engine.js';
@@ -138,6 +141,8 @@ export async function ping(request, env) {
     throw new AppError('bad_request', 'books is a list of book numbers (1 to 99)');
   }
   if (data.first != null && typeof data.first !== 'boolean') throw new AppError('bad_request', 'first is true or false');
+  if (data.again != null && typeof data.again !== 'boolean') throw new AppError('bad_request', 'again is true or false');
+  const again = data.again === true;
   const days = whole(data.days, 'days', 7);
   const minutes = whole(data.minutes, 'minutes', 1440);
   const errors = whole(data.errors, 'errors', TIMES_MAX);
@@ -151,10 +156,11 @@ export async function ping(request, env) {
   if (set.counting === 'off') return json({ ok: true, counted: false }, NO_STORE);
   const { platform, version, country, city } = origin(request, set);
   usage.writeDataPoint({
-    indexes: ['ping'],
+    // A top-up is kept apart, so the rollup does not count its device again.
+    indexes: [again ? 'more' : 'ping'],
     blobs: [platform, version, country, data.lang, reading.join(','), downloads.join(','), [...new Set(books)].join(','),
       features.map(([k, n]) => `${k}:${n}`).join(','), fetches.map(([k, n]) => `${k}:${n}`).join(','), city],
-    doubles: [chapters, data.first ? 1 : 0, days, minutes, errors],
+    doubles: [chapters, !again && data.first ? 1 : 0, again ? 0 : days, minutes, errors],
   });
   return json({ ok: true }, NO_STORE);
 }

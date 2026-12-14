@@ -100,6 +100,8 @@ export function chapterNote(p) {
       h('p', {
         class: `verse${mark ? ' is-marked' : ''}`, id: `v${key}`,
         dataset: mark?.colour ? { colour: mark.colour } : undefined,
+        // A colour the reader named says its name on hover (Settings › Highlights).
+        title: mark?.colour ? ctx.state?.get().markNames?.[mark.colour] || undefined : undefined,
       },
         // Shift takes the passage between the verse already chosen and this
         // one — the way a run of anything is chosen everywhere else.

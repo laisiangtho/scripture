@@ -1,13 +1,17 @@
 /**
  * Bookmarks: one per verse, kept against the passage. A bookmarked verse is
  * tinted in every translation, since the mark belongs to the verse.
+ *
+ * A bookmark may have a highlight colour (core/annotations.js COLOURS), and a
+ * colour may have the reader's name for it (Settings › Highlights). The pane
+ * filters by colour: all, one colour, or the bookmarks without one.
  */
 
 import { h } from '../../shell/dom.js';
 import { wantsNewTab } from '../../shell/reflink.js';
 import { icon } from '../../shell/icons.js';
 import { L } from '../../shell/i18n.js';
-import { verseRange } from '../../core/annotations.js';
+import { COLOURS, verseRange } from '../../core/annotations.js';
 
 export default {
   id: 'bookmarks',
@@ -88,15 +92,33 @@ export default {
       icon: 'bookmark',
       title: L('pane.marks'),
       mount(el) {
+        const filter = h('div', { class: 'mk-filter', role: 'group', 'aria-label': L('mk.filter') });
         const body = h('div', { class: 'stack' });
-        el.append(body);
+        el.append(filter, body);
+        /** The colour shown: 'all', a colour, or 'none' for the bookmarks without one. */
+        let showing = 'all';
 
         async function paint() {
-          const marks = annotations.allMarks();
-          if (!marks.length) {
+          const every = annotations.allMarks();
+          if (!every.length) {
+            filter.replaceChildren();
             body.replaceChildren(h('p', { class: 'empty-hint' }, L('empty.marks')));
             return;
           }
+          const names = state.get().markNames ?? {};
+          const nameOf = (colour) => names[colour] || L(`mob.colour.${colour}`);
+          const count = (key) => every.filter((m) => (key === 'none' ? !m.colour : m.colour === key)).length;
+          const keys = ['all', ...COLOURS, 'none'].filter((key) => key === 'all' || count(key) > 0);
+          if (!keys.includes(showing)) showing = 'all';
+          filter.replaceChildren(...keys.map((key) => h('button', {
+            type: 'button', class: 'mk-chip', 'aria-pressed': String(key === showing),
+            dataset: { filter: key },
+            onclick: () => { showing = key; run(); },
+          },
+            key === 'all' ? null : h('i', { class: `mk-dot${key === 'none' ? ' is-none' : ''}`, dataset: key === 'none' ? {} : { colour: key } }),
+            h('span', {}, key === 'all' ? L('mk.all') : key === 'none' ? L('mk.noColour') : nameOf(key)),
+            h('b', {}, String(key === 'all' ? every.length : count(key))))));
+          const marks = showing === 'all' ? every : every.filter((m) => (showing === 'none' ? !m.colour : m.colour === showing));
           const { translation } = state.get();
           const rows = await Promise.all(marks.map(async (mark) => {
             const verses = translation ? await store.getChapter(translation, mark.book, mark.chapter) : null;
@@ -105,7 +127,8 @@ export default {
             const text = verseRange(mark).map((v) => verses?.[v]?.text).filter(Boolean).join(' ');
             return { mark, text: text || null };
           }));
-          body.replaceChildren(...rows.map(({ mark, text }) => h('div', { class: 'mark-row' },
+          body.replaceChildren(...rows.map(({ mark, text }) => h('div', { class: 'mark-row', dataset: mark.colour ? { colour: mark.colour } : {} },
+            h('i', { class: `mk-dot mark-dot${mark.colour ? '' : ' is-none'}`, dataset: mark.colour ? { colour: mark.colour } : {}, title: mark.colour ? nameOf(mark.colour) : L('mk.noColour') }),
             h('button', {
               class: 'mark-open',
               onclick: (e) => shell.openVerse(mark.book, mark.chapter, mark.verse, { newTab: wantsNewTab(e) }),

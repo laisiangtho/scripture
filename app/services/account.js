@@ -232,7 +232,8 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
      * @param {object} counts  as features/usage gathers them
      */
     async ping(counts) {
-      await call('/api/ping', { method: 'POST', headers: JSON_TYPE, body: JSON.stringify(counts) }, { anonymous: true });
+      // keepalive: a top-up sent as the page is put away still arrives.
+      await call('/api/ping', { method: 'POST', headers: JSON_TYPE, body: JSON.stringify(counts), keepalive: true }, { anonymous: true });
     },
     /**
      * What is in front, once a minute while the app is: with the sitting, a

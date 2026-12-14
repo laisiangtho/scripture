@@ -190,6 +190,15 @@
 
 /* Bookmarks pane */
 .mark-row { display: flex; align-items: flex-start; gap: 4px; }
+.mark-dot { margin: 10px 2px 0 6px; }
+/* The Bookmarks pane's filter: all, each colour in use, the ones without. */
+.mk-filter { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 2px 10px; }
+.mk-filter:empty { display: none; }
+.mk-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-normal); font-size: var(--fs-ui-s); max-width: 100%; }
+.mk-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-chip b { color: var(--text-faint); font-weight: 500; font-variant-numeric: tabular-nums; }
+.mk-chip:hover { background: var(--bg-hover); }
+.mk-chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-fade); }
 .mark-open {
   flex: 1; min-width: 0; text-align: start; font: inherit; color: var(--text-muted);
   padding: 6px 8px; border-radius: var(--radius-m); display: grid; gap: 2px;
@@ -219,10 +228,27 @@
 }
 .verse-note-dot svg { width: 12px; height: 12px; }
 .verse-note-dot:hover { background: var(--accent-fade); }
-.verse.is-marked[data-colour="green"] { background: rgba(68, 207, 110, .10); box-shadow: inset 2px 0 0 var(--c-green); }
-.verse.is-marked[data-colour="blue"] { background: rgba(106, 159, 255, .10); box-shadow: inset 2px 0 0 var(--c-blue); }
-.verse.is-marked[data-colour="purple"] { background: rgba(168, 130, 255, .10); box-shadow: inset 2px 0 0 var(--c-purple); }
-.verse.is-marked[data-colour="red"] { background: rgba(251, 70, 76, .10); box-shadow: inset 2px 0 0 var(--c-red); }
+.verse.is-marked[data-colour="green"] { --mark-bg: rgba(68, 207, 110, .12); --mark-line: var(--c-green); }
+.verse.is-marked[data-colour="blue"] { --mark-bg: rgba(106, 159, 255, .12); --mark-line: var(--c-blue); }
+.verse.is-marked[data-colour="purple"] { --mark-bg: rgba(168, 130, 255, .14); --mark-line: var(--c-purple); }
+.verse.is-marked[data-colour="red"] { --mark-bg: rgba(251, 70, 76, .12); --mark-line: var(--c-red); }
+/* How a highlight looks (Settings › Highlights): a tint (the default), a line under the words, or only the bar. */
+body[data-highlight="underline"] .verse.is-marked { background: none; box-shadow: none; text-decoration: underline; text-decoration-color: var(--mark-line); text-decoration-thickness: 2px; text-underline-offset: .3em; text-decoration-skip-ink: auto; }
+body[data-highlight="bar"] .verse.is-marked { background: none; box-shadow: inset 3px 0 0 var(--mark-line); }
+/* The colours as dots, wherever a highlight is chosen or shown. */
+.mk-dot { --dot: var(--c-yellow); display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--dot); }
+.mk-dot[data-colour="green"], .mk-pick[data-colour="green"] { --dot: var(--c-green); }
+.mk-dot[data-colour="blue"], .mk-pick[data-colour="blue"] { --dot: var(--c-blue); }
+.mk-dot[data-colour="purple"], .mk-pick[data-colour="purple"] { --dot: var(--c-purple); }
+.mk-dot[data-colour="red"], .mk-pick[data-colour="red"] { --dot: var(--c-red); }
+.mk-dot.is-none { background: none; box-shadow: inset 0 0 0 1.5px var(--text-faint); }
+.mk-row { display: flex; align-items: center; gap: 8px; }
+.mk-pick { --dot: var(--c-yellow); width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 2px solid transparent; background: var(--dot); cursor: pointer; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--text-muted); }
+.mk-pick.is-none { background: var(--bg-hover); border-color: var(--border); }
+.mk-pick.is-none svg { width: 12px; height: 12px; }
+.mk-pick[aria-pressed="true"] { border-color: var(--text-normal); box-shadow: inset 0 0 0 2px var(--bg-primary); }
+.mk-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mk-name { min-height: 1.3em; color: var(--text-muted); font-size: var(--fs-ui-s); }
 
 /* Strong's numbers, where a translation carries them */
 .strongs-code { font-family: var(--font-ui); font-size: .62em; color: var(--c-orange); margin-inline-start: .12em; }
@@ -881,6 +907,15 @@ label.set-row:hover { background: var(--bg-hover); }
   font-variant-numeric: tabular-nums; white-space: nowrap; text-align: center;
 }
 .vbar-acts { display: flex; gap: 2px; }
+/* The highlight colours above the actions. */
+.vbar-colours .mk-choose { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 2px 4px 6px; border-bottom: 1px solid var(--border); }
+.vbar-colours .mk-row { gap: 7px; }
+.vbar .mk-pick { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; background: var(--dot); color: var(--text-muted); }
+.vbar .mk-pick.is-none { background: var(--bg-hover); }
+.vbar .mk-pick:hover { background: var(--dot); filter: brightness(1.1); }
+.vbar .mk-pick.is-none:hover { background: var(--bg-hover); }
+.vbar .mk-pick:disabled { opacity: .4; cursor: default; }
+.vbar .mk-name { font-size: 10.5px; }
 
 /* A chapter chip: the number, and how many verses are in it */
 .cc-n { font-size: 11px; }
@@ -903,6 +938,9 @@ label.set-row:hover { background: var(--bg-hover); }
 .set-section + .set-section { margin-top: 26px; }
 .set-value { color: var(--text-muted); font-size: var(--fs-ui-m); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .set-after { margin: 8px 2px 0; font-size: var(--fs-ui-s); line-height: 1.6; }
+/* A highlight colour's name (Settings › Highlights). */
+.set-mark-name { width: min(220px, 46vw); height: 32px; padding: 0 10px; border-radius: var(--radius-m); border: 1px solid var(--border); background: var(--base-00); color: var(--text-normal); font: inherit; font-size: var(--fs-ui-m); }
+.set-mark-name:focus { border-color: var(--accent-line); outline: none; }
 .set-foot { margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--border); font-size: var(--fs-ui-s); }
 /* A dropdown for a setting with more values than fit as buttons. */
 .set-select {

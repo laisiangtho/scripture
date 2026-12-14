@@ -84,14 +84,13 @@ workers_dev = false
 preview_urls = false
 routes = [{ pattern = "beta.laisiangtho.com", custom_domain = true }]
 
-# The day's totals of use, worked out once an hour (worker/index.js, scheduled).
-[env.beta.triggers]
-crons = ["7 * * * *"]
-
 [env.beta.vars]
 ENV_NAME = "beta"
-# The Analytics Engine dataset below, by name, for SQL.
-USAGE_DATASET = "laisiangtho_beta"
+# Counting use: beta and live count together, into live's dataset and
+# totals, so both Overviews show the same numbers (docs/analytics.md). The
+# hourly totals are worked out by live's Worker.
+USAGE_DATASET = "laisiangtho_live"
+USAGE_SITE = "live"
 # Sign-in: public ids (docs/accounts.md); secrets are set on the Worker.
 GOOGLE_CLIENT_ID = "963172659306-5j3nk1uq5v45v4c5qu1n3oj809ru229h.apps.googleusercontent.com"
 GITHUB_CLIENT_ID = "438a4ae4be660b82832e"
@@ -122,7 +121,7 @@ simple = { limit = 300, period = 60 }
 # CF_ANALYTICS_TOKEN.
 [[env.beta.analytics_engine_datasets]]
 binding = "USAGE"
-dataset = "laisiangtho_beta"
+dataset = "laisiangtho_live"
 
 [[env.beta.d1_databases]]
 binding = "APP"
@@ -144,8 +143,9 @@ crons = ["7 * * * *"]
 
 [env.live.vars]
 ENV_NAME = "live"
-# The Analytics Engine dataset below, by name, for SQL.
+# The Analytics Engine dataset below, by name, for SQL; beta writes to it too.
 USAGE_DATASET = "laisiangtho_live"
+USAGE_SITE = "live"
 # Sign-in: public ids (docs/accounts.md); secrets are set on the Worker.
 GOOGLE_CLIENT_ID = "963172659306-5j3nk1uq5v45v4c5qu1n3oj809ru229h.apps.googleusercontent.com"
 GITHUB_CLIENT_ID = "438a4ae4be660b82832e"

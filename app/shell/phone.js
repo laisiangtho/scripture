@@ -1137,16 +1137,20 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     const colourNow = annotations.chapterIndex(here.book, here.chapter).marks.get(here.verse)?.colour ?? null;
     const mark = async (colour) => {
       closeSheet();
-      if (annotations.isMarked(here.book, here.chapter, here.verse)) await annotations.toggleMark(here.book, here.chapter, here.verse, null, here.to);
-      if (colour) await annotations.toggleMark(here.book, here.chapter, here.verse, colour, here.to);
+      if (colour) await annotations.markWith(here.book, here.chapter, here.verse, colour, here.to);
+      else await annotations.unmark(here.book, here.chapter, here.verse, here.to);
     };
+    // A colour the reader named (Settings › Highlights) carries its name under it.
+    const names = ctx.state.get().markNames ?? {};
+    const nameOf = (colour) => names[colour] || L(`mob.colour.${colour}`);
+    const swatch = (button, name) => h('div', { class: 'ph-swatch' }, button, h('span', { class: 'ph-dot-name' }, name));
     openSheet(`${workspace.bookName(here.book)} ${workspace.number(here.chapter)}:${span}`, [
       h('div', { class: 'ph-colours', role: 'group', 'aria-label': L('mob.highlight') },
-        h('button', { class: 'ph-dot', 'aria-label': L('mob.noHighlight'), title: L('mob.noHighlight'), disabled: marked ? null : '', onclick: () => mark(null) }, icon('x')),
-        ...COLOURS.map((colour) => h('button', {
-          class: 'ph-dot', dataset: { colour }, 'aria-label': L(`mob.colour.${colour}`), title: L(`mob.colour.${colour}`),
+        swatch(h('button', { class: 'ph-dot', 'aria-label': L('mob.noHighlight'), title: L('mob.noHighlight'), disabled: marked ? null : '', onclick: () => mark(null) }, icon('x')), L('mob.none')),
+        ...COLOURS.map((colour) => swatch(h('button', {
+          class: 'ph-dot', dataset: { colour }, 'aria-label': nameOf(colour), title: nameOf(colour),
           'aria-pressed': String(marked && colourNow === colour), onclick: () => mark(colour),
-        }))),
+        }), nameOf(colour)))),
       h('div', { class: 'ph-acts' }, registry.verseActions().map((action) => {
         const title = typeof action.title === 'function' ? action.title(here) : action.title;
         return h('button', {

@@ -104,7 +104,7 @@ const PINGS = [
   { blob1: 'ios', blob2: '26.12.08.224', blob3: 'NO', blob4: 'en', blob5: 'tedim1977,1', blob6: '', blob7: '43', blob8: '', blob9: '', double1: 5000, double2: 0, double3: 7, double4: 2000, double5: 0, _sample_interval: 2 },
 ];
 const ANSWERS = [
-  [/index1 = 'ping'/, PINGS],
+  [/index1 IN \('ping', 'more'\)/, PINGS],
   [/formatDateTime/, [{ hour: '09', n: '3' }, { hour: '20', n: '1' }]],
   [/GROUP BY view/, [{ view: 'reading', n: '40' }, { view: 'library', n: '5' }]],
   [/count\(DISTINCT blob5\) AS n FROM/, [{ n: '4' }]],
@@ -294,4 +294,38 @@ test('live: "reading now" within the window the Overview asks for', async () => 
   } finally {
     globalThis.fetch = real;
   }
+});
+
+test('beta and live count together: the site of the counts is USAGE_SITE where set', async () => {
+  const { siteOf } = await import('../worker/lib/usage-rollup.js');
+  assert.equal(siteOf({ ENV_NAME: 'beta', USAGE_SITE: 'live' }), 'live');
+  assert.equal(siteOf({ ENV_NAME: 'beta' }), 'beta');
+  assert.throws(() => siteOf({ ENV_NAME: 'staging' }), /not local, beta or live/);
+  const toml = (await import('node:fs')).readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
+  const beta = toml.slice(toml.indexOf('[env.beta]'), toml.indexOf('[env.live]'));
+  assert.match(beta, /USAGE_SITE = "live"/);
+  assert.match(beta, /dataset = "laisiangtho_live"/);
+  assert.doesNotMatch(beta, /\[env\.beta\.triggers\]/, 'the totals are worked out once, by live');
+});
+
+test('a top-up later the same day adds to what was done, never to who', async () => {
+  const env = envUsage();
+  assert.equal((await ping(env, { ...fromApp('android/26.12.08+223'), 'cf-ipcountry': 'MM' }, { lang: 'en', chapters: 4, minutes: 12, books: [43], features: { search: 2 }, again: true, first: true, days: 3 })).status, 200);
+  assert.deepEqual(env.USAGE.points[0].indexes, ['more']);
+  assert.deepEqual(env.USAGE.points[0].doubles, [4, 0, 0, 12, 0], 'no first day, no days used: those were said in the morning');
+  assert.equal((await ping(env, fromSite, { lang: 'en', again: 'yes' })).status, 400);
+
+  const { totalsOf } = await import('../worker/lib/usage-rollup.js');
+  const morning = { index1: 'ping', blob1: 'android', blob2: 'v1', blob3: 'MM', blob4: 'en', blob5: 'tedim1977', blob6: '', blob7: '43', blob8: '', blob9: '', blob10: 'Yangon', double1: 3, double2: 1, double3: 2, double4: 5, double5: 0, _sample_interval: 1 };
+  const later = { ...morning, index1: 'more', blob5: '', blob7: '19', blob8: 'search:2', double1: 4, double2: 0, double3: 0, double4: 12 };
+  const t = Object.fromEntries(totalsOf([morning, later], { hours: [], views: [], sittings: 0 }));
+  assert.equal(t['devices\tandroid'], 1, 'one device, however many top-ups');
+  assert.equal(t['country\tMM'], 1);
+  assert.equal(t['city\tMM:Yangon'], 1);
+  assert.equal(t['new\tandroid'], 1);
+  assert.equal(t['regular\t2-3'], 1);
+  assert.equal(t['chapters\t'], 7, 'chapters from both');
+  assert.equal(t['minutes\t'], 17);
+  assert.equal(t['book\t19'], 1);
+  assert.equal(t['feature\tsearch'], 2);
 });

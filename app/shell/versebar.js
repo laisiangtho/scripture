@@ -8,16 +8,67 @@
  * whichever order they were pressed in. What is chosen is tinted while the bar
  * is open, and every action is handed `{ book, chapter, verse, to }` — a note
  * on five verses is one note, not five.
+ *
+ * Above the actions, the highlight colours (core/annotations.js COLOURS): one
+ * press bookmarks the passage in that colour, or changes the colour it has;
+ * the first dot takes the bookmark away. A colour the reader named
+ * (Settings › Highlights) says its name under the dots.
  */
 
 import { h } from './dom.js';
 import { icon } from './icons.js';
 import { L } from './i18n.js';
+import { COLOURS } from '../core/annotations.js';
+
+/**
+ * The highlight colours as a row of dots for a passage, with the name of the
+ * one in use, or the one pointed at, under them. Shared by the verse bar and
+ * the phone's verse sheet.
+ * @param {object} ctx
+ * @param {{ book: number, chapter: number, verse: number, to: number|null }} here
+ * @param {() => void} done  called once a dot was pressed
+ */
+export function colourRow(ctx, here, done) {
+  const { annotations, state } = ctx;
+  const names = state.get().markNames ?? {};
+  const nameOf = (colour) => names[colour] || L(`mob.colour.${colour}`);
+  const current = annotations.markAt(here.book, here.chapter, here.verse);
+  const say = h('div', { class: 'mk-name', 'aria-live': 'polite' });
+  const shown = (colour) => { say.textContent = colour ? nameOf(colour) : (current ? L('mob.noHighlight') : ''); };
+  const pick = async (colour) => {
+    done();
+    try {
+      if (colour) await annotations.markWith(here.book, here.chapter, here.verse, colour, here.to ?? null);
+      else await annotations.unmark(here.book, here.chapter, here.verse, here.to ?? null);
+    } catch (err) {
+      ctx.shell?.notify?.(err.message, 'error');
+    }
+  };
+  const dots = [
+    h('button', {
+      type: 'button', class: 'mk-pick is-none', 'aria-label': L('mob.noHighlight'), title: L('mob.noHighlight'),
+      disabled: current ? null : '', onclick: () => pick(null),
+      onpointerenter: () => shown(null),
+    }, icon('x')),
+    ...COLOURS.map((colour) => h('button', {
+      type: 'button', class: 'mk-pick', dataset: { colour },
+      'aria-label': nameOf(colour), title: nameOf(colour),
+      'aria-pressed': String(current?.colour === colour),
+      onclick: () => pick(colour),
+      onpointerenter: () => shown(colour), onfocus: () => shown(colour),
+    })),
+  ];
+  const row = h('div', { class: 'mk-row', role: 'group', 'aria-label': L('mob.highlight') }, dots);
+  row.addEventListener('pointerleave', () => shown(current?.colour ?? null));
+  shown(current?.colour ?? null);
+  return h('div', { class: 'mk-choose' }, row, say);
+}
 
 export function createVerseBar(ctx) {
   const label = h('div', { class: 'vbar-ref' });
   const actions = h('div', { class: 'vbar-acts' });
-  const bar = h('div', { class: 'popover vbar', hidden: true }, label, actions);
+  const colours = h('div', { class: 'vbar-colours' });
+  const bar = h('div', { class: 'popover vbar', hidden: true }, label, colours, actions);
   /** @type {{ book:number, chapter:number, verse:number, to:number|null } | null} */
   let open = null;
   let lastAnchor = null;
@@ -67,6 +118,7 @@ export function createVerseBar(ctx) {
     label.textContent = `${ref}:${span}`;
     label.title = L('lbl.selectHint');
 
+    colours.replaceChildren(ctx.annotations ? colourRow(ctx, here, close) : '');
     actions.replaceChildren(...ctx.registry.verseActions().map((action) => {
       const title = typeof action.title === 'function' ? action.title(here) : action.title;
       return h('button', {
