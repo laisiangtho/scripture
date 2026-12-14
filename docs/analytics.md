@@ -14,6 +14,7 @@ start; that feature can go once a release or two has run it.
 | Sent | When | Holds |
 |---|---|---|
 | `POST /api/ping` | once on each day the app is used | chapters, books, translations read and downloaded, minutes in front, days used of the last seven, first day, features used, downloads from other sources and how they ended, errors, interface language |
+| `POST /api/ping` with `again` | later the same day, at most once an hour, as the app is put away or at a pulse | what came since the last send, so a day's numbers show that day; the device is not counted again (Analytics Engine index `more`) |
 | `POST /api/pulse` | once a minute while the app is in front | what is in front, and the sitting: a random id made when the app starts, held in memory only |
 
 Both go without the session. The platform and version come from the app's

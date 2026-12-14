@@ -25,8 +25,12 @@
  *
  * Kept on the device under the record `usage` until sent; sent on the first
  * start of a day (and on coming back to the app on a new day), then begun
- * again. A site that is not there, or a send that fails, keeps the counts
- * for the next day. Nothing is sent while Settings › Send usage counts is
+ * again. Later the same day, what came since is sent again as a top-up
+ * (`again`), at most once an hour, as the app is put away or at a pulse: it
+ * adds to the day's chapters, minutes, features and the rest, without
+ * counting the device again, so a day's numbers show that day. A
+ * translation or book already said that day is not said again. A site that
+ * is not there, or a send that fails, keeps the counts for the next try. Nothing is sent while Settings › Send usage counts is
  * off, and what was gathered is dropped when it is turned off; nor while
  * the site's owners turned counting off, nor from a signed-in admin's or
  * owner's device unless the site counts those (worker/lib/settings.js).
@@ -42,6 +46,8 @@ const BOOKS_MAX = 100;
 /** The longest a minute's share of time in front can be, whatever the pulse. */
 const GATHER_MOST = 240000;
 const FEATURES = ['search', 'speech', 'parallel', 'note', 'mark', 'ink', 'card'];
+/** The least time between a day's top-ups. */
+const TOP_UP_EVERY = 3600000;
 
 /** A day on this device, 2026-12-08. @param {Date} [d] */
 const dayOf = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -150,40 +156,52 @@ export default {
     };
     const pulses = () => sends() && account.usage.live !== 'off';
 
+    /** Whether anything came in that a top-up would add. */
+    const pending = (c) => c.chapters > 0 || c.seconds >= 60 || c.errors > 0 || c.downloads.length > 0 || c.books.length > 0
+      || c.reading.length > 0 || Object.keys(c.features).length > 0 || Object.keys(c.fetches).length > 0;
+
     let sending = false;
+    /**
+     * The day's count on its first send of a day; after that, a top-up of
+     * what came since, once an hour at most.
+     */
     async function send() {
-      if (!sends()) return;
-      if (sending || counts.sent === dayOf() || !account.available) return;
+      if (!sends() || sending || !account.available) return;
+      const today = dayOf();
+      const again = counts.sent === today;
+      if (again && (!pending(counts) || Date.now() - (counts.toppedAt ?? 0) < TOP_UP_EVERY)) return;
       sending = true;
       gather();
       const sent = counts;
+      const seen = sent.seen?.day === today ? sent.seen : { day: today, reading: [], books: [] };
+      const read = again || sent.reading.length ? sent.reading : [state.get().translation];
+      const reading = read.filter(named).filter((id) => !seen.reading.includes(id)).slice(0, LIST_MAX);
+      const books = sent.books.filter((b) => !seen.books.includes(b)).slice(0, BOOKS_MAX);
+      const downloads = sent.downloads.filter(named).slice(0, LIST_MAX);
+      const minutes = Math.min(1440, Math.floor(sent.seconds / 60));
       try {
         await account.ping({
-          chapters: sent.chapters,
-          reading: (sent.reading.length ? sent.reading : [state.get().translation]).filter(named).slice(0, LIST_MAX),
-          downloads: sent.downloads.filter(named).slice(0, LIST_MAX),
-          books: sent.books.slice(0, BOOKS_MAX),
-          lang: currentLocale(),
-          first: !sent.everSent,
-          days: Math.max(1, (sent.days ?? []).length),
-          minutes: Math.min(1440, Math.floor(sent.seconds / 60)),
-          features: sent.features,
-          fetches: sent.fetches,
-          errors: sent.errors,
+          chapters: sent.chapters, reading, downloads, books, lang: currentLocale(), minutes,
+          features: sent.features, fetches: sent.fetches, errors: sent.errors,
+          ...(again ? { again: true } : { first: !sent.everSent, days: Math.max(1, (sent.days ?? []).length) }),
         });
-        // What came in while sending stays for the next day.
+        // What came in while sending stays for the next send; so do the seconds short of a minute.
         const less = (a, b) => Object.fromEntries(Object.entries(a).map(([k, n]) => [k, n - (b[k] ?? 0)]).filter(([, n]) => n > 0));
         counts = {
-          ...fresh(), sent: dayOf(), everSent: true, days: counts.days,
+          ...fresh(), sent: today, everSent: true, days: counts.days, toppedAt: Date.now(),
+          seen: { day: today, reading: [...seen.reading, ...reading], books: [...seen.books, ...books] },
           chapters: counts.chapters - sent.chapters,
-          seconds: Math.max(0, counts.seconds - sent.seconds),
+          seconds: Math.max(0, counts.seconds - minutes * 60),
+          reading: counts.reading.filter((id) => !sent.reading.includes(id)),
+          books: counts.books.filter((id) => !sent.books.includes(id)),
+          downloads: counts.downloads.filter((id) => !sent.downloads.includes(id)),
           features: less(counts.features, sent.features),
           fetches: less(counts.fetches, sent.fetches),
           errors: counts.errors - sent.errors,
         };
         await records.save(KEY, counts);
       } catch (err) {
-        console.warn('usage: the day\'s count was not sent:', err);
+        console.warn(again ? 'usage: the day\'s top-up was not sent:' : 'usage: the day\'s count was not sent:', err);
       } finally {
         sending = false;
       }
@@ -200,6 +218,7 @@ export default {
       try {
         await account.pulse({ view, sitting });
         warned = '';
+        send();
       } catch (err) {
         // Said once, not every minute, until a pulse goes through again.
         if (err.message !== warned) console.warn('usage: the pulse was not sent:', err);
@@ -219,7 +238,7 @@ export default {
     window.addEventListener(`${USED}:choice`, (e) => {
       if (e.detail) { beating(document.visibilityState === 'visible'); send(); return; }
       beating(false);
-      counts = { ...fresh(), sent: counts.sent, everSent: counts.everSent, days: counts.days };
+      counts = { ...fresh(), sent: counts.sent, everSent: counts.everSent, days: counts.days, toppedAt: counts.toppedAt, seen: counts.seen };
       records.save(KEY, counts).catch((err) => console.warn('usage: not kept:', err));
     });
 
@@ -238,8 +257,10 @@ export default {
         send();
         if (account.available) beating(true);
       } else {
+        // Put away: what came since goes now, if the last top-up was an hour ago.
         gather();
         beating(false);
+        send();
       }
     });
   },

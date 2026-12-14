@@ -35,6 +35,8 @@ test('no Google Analytics; the app\'s own counts, and the switch that stops them
     { name: '_ga', value: 'GA1.1.123.456', domain: '.laisiangtho.com', path: '/' },
     { name: '_ga_P493VRQXQJ', value: 'GS1.1.789', domain: '.laisiangtho.com', path: '/' },
   ]);
+  // A clock the test can move: the day's top-up waits an hour after the last send.
+  await page.clock.install();
   await page.goto('https://beta.laisiangtho.com/');
   await page.evaluate(() => { localStorage.setItem('laisiangtho:analytics', 'granted'); localStorage.setItem('laisiangtho:analytics-client', '1.2'); });
   await page.reload();
@@ -58,6 +60,25 @@ test('no Google Analytics; the app\'s own counts, and the switch that stops them
   assert.match(pulses[0].sitting, /^[a-z0-9]{16}$/);
   assert.equal(typeof pulses[0].view, 'string');
   assert.equal(await page.evaluate(() => Object.keys(localStorage).some((k) => /sitting/i.test(k) || localStorage.getItem(k)?.includes?.('sitting'))), false, 'the sitting is never stored');
+
+  // Later the same day: a search, then the app put away. Within the hour, nothing; an hour on, a top-up.
+  const hide = (hidden) => page.evaluate((h) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('lai:used', { detail: { name: 'feature', key: 'search' } })));
+  await hide(true);
+  await page.waitForTimeout(500);
+  assert.equal(pings.length, 1, 'not within the hour');
+  await hide(false);
+  await page.clock.fastForward('01:01:00');
+  await hide(true);
+  for (let i = 0; i < 20 && pings.length < 2; i += 1) await page.waitForTimeout(250);
+  assert.equal(pings.length, 2, 'a top-up');
+  assert.equal(pings[1].again, true);
+  assert.deepEqual(pings[1].features, { search: 1 });
+  assert.equal('first' in pings[1] || 'days' in pings[1], false, 'the device is not said again');
+  await hide(false);
 
   // Turned off (Settings keeps the choice under this key): nothing more is sent.
   await page.evaluate(() => localStorage.setItem('laisiangtho:usage-counts', 'off'));
