@@ -48,6 +48,7 @@ const OPTIONS = {
   'signup.open': ['on', 'off'], 'signin.apple': ['on', 'existing', 'off'], 'contact.open': ['on', 'off'],
   'usage.counting': ['on', 'off'], 'usage.live': ['on', 'off'], 'usage.pulse': ['30', '60', '120'],
   'usage.staff': ['skipped', 'counted'], 'usage.city': ['on', 'off'], 'usage.keep': ['forever', '2y', '1y'],
+  'groups.enabled': ['off', 'chosen', 'everyone'],
 };
 /**
  * The Overview as each admin arranges it, on each device (per member): which
@@ -1228,7 +1229,11 @@ export default {
       fill(el, h('ul', { class: 'acct-list wk-plain' }, settings.map((s) => h('li', {},
         h('span', { class: 'acct-item' }, h('span', {}, L(`acct.setting.${s.key}`)), h('span', { class: 'acct-sub' }, s.about)),
         h('select', { 'aria-label': s.key, onchange: async (e) => {
-          try { await account.setSetting(s.key, e.currentTarget.value); } catch (err) { shell.notify(err.message, 'error'); drawSettings(el); }
+          try {
+            await account.setSetting(s.key, e.currentTarget.value);
+            // What the site offers (groups, the contact form) is read again, so the app follows at once.
+            await account.refresh();
+          } catch (err) { shell.notify(err.message, 'error'); drawSettings(el); }
         } }, (OPTIONS[s.key] ?? [String(s.value)]).map((v) => h('option', { value: v, selected: v === s.value }, L(`acct.option.${v}`))))))));
     }
   },

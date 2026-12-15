@@ -14,6 +14,7 @@
  * Asked for from the app as from the site: both stores require an app that
  * makes accounts to delete them inside the app.
  */
+import { forgetInGroups } from './groups.js';
 import { AppError } from '../lib/errors.js';
 import { body, json } from '../lib/http.js';
 import { SESSION_COOKIE, currentMember, setCookie } from '../lib/session.js';
@@ -49,7 +50,10 @@ async function deleteAccount(request, env) {
     if (Number(owners.n) <= 1) throw new AppError('conflict', 'The only owner cannot be deleted. Make another member owner first.');
   }
   const id = member.id;
+  // What they leave in reading groups; a group they led passes on (routes/groups.js).
+  const inGroups = await forgetInGroups(db, id);
   await db.batch([
+    ...inGroups,
     db.prepare('UPDATE role_grants SET granted_by = NULL WHERE granted_by = ?1').bind(id),
     db.prepare('DELETE FROM role_grants WHERE user_id = ?1').bind(id),
     db.prepare('UPDATE settings SET updated_by = NULL WHERE updated_by = ?1').bind(id),

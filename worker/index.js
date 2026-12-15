@@ -15,6 +15,8 @@
  *                            (routes/messages.js)
  *        /api/ping, /api/pulse, /api/stats, /api/live
  *                               how the app is used (routes/usage.js)
+ *        /api/groups…, /api/hidden…
+ *                            reading groups (routes/groups.js)
  *        /api/settings       owners: the site's settings
  *
  * Accounts need the database (binding APP); a site without it answers the
@@ -31,6 +33,7 @@ import { currentMember } from './lib/session.js';
 import { account } from './routes/account.js';
 import { auth, me, providersOffered } from './routes/auth.js';
 import { devices, link } from './routes/link.js';
+import { groups, hidden } from './routes/groups.js';
 import { members } from './routes/members.js';
 import { inbox, messages } from './routes/messages.js';
 import { rollup } from './lib/usage-rollup.js';
@@ -95,7 +98,7 @@ async function api(request, env, parts) {
 
   if (head === 'site' && parts.length === 1 && request.method === 'GET') {
     const usage = await usageSettings(env);
-    return json({ version: VERSION, env: env.ENV_NAME ?? 'unknown', signin: await providersOffered(env), contact: await getSetting(env, 'contact.open') === 'on', usage: { counting: usage.counting, live: usage.live, pulse: Number(usage.pulse), staff: usage.staff } }, { headers: { 'cache-control': 'no-store' } });
+    return json({ version: VERSION, env: env.ENV_NAME ?? 'unknown', signin: await providersOffered(env), contact: await getSetting(env, 'contact.open') === 'on', groups: await getSetting(env, 'groups.enabled'), usage: { counting: usage.counting, live: usage.live, pulse: Number(usage.pulse), staff: usage.staff } }, { headers: { 'cache-control': 'no-store' } });
   }
   if (head === 'me' && parts.length === 1 && request.method === 'GET') return me(request, env);
   if (head === 'auth') return auth(request, env, parts);
@@ -108,9 +111,11 @@ async function api(request, env, parts) {
     if (request.method === 'POST') return head === 'ping' ? ping(request, env) : pulse(request, env);
     throw new AppError('method_not_allowed', 'The app sends this (POST); it has nothing to show.');
   }
-  if (head === 'members' || head === 'settings' || head === 'inbox' || head === 'stats' || head === 'live') {
+  if (head === 'members' || head === 'settings' || head === 'inbox' || head === 'stats' || head === 'live' || head === 'groups' || head === 'hidden') {
     const actor = await currentMember(request, env);
     if (!actor) throw new AppError('unauthorized', 'Sign in to do this.');
+    if (head === 'groups') return groups(request, env, actor, parts);
+    if (head === 'hidden') return hidden(request, env, actor, parts);
     if (head === 'members') return members(request, env, actor, parts);
     if (head === 'inbox') return inbox(request, env, actor, parts);
     if (head === 'stats' && parts.length === 1 && request.method === 'GET') return stats(request, env, actor);

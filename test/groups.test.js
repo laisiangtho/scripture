@@ -1,0 +1,208 @@
+/**
+ * Reading groups on the Worker, against the real schema: who may start and
+ * join, what a group's people see, the leader's and helpers' part, reports,
+ * hiding someone, and what deleting an account leaves.
+ */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import worker from '../worker/index.js';
+import { memberFor } from '../worker/routes/auth.js';
+import { startSession } from '../worker/lib/session.js';
+import { checkPlan, planDay, planEnd } from '../app/core/groupplan.js';
+import { d1 } from './d1.js';
+
+const SITE = 'https://beta.laisiangtho.com';
+const files = { fetch: async () => new Response('page') };
+const call = (env, path, init = {}) => worker.fetch(new Request(`${SITE}${path}`, init), env);
+const cookieOf = (set) => set.split(';')[0];
+const profile = (id, email, name) => ({ id, name, email, avatar: null });
+
+async function site(groups = 'chosen') {
+  const env = { APP: d1(), ASSETS: files, ENV_NAME: 'beta' };
+  const ids = {};
+  for (const [key, name] of [['owner', 'Owner'], ['ana', 'Ana'], ['ben', 'Ben'], ['cia', 'Cia'], ['out', 'Outsider']]) {
+    ids[key] = await memberFor(env, 'google', profile(`g-${key}`, `${key}@example.com`, name), null);
+  }
+  env.APP.raw.exec(`UPDATE users SET role = 'owner' WHERE id = ${ids.owner}`);
+  if (groups !== 'off') env.APP.raw.exec(`INSERT INTO settings (key, value) VALUES ('groups.enabled', '"${groups}"')`);
+  const cookies = {};
+  for (const [key, id] of Object.entries(ids)) cookies[key] = cookieOf(await startSession(env, id));
+  const as = (who) => ({
+    get: async (path) => { const r = await call(env, path, { headers: { cookie: cookies[who] } }); return { status: r.status, body: await r.json() }; },
+    post: async (path, data = {}) => {
+      const r = await call(env, path, { method: 'POST', headers: { origin: SITE, 'content-type': 'application/json', cookie: cookies[who] }, body: JSON.stringify(data) });
+      return { status: r.status, body: await r.json() };
+    },
+  });
+  return { env, ids, as };
+}
+
+test('off by default: the site says so, and /api/me says they are not open', async () => {
+  const { as } = await site('off');
+  assert.equal((await as('owner').get('/api/groups')).status, 503);
+  assert.deepEqual((await as('owner').get('/api/me')).body.member.groups, { use: false, start: false });
+  assert.equal((await as('owner').get('/api/site')).body.groups, 'off');
+});
+
+test('chosen: owners start groups; the people they invite take part, and nobody else', async () => {
+  const { as, ids } = await site('chosen');
+  assert.deepEqual((await as('owner').get('/api/me')).body.member.groups, { use: true, start: true });
+  assert.deepEqual((await as('ana').get('/api/me')).body.member.groups, { use: false, start: false });
+  assert.equal((await as('ana').post('/api/groups', { name: 'Mine' })).status, 403, 'a member does not start one');
+
+  assert.equal((await as('owner').post('/api/groups', { name: '  ' })).status, 400);
+  assert.equal((await as('owner').post('/api/groups', { name: 'Family', plan: { kind: 'ready', id: 'nope', start: '2026-12-15' } })).status, 400, 'a plan this build cannot read');
+  const made = await as('owner').post('/api/groups', { name: 'Family', about: 'Us', lang: 'ctd', plan: { kind: 'own', books: [19], perDay: 1, rest: [0], start: '2026-12-15' } });
+  assert.equal(made.status, 200);
+  const gid = made.body.id;
+
+  // Somebody outside is not told the group is there.
+  assert.equal((await as('out').get(`/api/groups/${gid}`)).status, 404);
+
+  const link = await as('owner').post(`/api/groups/${gid}/invite`, { days: 7 });
+  assert.match(link.body.invite.code, /^[A-Za-z0-9]{10}$/);
+  const code = link.body.invite.code;
+  const preview = await as('ana').get(`/api/groups/join/${code}`);
+  assert.deepEqual([preview.body.group.name, preview.body.group.people, preview.body.group.leader, preview.body.group.member], ['Family', 1, 'Owner', false]);
+  assert.equal((await as('ana').post(`/api/groups/join/${code}`)).status, 200);
+  await as('ben').post(`/api/groups/join/${code}`);
+  assert.deepEqual((await as('ana').get('/api/me')).body.member.groups, { use: true, start: false }, 'in a group, they take part');
+
+  // A new link stops the old one.
+  await as('owner').post(`/api/groups/${gid}/invite`, { days: 7 });
+  assert.equal((await as('cia').post(`/api/groups/join/${code}`)).status, 404);
+
+  // A member does not see the link, the leader does.
+  assert.equal((await as('ana').get(`/api/groups/${gid}`)).body.group.invite, null);
+  assert.ok((await as('owner').get(`/api/groups/${gid}`)).body.group.invite.code);
+
+  const mine = await as('ana').get('/api/groups');
+  assert.deepEqual(mine.body.groups.map((g) => [g.name, g.role, g.people, g.plan.kind]), [['Family', 'member', 3, 'own']]);
+  assert.equal(mine.body.start, false);
+  assert.ok(ids.ana);
+});
+
+/** A group of four: owner leads, ana helps, ben and cia are members. */
+async function four() {
+  const s = await site('everyone');
+  const gid = (await s.as('owner').post('/api/groups', { name: 'Tuesday' })).body.id;
+  const { code } = (await s.as('owner').post(`/api/groups/${gid}/invite`, { days: 3 })).body.invite;
+  for (const who of ['ana', 'ben', 'cia']) await s.as(who).post(`/api/groups/join/${code}`);
+  await s.as('owner').post(`/api/groups/${gid}/members/${s.ids.ana}`, { role: 'helper' });
+  return { ...s, gid };
+}
+
+test('who has read the day, as each chooses to show it', async () => {
+  const { as, gid } = await four();
+  await as('ben').post(`/api/groups/${gid}/read`, { day: '2026-12-15', read: true });
+  await as('cia').post(`/api/groups/${gid}/read`, { day: '2026-12-15', read: true });
+  await as('cia').post(`/api/groups/${gid}/read`, { day: '2026-12-15', read: false });
+  const seen = await as('ana').get(`/api/groups/${gid}?day=2026-12-15`);
+  assert.deepEqual(seen.body.people.map((p) => [p.name, p.role, p.read]), [['Owner', 'leader', false], ['Ana', 'helper', false], ['Ben', 'member', true], ['Cia', 'member', false]]);
+  assert.equal((await as('ana').post(`/api/groups/${gid}/read`, { day: 'today', read: true })).status, 400);
+});
+
+test('posts on a verse, replies one level deep, love, and the people hidden', async () => {
+  const { as, gid, ids } = await four();
+  const verse = { book: 19, chapter: 23, verse: 4, translation: 'kjv', quote: 'for thou art with me' };
+  assert.equal((await as('ben').post(`/api/groups/${gid}/posts`, { body: '' })).status, 400);
+  assert.equal((await as('ben').post(`/api/groups/${gid}/posts`, { body: 'x', verse: { ...verse, quote: '' } })).status, 400);
+  const first = (await as('ben').post(`/api/groups/${gid}/posts`, { body: 'He walks it with us.', verse })).body.id;
+  const reply = (await as('cia').post(`/api/groups/${gid}/posts`, { body: 'Amen.', parent: first })).body.id;
+  // A reply to a reply answers the post.
+  await as('ana').post(`/api/groups/${gid}/posts`, { body: 'Yes.', parent: reply });
+  await as('cia').post(`/api/groups/${gid}/posts/${first}/love`, { on: true });
+  await as('ana').post(`/api/groups/${gid}/posts/${first}/love`, { on: true });
+  await as('ana').post(`/api/groups/${gid}/posts/${first}/love`, { on: false });
+
+  const feed = (await as('cia').get(`/api/groups/${gid}/posts`)).body;
+  assert.equal(feed.posts.length, 1);
+  const [post] = feed.posts;
+  assert.deepEqual([post.body, post.quote, post.verse, post.loves, post.loved, post.by.name, post.mine], ['He walks it with us.', 'for thou art with me', 4, 1, true, 'Ben', false]);
+  assert.deepEqual(post.replies.map((r) => [r.body, r.by.name, r.mine]), [['Amen.', 'Cia', true], ['Yes.', 'Ana', false]]);
+
+  // Cia hides Ben: his post goes for her, in every group; the others still see it.
+  await as('cia').post(`/api/hidden/${ids.ben}`, { hide: true });
+  assert.equal((await as('cia').get(`/api/groups/${gid}/posts`)).body.posts.length, 0);
+  assert.equal((await as('ana').get(`/api/groups/${gid}/posts`)).body.posts.length, 1);
+  assert.deepEqual((await as('cia').get('/api/hidden')).body.people.map((p) => p.name), ['Ben']);
+  await as('cia').post(`/api/hidden/${ids.ben}`, { hide: false });
+  assert.equal((await as('cia').get(`/api/groups/${gid}/posts`)).body.posts.length, 1);
+  assert.equal((await as('cia').post(`/api/hidden/${ids.cia}`, { hide: true })).status, 400);
+});
+
+test('a report reaches the leader and helpers, who remove or keep the post', async () => {
+  const { as, gid } = await four();
+  const post = (await as('ben').post(`/api/groups/${gid}/posts`, { body: 'Cheap phone cards' })).body.id;
+  assert.equal((await as('ben').post(`/api/groups/${gid}/posts/${post}/report`, { reason: 'mine' })).status, 400, 'not one’s own');
+  assert.equal((await as('cia').post(`/api/groups/${gid}/posts/${post}/report`, { reason: 'Selling something' })).status, 200);
+  assert.equal((await as('cia').get(`/api/groups/${gid}/reports`)).status, 403, 'a member does not read reports');
+  assert.equal((await as('owner').get(`/api/groups/${gid}`)).body.group.reports, 1);
+  const open = (await as('ana').get(`/api/groups/${gid}/reports`)).body.reports;
+  assert.deepEqual(open.map((r) => [r.body, r.writer, r.reports, r.reasons]), [['Cheap phone cards', 'Ben', 1, ['Selling something']]]);
+  assert.equal((await as('ana').post(`/api/groups/${gid}/reports/${post}`, { action: 'remove' })).status, 200);
+  assert.equal((await as('cia').get(`/api/groups/${gid}/posts`)).body.posts.length, 0);
+  assert.equal((await as('owner').get(`/api/groups/${gid}/reports`)).body.reports.length, 0);
+  // A member removes only their own.
+  const other = (await as('ana').post(`/api/groups/${gid}/posts`, { body: 'Hello' })).body.id;
+  assert.equal((await as('cia').post(`/api/groups/${gid}/posts/${other}/remove`)).status, 403);
+  assert.equal((await as('ana').post(`/api/groups/${gid}/posts/${other}/remove`)).status, 200);
+});
+
+test('the leader chooses helpers and hands the group on; a helper removes members only', async () => {
+  const { as, gid, ids } = await four();
+  assert.equal((await as('ana').post(`/api/groups/${gid}/members/${ids.ben}`, { role: 'helper' })).status, 403, 'helpers do not choose helpers');
+  await as('owner').post(`/api/groups/${gid}/members/${ids.ben}`, { role: 'helper' });
+  assert.equal((await as('ana').post(`/api/groups/${gid}/members/${ids.ben}/remove`)).status, 403, 'a helper does not remove a helper');
+  assert.equal((await as('ana').post(`/api/groups/${gid}/members/${ids.owner}/remove`)).status, 403);
+  assert.equal((await as('ana').post(`/api/groups/${gid}/members/${ids.cia}/remove`)).status, 200);
+  assert.equal((await as('cia').get(`/api/groups/${gid}`)).status, 404, 'gone from it');
+
+  assert.equal((await as('owner').post(`/api/groups/${gid}/leave`)).status, 409, 'the leader hands it on first');
+  await as('owner').post(`/api/groups/${gid}/members/${ids.ana}`, { role: 'leader' });
+  const people = (await as('ana').get(`/api/groups/${gid}`)).body.people;
+  assert.deepEqual(people.map((p) => [p.name, p.role]), [['Ana', 'leader'], ['Ben', 'helper'], ['Owner', 'helper']]);
+  assert.equal((await as('owner').post(`/api/groups/${gid}/leave`)).status, 200);
+  assert.equal((await as('ben').post(`/api/groups/${gid}/close`)).status, 403);
+  assert.equal((await as('ana').post(`/api/groups/${gid}/close`)).status, 200);
+  assert.equal((await as('ben').get(`/api/groups/${gid}`)).status, 404, 'a closed group is gone');
+});
+
+test('deleting an account: their posts go, and a group they led passes to a helper', async () => {
+  const { as, gid, env } = await four();
+  const post = (await as('owner').post(`/api/groups/${gid}/posts`, { body: 'Welcome' })).body.id;
+  await as('ben').post(`/api/groups/${gid}/posts`, { body: 'Thanks', parent: post });
+  await as('ben').post(`/api/groups/${gid}/posts/${post}/love`, { on: true });
+  const gone = await as('owner').post('/api/account/delete', { confirm: 'owner@example.com' });
+  // The only owner cannot be deleted; make another owner first.
+  if (gone.status === 409) {
+    env.APP.raw.exec("UPDATE users SET role = 'owner' WHERE email = 'ana@example.com'");
+    assert.equal((await as('owner').post('/api/account/delete', { confirm: 'owner@example.com' })).status, 200);
+  }
+  const after = (await as('ana').get(`/api/groups/${gid}`)).body;
+  assert.equal(after.people.find((p) => p.name === 'Ana').role, 'leader');
+  assert.equal((await as('ben').get(`/api/groups/${gid}/posts`)).body.posts.length, 0, 'the post and its replies went');
+  assert.equal(env.APP.raw.prepare('SELECT count(*) AS n FROM group_reactions').get().n, 0);
+});
+
+test('a group plan: checked, and the day worked out with rest days', () => {
+  const category = { books: [{ id: 8, chapters: 4, testament: 1 }, { id: 17, chapters: 10, testament: 1 }, { id: 19, chapters: 150, testament: 1 }] };
+  const own = { kind: 'own', books: [8, 17], perDay: 1, rest: [0], start: '2026-12-20' }; // a Sunday
+  assert.equal(checkPlan(own), null);
+  assert.match(checkPlan({ ...own, perDay: 4 }), /perDay/);
+  assert.match(checkPlan({ ...own, books: [8, 8] }), /twice/);
+  assert.match(checkPlan({ ...own, rest: [0, 1, 2, 3, 4, 5] }), /two reading days/);
+  assert.match(checkPlan({ kind: 'ready', id: 'psalms30', start: '2026-12-20', extra: 1 }), /only/);
+
+  assert.deepEqual(planDay(own, category, '2026-12-19'), { day: 0, days: 14, keys: [], rest: false, before: true, finished: false, total: 14 });
+  assert.equal(planDay(own, category, '2026-12-20').rest, true, 'the start is a Sunday, a rest day');
+  assert.deepEqual(planDay(own, category, '2026-12-21').keys, ['8.1'], 'Monday reads the first');
+  assert.deepEqual(planDay(own, category, '2026-12-28').keys, ['17.3'], 'a week on: six read, one rest');
+  assert.equal(planEnd(own, category), '2027-01-05');
+  const half = { ...own, perDay: 0.5, rest: [] };
+  assert.deepEqual(['2026-12-20', '2026-12-21', '2026-12-22'].map((d) => planDay(half, category, d).keys[0]), ['8.1', '8.1', '8.2'], 'a chapter over two days');
+  const ready = { kind: 'ready', id: 'psalms30', start: '2026-12-20' };
+  assert.deepEqual(planDay(ready, category, '2026-12-20').keys, ['19.1', '19.2', '19.3', '19.4', '19.5']);
+  assert.equal(planDay(ready, category, '2027-01-19').finished, true);
+});

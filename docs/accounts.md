@@ -11,8 +11,9 @@ in one D1 database, `laisiangtho-app`, which beta and live share.
 | Sessions | `worker/lib/session.js`: a `__Host-` cookie on the site, a bearer token in the app; stored only as SHA-256 hashes |
 | Linking the app | `worker/routes/link.js` |
 | Members and levels | `worker/routes/members.js`, `worker/lib/roles.js` |
-| Site settings | `worker/lib/settings.js`: `signup.open`, `signin.apple`, `contact.open` |
+| Site settings | `worker/lib/settings.js`: `signup.open`, `signin.apple`, `contact.open`, `groups.enabled`, `usage.*` |
 | Contact and Inbox | `worker/routes/messages.js`; the pages `app/features/contact`, `app/features/workspace` |
+| Reading groups | `worker/routes/groups.js`, `app/core/groupplan.js`; the page `app/features/groups` (docs/groups.md) |
 
 ## How members are recognised
 
@@ -32,7 +33,9 @@ A member deletes their own account on the Account page, in the app as on
 the site (both stores require it inside the app), by typing the account's
 email. Its sign-ins, sessions, linked apps, waiting codes and level history
 go at once; a level the member gave someone else, or a site setting they
-changed, stays without their name. The last active owner cannot delete
+changed, stays without their name. In reading groups their posts (with the
+replies to them), marks, reports and places go; a group they led passes to
+its longest-standing helper, else its longest-standing member, else closes. The last active owner cannot delete
 themselves until another member is made owner (`worker/routes/account.js`).
 
 ## Contact and the Inbox

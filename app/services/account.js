@@ -81,6 +81,8 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
   let available = null;
   /** Whether the site's contact form takes messages, as last seen. */
   let contactOpen = false;
+  /** Reading groups on the site (worker/routes/groups.js): off, chosen or everyone, as last seen. */
+  let groupsOpen = 'off';
   /** How the site's owners set counting (worker/lib/settings.js, usage.*), as last seen. */
   const USAGE_DEFAULT = Object.freeze({ counting: 'on', live: 'on', pulse: 60, staff: 'skipped' });
   let usage = USAGE_DEFAULT;
@@ -112,6 +114,9 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
     return body;
   }
 
+  /** A write with a JSON body. @param {string} path @param {object} [data] */
+  const send = (path, data = {}) => call(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
+
   const emit = () => { for (const fn of listeners) fn(member); };
 
   /**
@@ -125,13 +130,14 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
       const [site, me] = await Promise.all([call('/api/site'), call('/api/me')]);
       providers = Array.isArray(site.signin) ? site.signin : [];
       contactOpen = site.contact === true;
+      groupsOpen = site.groups === 'chosen' || site.groups === 'everyone' ? site.groups : 'off';
       usage = site.usage && typeof site.usage === 'object' ? { ...USAGE_DEFAULT, ...site.usage } : USAGE_DEFAULT;
       member = me.member ?? null;
       available = true;
     } catch (err) {
       const silent = (err instanceof AccountError && err.code === 'unavailable') || err instanceof TypeError;
       if (!silent) throw err;
-      available = false; member = null; providers = []; contactOpen = false; usage = USAGE_DEFAULT;
+      available = false; member = null; providers = []; contactOpen = false; groupsOpen = 'off'; usage = USAGE_DEFAULT;
     }
     emit();
     return member;
@@ -144,6 +150,8 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
     get providers() { return providers; },
     /** Whether the site's contact form takes messages. */
     get contactOpen() { return contactOpen; },
+    /** Reading groups on the site: off, chosen or everyone. */
+    get groupsOpen() { return groupsOpen; },
     /** How counting is set for the site: { counting, live, pulse (seconds), staff }. */
     get usage() { return usage; },
     /** Whether the site has accounts at all; null before the first refresh. */
@@ -272,5 +280,29 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
     async setSetting(key, value) {
       return (await call('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, value }) })).settings;
     },
+    /** Reading groups (worker/routes/groups.js), each call as the site names it. */
+    groups: Object.freeze({
+      mine: () => call('/api/groups'),
+      start: (data) => send('/api/groups', data),
+      get: (id, day) => call(`/api/groups/${id}${day ? `?day=${day}` : ''}`),
+      change: (id, data) => send(`/api/groups/${id}`, data),
+      invite: (id, days) => send(`/api/groups/${id}/invite`, { days }),
+      read: (id, day, read) => send(`/api/groups/${id}/read`, { day, read }),
+      leave: (id) => send(`/api/groups/${id}/leave`),
+      close: (id) => send(`/api/groups/${id}/close`),
+      setRole: (id, uid, role) => send(`/api/groups/${id}/members/${uid}`, { role }),
+      remove: (id, uid) => send(`/api/groups/${id}/members/${uid}/remove`),
+      posts: (id, before) => call(`/api/groups/${id}/posts${before ? `?before=${before}` : ''}`),
+      write: (id, data) => send(`/api/groups/${id}/posts`, data),
+      love: (id, pid, on) => send(`/api/groups/${id}/posts/${pid}/love`, { on }),
+      removePost: (id, pid) => send(`/api/groups/${id}/posts/${pid}/remove`),
+      report: (id, pid, reason) => send(`/api/groups/${id}/posts/${pid}/report`, { reason }),
+      reports: (id) => call(`/api/groups/${id}/reports`),
+      settle: (id, pid, action) => send(`/api/groups/${id}/reports/${pid}`, { action }),
+      invited: (code) => call(`/api/groups/join/${encodeURIComponent(code)}`),
+      join: (code) => send(`/api/groups/join/${encodeURIComponent(code)}`),
+      hide: (uid, hide) => send(`/api/hidden/${uid}`, { hide }),
+      hidden: () => call('/api/hidden'),
+    }),
   });
 }

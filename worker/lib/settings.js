@@ -22,6 +22,11 @@ export const SETTINGS = {
     valid: (v) => v === 'on' || v === 'existing' || v === 'off',
     about: 'Sign in with Apple: on; existing (members who already use Apple still sign in with it; no new Apple accounts or links); off (not offered). Needs the Apple configuration (docs/accounts.md).',
   },
+  'groups.enabled': {
+    fallback: 'off',
+    valid: (v) => v === 'off' || v === 'chosen' || v === 'everyone',
+    about: 'Reading groups (docs/groups.md): off; chosen (owners and admins start groups, and the people they invite take part); everyone (any member starts and joins).',
+  },
   // Counting use (docs/analytics.md). The apps read these from GET /api/site
   // at their next start; the site honours them at once.
   'usage.counting': {

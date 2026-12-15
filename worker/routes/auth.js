@@ -30,6 +30,7 @@ import { json } from '../lib/http.js';
 import { getSetting } from '../lib/settings.js';
 import { base64url, currentMember, endSession, randomToken, readCookie, setCookie, sha256, startSession } from '../lib/session.js';
 import { messageCounts } from './messages.js';
+import { groupAccess } from './groups.js';
 
 /**
  * @typedef {object} AuthEnv
@@ -144,7 +145,9 @@ export async function me(request, env) {
   const { results } = await env.APP.prepare('SELECT provider FROM identities WHERE user_id = ?1 ORDER BY created_at').bind(member.id).all();
   // What waits for them: answers to read, and for admins messages unread.
   const counts = await messageCounts(env, member);
-  return json({ member: { ...member, providers: results.map((r) => String(r.provider)), ...counts } }, { headers: { 'cache-control': 'no-store' } });
+  // Whether reading groups are open to them, and whether they may start one.
+  const groups = await groupAccess(env, member);
+  return json({ member: { ...member, providers: results.map((r) => String(r.provider)), ...counts, groups } }, { headers: { 'cache-control': 'no-store' } });
 }
 
 /**

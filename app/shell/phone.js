@@ -69,7 +69,7 @@ const MORE_GROUPS = [
   { id: 'app', items: ['settings', 'contact', 'about'] },
 ];
 /** What More leaves out: its own tabs, and pages that are about a keyboard. */
-const NOT_IN_MORE = new Set(['library', 'shortcuts', 'account', 'workspace', ...STUDY_DOCS]);
+const NOT_IN_MORE = new Set(['library', 'shortcuts', 'account', 'workspace', 'groups', ...STUDY_DOCS]);
 /** Panes that come up over the reading as a sheet, when asked for by name. */
 const SHEET_PANES = new Set(['study', 'reference', 'guide', 'notes', 'links', 'outline']);
 
@@ -552,15 +552,17 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     fill(screen,
       h('h1', { class: 'ph-big' }, L('mob.more')),
       h('div', { class: 'ph-cols' },
-        ...(accountOn() && !ctx.account.member ? [accountRow()] : section('', [accountRow(), workspaceRow()].filter(Boolean))),
+        ...(accountOn() && !ctx.account.member ? [accountRow()] : section('', [accountRow(), groupsRow(), workspaceRow()].filter(Boolean))),
         ...sorted(MORE_GROUPS, [...(guide ? [['guide', paneRow(guide)]] : []), ...docs.map((doc) => [doc.id, docRow(doc)])], 'mob.m')));
   }
 
   // --- the account ------------------------------------------------------------------
 
   const accountOn = () => Boolean(ctx.account?.available) && Boolean(registry.getDoc('account'));
-  // Who is signed in changes the tab bar and the first row of More.
-  ctx.account?.onChange(() => paint());
+  // Who is signed in changes the tab bar and the first rows of More; drawn
+  // once every other listener has run, so pages a feature adds on the same
+  // change (Groups) are there to be listed.
+  ctx.account?.onChange(() => queueMicrotask(paint));
 
   /** The head of More: the sign-in card, or who is signed in. */
   function accountRow() {
@@ -577,6 +579,14 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     const r = row({ title: member.name, sub: L(`acct.role.${member.role}`), onclick: open });
     r.prepend(h('span', { class: 'ph-row-ic' }, avatar(member, 'ph-avatar')));
     return r;
+  }
+
+  /** Under the member, while reading groups are open to them (features/groups). */
+  function groupsRow() {
+    const doc = registry.getDoc('groups');
+    const groups = ctx.account?.member?.groups;
+    if (!doc || !(groups?.use || groups?.start)) return null;
+    return row({ glyph: doc.icon, title: doc.title, onclick: () => openFrom('more', () => workspace.openDoc('groups')) });
   }
 
   /** Under the member, for admins and owners: the Workspace, with the Inbox's unread count. */

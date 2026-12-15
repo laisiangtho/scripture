@@ -174,7 +174,8 @@ export function createRegistry() {
     settingRows: (section) => [...settingRows.values()]
       .filter((s) => s.section === section)
       .sort((a, b) => a.order - b.order),
-    verseActions: () => [...verseActions.values()],
+    /** The verse actions that apply now: one with `when` only while it answers true. */
+    verseActions: () => [...verseActions.values()].filter((a) => !a.when || a.when()),
     hasCommand: (id) => commands.has(id),
     docs: () => [...docs.values()],
     getDoc: (id) => docs.get(id),
