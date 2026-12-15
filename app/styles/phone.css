@@ -1508,3 +1508,84 @@ body[data-phone] .vx-tools .vx-search { max-width: none; }
 body[data-phone] .vx-lang { flex: 1 1 100%; height: 44px; border-radius: 12px; }
 body[data-phone] .vx-item { flex-wrap: wrap; row-gap: 4px; }
 body[data-phone] .vx-badges { order: 3; flex-basis: 100%; justify-content: flex-start; padding-inline-start: 36px; }
+
+/* ---- words held: the two bars change what they hold, in place ----------------
+   The top bar names the verse and the words; the bottom one (the tab bar, or
+   the second translation's strip while its sheet is up) holds the colours, a
+   note and More. What they usually hold fades out under them; nothing moves. */
+.ph-sel-top, .ph-sel-bar { display: none; }
+body[data-phone][data-phone-view="read"] .ph-sel-top,
+body[data-phone][data-phone-view="read"] .ph-sel-bar {
+  display: flex; align-items: center; position: fixed; z-index: 46; font-family: var(--font-ui);
+  opacity: 0; visibility: hidden; transition: opacity .18s ease, visibility 0s .18s;
+}
+body[data-phone].ph-selecting .ph-sel-top, body[data-phone].ph-selecting .ph-sel-bar { opacity: 1; visibility: visible; transition: opacity .18s ease; }
+body[data-phone] .ph-nav > *, body[data-phone] .ph-tabs > *, body[data-phone] .ph-ps > * { transition: opacity .18s ease; }
+body[data-phone].ph-selecting .ph-nav > *, body[data-phone].ph-selecting:not(.ph-selecting-dock) .ph-tabs > *,
+body[data-phone].ph-selecting-dock .ph-ps > :not(.ph-ps-grip) { opacity: 0; pointer-events: none; }
+
+.ph-sel-top { top: var(--ph-top); left: var(--ph-edge); right: var(--ph-edge); height: 38px; gap: 8px; padding: 0 3px 0 15px; }
+.ph-sel-what { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
+.ph-sel-ref { flex: 0 0 auto; font-size: 15px; font-weight: 650; color: var(--text-normal); }
+.ph-sel-quote { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; color: var(--text-muted); }
+.ph-sel-x { flex: 0 0 auto; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: var(--bg-hover); color: var(--text-muted); }
+.ph-sel-x svg { width: 15px; height: 15px; }
+
+/* In the tab bar's place and shape: the same capsule of glass. */
+.ph-sel-bar {
+  left: 16px; right: 16px; bottom: var(--ph-bottom); height: 61px; gap: 6px; padding: 0 8px 0 14px; box-sizing: border-box;
+  border-radius: 99px; border: .5px solid var(--border); background: var(--ph-glass);
+  -webkit-backdrop-filter: saturate(1.7) blur(20px); backdrop-filter: saturate(1.7) blur(20px);
+  box-shadow: 0 6px 20px rgba(20, 16, 34, .12);
+}
+/* On the second translation's strip: its row, without a capsule of its own. */
+body[data-phone].ph-selecting-dock .ph-sel-bar {
+  bottom: auto; left: 4px; right: 4px; height: var(--ph-ps-head); margin-top: 6px;
+  border: 0; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.ph-sel-dots { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ph-sel-dot { width: 30px; height: 30px; border-radius: 50%; flex: 0 0 auto; border: .5px solid color-mix(in srgb, var(--border) 60%, transparent); }
+.ph-sel-dot[data-colour="yellow"] { background: #f3d64e; }
+.ph-sel-dot[data-colour="green"] { background: #6fcf8a; }
+.ph-sel-dot[data-colour="blue"] { background: #7aa9f7; }
+.ph-sel-dot[data-colour="purple"] { background: #b08cf5; }
+.ph-sel-dot[data-colour="red"] { background: #f0807c; }
+.ph-sel-dot[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ph-glass), 0 0 0 3.5px var(--text-normal); }
+.ph-sel-dot:active { transform: scale(.92); }
+.ph-sel-sep { width: 1px; height: 28px; background: var(--border); flex: 0 0 auto; }
+.ph-sel-b { flex: 0 0 auto; width: 52px; height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 14px; color: var(--text-normal); font-size: 10.5px; font-weight: 600; }
+.ph-sel-b svg { width: 21px; height: 21px; }
+.ph-sel-b:active { background: var(--bg-hover); }
+@media (prefers-reduced-motion: reduce) {
+  body[data-phone] .ph-sel-top, body[data-phone] .ph-sel-bar, body[data-phone] .ph-nav > *, body[data-phone] .ph-tabs > *, body[data-phone] .ph-ps > * { transition: none; }
+}
+
+/* The verse's sheet opened from words held: the words, then what can be done with them. */
+.ph-sel-said { margin: 0 6px 10px; color: var(--text-muted); font-size: 14px; line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.ph-acts.is-words { margin-bottom: 16px; padding-bottom: 16px; border-bottom: .5px solid var(--border); }
+
+/* ---- verse numbers: small buttons, and the one pointed out once ---------------- */
+body[data-phone] .chapter:not(.list) .vnum {
+  display: inline-block; min-width: 1.75em; padding: .18em .4em; margin-inline: -.1em .45em; border-radius: 99px;
+  text-align: center; line-height: 1.15; background: var(--accent-fade); color: var(--accent-2);
+  -webkit-tap-highlight-color: transparent;
+}
+/* A larger place to press than the pill shows. */
+body[data-phone] .vnum { position: relative; }
+body[data-phone] .vnum::after { content: ""; position: absolute; inset: -10px -8px; }
+body[data-phone] .vnum.is-pointed { background: var(--accent); color: #fff; box-shadow: 0 0 0 4px var(--accent-fade); }
+.ph-hint { display: none; }
+body[data-phone] .ph-hint {
+  display: block; position: fixed; z-index: 44; left: 16px; right: 16px; padding: 14px 16px 12px; border-radius: 16px;
+  background: var(--bg-elevated); border: .5px solid var(--accent-line); box-shadow: 0 12px 30px rgba(10, 8, 20, .28);
+  font-family: var(--font-ui); animation: ph-hint-in .22s ease both; pointer-events: none;
+}
+body[data-phone] .ph-hint::before {
+  content: ""; position: absolute; top: -7px; left: var(--arrow, 24px); width: 12px; height: 12px; transform: rotate(45deg);
+  background: var(--bg-elevated); border-left: .5px solid var(--accent-line); border-top: .5px solid var(--accent-line);
+}
+.ph-hint b { display: block; font-size: 15px; font-weight: 650; color: var(--text-normal); }
+.ph-hint p { margin: 4px 0 10px; font-size: 14px; line-height: 1.45; color: var(--text-muted); }
+.ph-hint-ok { pointer-events: auto; display: block; margin-inline-start: auto; padding: 7px 16px; border-radius: 99px; background: var(--accent); color: #fff; font-size: 14px; font-weight: 600; }
+@keyframes ph-hint-in { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { body[data-phone] .ph-hint { animation: none; } }

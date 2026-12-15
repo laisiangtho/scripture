@@ -49,6 +49,8 @@ export function chapterNote(p) {
   // breaking needs the language: Burmese puts no spaces between words.
   const note = h('div', {
     class: `note${compare ? ' is-compare' : ''}`,
+    // What a selection in it is from (shell/versemenu.js): the passage, and the translation's short name.
+    dataset: { book, chapter, short: meta.info.shortname },
     lang: meta.info.language.code,
     dir: meta.info.language.textdirection,
   },
@@ -195,7 +197,7 @@ function underLine(other, key, p) {
   const verse = other.verses?.[key];
   if (!verse) return null;
   const language = other.meta.info.language;
-  return h('p', { class: 'verse-under', lang: language.code, dir: language.textdirection, dataset: { translation: other.identify } },
+  return h('p', { class: 'verse-under', lang: language.code, dir: language.textdirection, dataset: { translation: other.identify, short: other.meta.info.shortname } },
     h('span', { class: 'vu-tr', dir: 'ltr' }, other.meta.info.shortname),
     h('span', { class: 'vtext' }, verseText(verse.text, { ...p, strongs: false, onStrongs: null }, Number(key))));
 }

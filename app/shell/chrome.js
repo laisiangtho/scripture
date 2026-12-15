@@ -15,7 +15,7 @@ import { openMenu } from './menu.js';
 import { keyLabel } from './keys.js';
 import { wireFades } from './fade.js';
 import { fitStrip, watchStrip } from './overflow.js';
-import { applyAccent, applyTheme, THEME_ICON, watchSystemTheme } from './theme.js';
+import { applyAccent, applyTheme, followThemeColor, THEME_ICON, watchSystemTheme } from './theme.js';
 import { MAX_ROWS } from '../core/settings.js';
 import { avatar } from './avatar.js';
 
@@ -42,6 +42,7 @@ export function createChrome(root, ctx) {
   applyTheme(prefs.theme);
   applyAccent(prefs.accent);
   watchSystemTheme(() => settings.get().theme);
+  followThemeColor();
 
   const ribRail = h('div', { class: 'rib-rail' });
   /** Strips already being watched for a change of height. */

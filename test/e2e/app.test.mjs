@@ -252,6 +252,73 @@ test('the app in a browser', options, async (t) => {
     }
   });
 
+  await t.test('the right button on a verse: the words selected, then the verse', async () => {
+    await toChapter();
+    const text = page.locator('.leaf[data-pane="0"] .vblock[data-verse="3"] .verse .vtext').first();
+    // Nothing selected: the verse's own part only, with every action the verse bar has.
+    await text.click({ button: 'right' });
+    await page.waitForSelector('.popover.menu.is-at:not([hidden])');
+    const heads = await page.locator('.popover.menu .menu-head-name').allTextContents();
+    assert.equal(heads.length, 1, `one head, the verse (${heads.join(' | ')})`);
+    assert.match(heads[0], /:3$/);
+    assert.ok(await page.locator('.popover.menu .menu-node .mk-pick[data-colour="green"]').count(), 'the colours are in it');
+    assert.ok(await page.locator('.popover.menu .menu-item[data-id="bookmarks.toggle"]').count(), 'and the actions');
+    // A colour from the menu marks the verse.
+    await page.locator('.popover.menu .mk-pick[data-colour="green"]').click();
+    await page.waitForFunction(() => document.querySelector('.leaf[data-pane="0"] .vblock[data-verse="3"] .verse')?.dataset.colour === 'green');
+
+    // Words selected: what can be done with them first, the verse after.
+    await page.evaluate(() => {
+      const node = document.querySelector('.leaf[data-pane="0"] .vblock[data-verse="3"] .vtext');
+      const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      const first = walker.nextNode();
+      const range = document.createRange();
+      range.setStart(first, 0);
+      range.setEnd(first, Math.min(first.length, first.textContent.indexOf(' ') > 0 ? first.textContent.indexOf(' ') : first.length));
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+    });
+    const word = await page.evaluate(() => getSelection().toString());
+    // On the words themselves: a press of the right button elsewhere lets go of them, as in any page.
+    const on = await page.evaluate(() => { const r = getSelection().getRangeAt(0).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    await page.mouse.click(on.x, on.y, { button: 'right' });
+    await page.waitForSelector('.popover.menu.is-at:not([hidden])');
+    const ids = await page.locator('.popover.menu .menu-item').evaluateAll((els) => els.map((el) => el.dataset.id));
+    assert.deepEqual(ids.slice(0, 2), ['sel.copy', 'sel.copyRef'], `the words' rows first (${ids.join(', ')})`);
+    assert.ok(ids.includes('sel.search') && ids.includes('sel.note'));
+    assert.match(await page.locator('.popover.menu .menu-item[data-id="sel.search"]').innerText(), new RegExp(word));
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+    await page.locator('.popover.menu .menu-item[data-id="sel.copyRef"]').click();
+    const copied = await page.evaluate(() => navigator.clipboard.readText().catch(() => null));
+    if (copied !== null) assert.match(copied, new RegExp(`^${word}\n— .+:3 \\(.+\\)$`), `the words, then their reference (${copied})`);
+
+    // Shift keeps the browser's menu, and so does the setting.
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => getSelection().removeAllRanges());
+    const before = await page.evaluate(() => { let n = 0; document.addEventListener('contextmenu', (e) => { if (!e.defaultPrevented) n += 1; }, { once: false }); window.__browserMenus = () => n; return 0; });
+    await text.click({ button: 'right', modifiers: ['Shift'] });
+    assert.equal(await page.evaluate(() => window.__browserMenus()), before + 1, 'Shift: the browser’s menu');
+    await page.keyboard.press('Escape');
+
+    // Clean up the mark.
+    await text.click({ button: 'right' });
+    await page.locator('.popover.menu .mk-pick.is-none').click();
+    await page.waitForFunction(() => !document.querySelector('.leaf[data-pane="0"] .vblock[data-verse="3"] .verse')?.classList.contains('is-marked'));
+  });
+
+  await t.test('the window\'s bar is drawn in the frame\'s colour, and follows the theme chosen', async () => {
+    const colours = () => page.evaluate(() => [...document.querySelectorAll('meta[name="theme-color"]')].map((m) => [m.content, m.getAttribute('media')]));
+    const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
+    const frame = { dark: '#0c0c0e', light: '#e7e7ea' };
+    assert.deepEqual(await colours(), [[frame[await theme()], null]], 'one tag, the frame\'s colour, whatever the system says');
+    const was = await theme();
+    const other = was === 'dark' ? 'light' : 'dark';
+    await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, other);
+    await page.waitForFunction((c) => document.querySelector('meta[name="theme-color"]')?.content === c, frame[other]);
+    await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, was);
+    await page.waitForFunction((c) => document.querySelector('meta[name="theme-color"]')?.content === c, frame[was]);
+  });
+
   await t.test('a reference typed in shorthand goes there', async () => {
     await toChapter();
     const offered = async (text) => {

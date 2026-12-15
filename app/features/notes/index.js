@@ -94,6 +94,18 @@ export default {
             editor.value = mine?.text ?? '';
             lastKey = key;
           }
+          // Words quoted from the reading (shell/versemenu.js): at the end of
+          // what the note already says, or as its start, with room to write.
+          const { noteQuote = null } = state.get();
+          if (noteQuote) {
+            const had = editor.value.trimEnd();
+            if (!had.includes(noteQuote)) {
+              editor.value = had ? `${had}\n\n${noteQuote}\n` : `${noteQuote}\n\n`;
+              saves.schedule('note', saveNow);
+            }
+            queueMicrotask(() => state.set({ noteQuote: null }));
+            requestAnimationFrame(() => { editor.focus(); editor.setSelectionRange(editor.value.length, editor.value.length); });
+          }
 
           list.replaceChildren(...notes.filter((n) => n.id !== editing?.id).map((note) => h('div', { class: 'card' },
             h('h4', {}, note.verse === null

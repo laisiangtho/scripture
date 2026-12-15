@@ -46,6 +46,24 @@ test('the phone shell', options, async (t) => {
     assert.ok(await page.locator('.ph-tr').isVisible() && await page.locator('.ph-aa').isVisible() && await page.locator('.ph-menu').isVisible());
     const text = await page.locator('.leaf[data-pane="0"] .note').boundingBox();
     assert.ok(text.width >= 388, 'the reading runs edge to edge');
+    // The status bar in the colour of what is at the top: the reading's page here, the ground elsewhere.
+    const bar = () => page.evaluate(() => document.querySelector('meta[name="theme-color"]')?.content);
+    const css = (name) => page.evaluate((n) => getComputedStyle(document.body).getPropertyValue(n).trim(), name);
+    assert.equal(await bar(), await css('--bg-primary'));
+    await tab('library').tap();
+    await page.waitForFunction((c) => document.querySelector('meta[name="theme-color"]')?.content === c, await css('--ph-ground'));
+    await tab('read').tap();
+    await page.waitForFunction((c) => document.querySelector('meta[name="theme-color"]')?.content === c, await css('--bg-primary'));
+  });
+
+  await t.test('a verse number is pointed out once, and Got it puts that away for good', async () => {
+    await page.waitForSelector('.ph-hint', { timeout: 5000 });
+    assert.match(await page.locator('.ph-hint b').innerText(), /verse number/);
+    assert.equal(await page.locator('.leaf[data-pane="0"] .vnum.is-pointed').count(), 1, 'one number is the one pointed at');
+    await page.locator('.ph-hint-ok').tap();
+    await page.waitForFunction(() => !document.querySelector('.ph-hint'));
+    await page.waitForTimeout(800);
+    assert.equal(await page.locator('.ph-hint').count(), 0, 'and it does not come back');
   });
 
   await t.test('a button that opens a sheet puts it away: pressed again, the sheet goes and stays gone', async () => {
@@ -92,6 +110,54 @@ test('the phone shell', options, async (t) => {
     assert.equal(await page.locator('.ph-dot[data-colour="green"]').getAttribute('aria-pressed'), 'true');
     await page.locator('.ph-dot').first().tap();
     await page.waitForFunction(() => !document.querySelector('.leaf[data-pane="0"] .verse.is-marked'));
+  });
+
+  await t.test('words held: the verse in the top bar, its actions in the bottom one, the reading where it was', async () => {
+    const hold = () => page.evaluate(() => {
+      const node = document.querySelector('.leaf[data-pane="0"] .vblock[data-verse="3"] .vtext');
+      const first = document.createTreeWalker(node, NodeFilter.SHOW_TEXT).nextNode();
+      const range = document.createRange();
+      range.setStart(first, 0);
+      range.setEnd(first, Math.min(first.length, 12));
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+    });
+    const at = () => page.evaluate(() => document.querySelector('.leaf[data-pane="0"] .vblock[data-verse="3"]').getBoundingClientRect().top);
+    const before = await at();
+    await hold();
+    await page.waitForFunction(() => document.body.classList.contains('ph-selecting'));
+    assert.match(await page.locator('.ph-sel-ref').innerText(), /^Psalm 23:3/);
+    assert.match(await page.locator('.ph-sel-quote').innerText(), /^“.+”$/);
+    assert.equal(await page.locator('.ph-sel-dot').count(), 5);
+    assert.equal(await at(), before, 'nothing in the reading moved');
+    await page.waitForTimeout(450);
+    const bar = await page.locator('.ph-sel-bar').boundingBox();
+    const tabs = await page.locator('.ph-tabs').boundingBox();
+    assert.ok(Math.abs(bar.y + bar.height - (tabs.y + tabs.height)) < 2 && Math.abs(bar.height - tabs.height) < 2,
+      `in the tab bar's place and size (${JSON.stringify(bar)} over ${JSON.stringify(tabs)})`);
+
+    // A colour marks the verse and lets go of the words.
+    await page.locator('.ph-sel-dot[data-colour="blue"]').tap();
+    await page.waitForSelector('.leaf[data-pane="0"] .vblock[data-verse="3"] .verse.is-marked[data-colour="blue"]');
+    await page.waitForFunction(() => !document.body.classList.contains('ph-selecting'));
+
+    // More: the verse's sheet, the words first.
+    await hold();
+    await page.waitForFunction(() => document.body.classList.contains('ph-selecting'));
+    await page.locator('.ph-sel-b[data-act="more"]').tap();
+    await sheet.waitFor();
+    assert.equal(await page.locator('#ph-sheet-title').innerText(), 'Psalm 23:3');
+    const acts = await page.locator('.ph-acts.is-words .ph-act').evaluateAll((els) => els.map((el) => el.dataset.action));
+    assert.deepEqual(acts.slice(0, 2), ['sel.copy', 'sel.copyRef'], acts.join(', '));
+    assert.equal(await page.locator('.ph-dot[data-colour="blue"]').getAttribute('aria-pressed'), 'true');
+    await page.locator('.ph-dot').first().tap();
+    await page.waitForFunction(() => !document.querySelector('.leaf[data-pane="0"] .vblock[data-verse="3"] .verse.is-marked'));
+
+    // × lets go.
+    await hold();
+    await page.waitForFunction(() => document.body.classList.contains('ph-selecting'));
+    await page.locator('.ph-sel-x').tap();
+    await page.waitForFunction(() => !document.body.classList.contains('ph-selecting') && !getSelection().toString());
   });
 
   await t.test('the translation is changed from a sheet', async () => {

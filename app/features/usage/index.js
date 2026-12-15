@@ -45,7 +45,7 @@ const LIST_MAX = 20;
 const BOOKS_MAX = 100;
 /** The longest a minute's share of time in front can be, whatever the pulse. */
 const GATHER_MOST = 240000;
-const FEATURES = ['search', 'speech', 'parallel', 'note', 'mark', 'ink', 'card'];
+const FEATURES = ['search', 'speech', 'parallel', 'note', 'mark', 'ink', 'card', 'menu'];
 /** The least time between a day's top-ups. */
 const TOP_UP_EVERY = 3600000;
 

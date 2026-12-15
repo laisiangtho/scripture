@@ -17,6 +17,7 @@ import { createTranslationInfo } from './trinfo.js';
 import { createTree } from './tree.js';
 import { createReadingPanel, applyReading } from './readingpanel.js';
 import { createVerseBar } from './versebar.js';
+import { createVerseMenu } from './versemenu.js';
 import { createPhone } from './phone.js';
 import { createWorkspace } from './workspace.js';
 import { fill, formatBytes, h } from './dom.js';
@@ -188,6 +189,7 @@ export function createShell(root, ctx) {
     bar?.addEventListener('contextmenu', (event) => { event.preventDefault(); openStatusMenu(bar); });
     workspace = createWorkspace(ctx, chrome);
     verseBar = createVerseBar(ctx);
+    createVerseMenu(ctx);
     readingPanel = createReadingPanel(ctx);
     navPop = createNavPop(ctx, {
       bookName: (id) => workspace.bookName(id),

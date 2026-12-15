@@ -15,7 +15,7 @@ let held = null;
 /**
  * @param {'feature' | 'fetch'} name
  * @param {string} key  feature: search, speech, parallel, note, mark, ink,
- *   card; fetch: 'source:outcome', as worker/routes/usage.js takes them
+ *   card, menu (the verse's own menu, or the phone's bars for words held); fetch: 'source:outcome', as worker/routes/usage.js takes them
  */
 export function used(name, key) {
   if (typeof window === 'undefined') return;

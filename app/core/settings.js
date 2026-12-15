@@ -199,6 +199,10 @@ export const defaultSettings = Object.freeze({
   headings: true,
   /** Show the cross-reference lines under the verses that carry them. */
   xrefs: true,
+  /** On a desktop, the right button on a verse opens the verse's own menu (shell/versemenu.js). */
+  verseMenu: true,
+  /** The phone pointed out once that a verse number opens the verse's actions. */
+  verseHintSeen: false,
   /**
    * Sidebar arrangement: each side is a list of rows, each row a list of pane
    * ids with the one on show and the row's share of the height. Empty means
@@ -356,6 +360,7 @@ export function parseSettings(raw, { source, category }) {
     besideOpen: raw.besideOpen === undefined ? defaultSettings.besideOpen : raw.besideOpen === true,
     besideLast: typeof raw.besideLast === 'string' && /^[a-z0-9_-]{1,64}$/i.test(raw.besideLast) ? raw.besideLast : null,
     besideShare: clamp(raw.besideShare, { min: 0.2, max: 0.86 }, defaultSettings.besideShare), headings: flag('headings'), xrefs: flag('xrefs'),
+    verseMenu: flag('verseMenu'), verseHintSeen: flag('verseHintSeen'),
     sourceFormat: SOURCE_FORMATS.includes(raw.sourceFormat) ? raw.sourceFormat : defaultSettings.sourceFormat,
     readingFont: READING_FONTS.includes(raw.readingFont) ? raw.readingFont : defaultSettings.readingFont,
     highlight: HIGHLIGHT_STYLES.includes(raw.highlight) ? raw.highlight : defaultSettings.highlight,
