@@ -7,7 +7,7 @@ step.
 
 | Part | Where |
 |---|---|
-| Tables | `assets/db/migrations/0007_groups.sql` |
+| Tables | `assets/db/migrations/0007_groups.sql`, `0008_group_chat.sql` (what each member has seen) |
 | Routes | `worker/routes/groups.js` (`/api/groups…`, `/api/hidden…`) |
 | The plan as a rule | `app/core/groupplan.js` |
 | The page | `app/features/groups` (doc `groups`; on the website `/?g={code}` for an invite) |
@@ -28,31 +28,51 @@ The site setting `groups.enabled` (Workspace › Settings):
   closing it. A leader leaves only after handing it on, or as the last one.
 - **Helpers**, chosen by the leader: change the name and plan, make invite
   links, remove members (not the leader or another helper), settle reports.
-- **Members**: read, mark the day read, share, reply, love, report, hide.
+- **Members**: read, mark the day read, write, reply, react, report, hide.
 
 A group's existence is not given away: everything but joining answers
 `not_found` to someone not in it.
 
-## The plan
+## The page
 
-A rule, not a list (as a reader's own plan): one of the app's plans from a
-start date, or the group's own: books in the order chosen, how much a reading
-day (half a chapter to three), and rest days on which the plan waits. The app
-works out the day; the site only checks the rule (`checkPlan`).
+A conversation, as people know it from their phones:
 
-## Posts
+- **The list** of the member's groups, the latest conversation first, each
+  with its last message, how many are unread, and today's reading.
+- **The conversation**: today's reading at its top (who has read it, and Read),
+  then the messages, then the box to write in. Messages are added at the foot
+  as they come (the page asks for those after the last one every 8 seconds
+  while the group is open and the window in front); older ones are fetched
+  above on request. Nothing else is drawn again.
+- **Beside it**: the reading (the passage in the translation being read, faces
+  by verses someone wrote about, I have read it, Open in reading), or the
+  group's info (what we read, the invite link, the people, name, close, leave).
+  On a narrow screen one of the three shows at a time.
 
-A thought (on the day's passage, or on a verse shared from the verse's own
-menu, with the words quoted and the translation named), and replies one level
-deep. Love; Remove (its writer, the leader, a helper; replies go with it);
-Report (to the leader and helpers, who keep or remove the post); Hide this
-person (their posts are left out for the one who hid them, in every group).
-A member writes at most 60 posts an hour.
+A message may answer another (it quotes it) and may carry a passage (the
+words quoted, the translation named): from the box's +, or from a verse's own
+menu in the reading (Share with a group). Two reactions: love and prayed.
+Remove (its writer, the leader, a helper; answers to it stay, quoting
+nothing); Report (to the leader and helpers, who keep or remove it); Hide this
+person (their messages are left out for the one who hid them, in every group).
+A member writes at most 60 messages an hour. Unread is counted from the last
+message each member has seen.
+
+## What a group reads
+
+A list of readings: each a chapter, chapters, or some verses of one chapter,
+one a day from the start (today unless changed under More options), every
+N days, with rest days the list waits on. Quick ways to fill it: add a
+reading (typed, like "John 3:1-21", or chosen), a book a chapter a day, a
+ready plan of the app's, read this now. The app works out the day; the site
+only checks the list (`checkPlan`). Plans made before lists (a ready plan, or
+books with how much a day) still read as they did.
 
 ## Steps
 
-1. Private groups by invite link, leader and helpers, the plan, Today with
-   who has read, sharing a verse, replies, report and hide. **Built.**
+1. Private groups by invite link, leader and helpers, what the group reads,
+   the conversation with the reading beside it, reactions, answers, report
+   and hide. **Built.**
 2. Prayer requests: I prayed, answered, for the leader and helpers only, and
    without a name where the group allows.
 3. Open and ask-to-join groups, Find a group, the Workspace's review of
@@ -60,7 +80,7 @@ A member writes at most 60 posts an hour.
 4. Corrections to the texts, reviewed in the Workspace; never a change to the
    text in the app: an accepted one goes to the translation's source for its
    next published update.
-5. Notifications; the group beside the reading on the desktop; plans
+5. Notifications; plans
    suggested by the season and by what similar groups read.
 
 The tables already carry what steps 2 and 3 need (visibility, listing,

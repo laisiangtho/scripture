@@ -103,33 +103,57 @@ test('who has read the day, as each chooses to show it', async () => {
   assert.equal((await as('ana').post(`/api/groups/${gid}/read`, { day: 'today', read: true })).status, 400);
 });
 
-test('posts on a verse, replies one level deep, love, and the people hidden', async () => {
+test('a conversation: messages oldest first, replies quote what they answer, what came since, unread', async () => {
   const { as, gid, ids } = await four();
   const verse = { book: 19, chapter: 23, verse: 4, translation: 'kjv', quote: 'for thou art with me' };
   assert.equal((await as('ben').post(`/api/groups/${gid}/posts`, { body: '' })).status, 400);
   assert.equal((await as('ben').post(`/api/groups/${gid}/posts`, { body: 'x', verse: { ...verse, quote: '' } })).status, 400);
   const first = (await as('ben').post(`/api/groups/${gid}/posts`, { body: 'He walks it with us.', verse })).body.id;
   const reply = (await as('cia').post(`/api/groups/${gid}/posts`, { body: 'Amen.', parent: first })).body.id;
-  // A reply to a reply answers the post.
   await as('ana').post(`/api/groups/${gid}/posts`, { body: 'Yes.', parent: reply });
-  await as('cia').post(`/api/groups/${gid}/posts/${first}/love`, { on: true });
-  await as('ana').post(`/api/groups/${gid}/posts/${first}/love`, { on: true });
-  await as('ana').post(`/api/groups/${gid}/posts/${first}/love`, { on: false });
+  await as('cia').post(`/api/groups/${gid}/posts/${first}/react`, { kind: 'love', on: true });
+  await as('ana').post(`/api/groups/${gid}/posts/${first}/react`, { kind: 'prayed', on: true });
+  await as('ana').post(`/api/groups/${gid}/posts/${first}/react`, { kind: 'love', on: true });
+  await as('ana').post(`/api/groups/${gid}/posts/${first}/react`, { kind: 'love', on: false });
+  assert.equal((await as('ana').post(`/api/groups/${gid}/posts/${first}/react`, { kind: 'wow', on: true })).status, 400);
 
   const feed = (await as('cia').get(`/api/groups/${gid}/posts`)).body;
-  assert.equal(feed.posts.length, 1);
+  assert.deepEqual(feed.posts.map((p) => [p.body, p.by.name, p.parent?.body ?? null]), [['He walks it with us.', 'Ben', null], ['Amen.', 'Cia', 'He walks it with us.'], ['Yes.', 'Ana', 'Amen.']]);
   const [post] = feed.posts;
-  assert.deepEqual([post.body, post.quote, post.verse, post.loves, post.loved, post.by.name, post.mine], ['He walks it with us.', 'for thou art with me', 4, 1, true, 'Ben', false]);
-  assert.deepEqual(post.replies.map((r) => [r.body, r.by.name, r.mine]), [['Amen.', 'Cia', true], ['Yes.', 'Ana', false]]);
+  assert.deepEqual([post.verse.quote, post.verse.verse, post.reactions, post.reacted], ['for thou art with me', 4, { love: 1, prayed: 1 }, { love: true, prayed: false }]);
+  assert.equal(feed.more, false);
 
-  // Cia hides Ben: his post goes for her, in every group; the others still see it.
+  // What came since the last one held.
+  const last = feed.posts.at(-1).id;
+  assert.deepEqual((await as('cia').get(`/api/groups/${gid}/posts?after=${last}`)).body.posts, []);
+  await as('ben').post(`/api/groups/${gid}/posts`, { body: 'Good night.' });
+  assert.deepEqual((await as('cia').get(`/api/groups/${gid}/posts?after=${last}`)).body.posts.map((p) => p.body), ['Good night.']);
+
+  // Unread, in the list: what others wrote since the member last read.
+  const list = async (who) => (await as(who).get('/api/groups')).body.groups[0];
+  assert.equal((await list('cia')).unread, 2, 'Ana and Ben since Cia last wrote: writing is reading what came before');
+  assert.deepEqual([(await list('cia')).last.body, (await list('cia')).last.name], ['Good night.', 'Ben']);
+  await as('cia').post(`/api/groups/${gid}/seen`, { upto: (await list('cia')).last.id });
+  assert.equal((await list('cia')).unread, 0);
+
+  // Cia hides Ben: his messages go for her, in every group; the others still see them.
   await as('cia').post(`/api/hidden/${ids.ben}`, { hide: true });
-  assert.equal((await as('cia').get(`/api/groups/${gid}/posts`)).body.posts.length, 0);
-  assert.equal((await as('ana').get(`/api/groups/${gid}/posts`)).body.posts.length, 1);
+  assert.deepEqual((await as('cia').get(`/api/groups/${gid}/posts`)).body.posts.map((p) => p.body), ['Amen.', 'Yes.']);
+  assert.equal((await as('ana').get(`/api/groups/${gid}/posts`)).body.posts.length, 4);
   assert.deepEqual((await as('cia').get('/api/hidden')).body.people.map((p) => p.name), ['Ben']);
   await as('cia').post(`/api/hidden/${ids.ben}`, { hide: false });
-  assert.equal((await as('cia').get(`/api/groups/${gid}/posts`)).body.posts.length, 1);
   assert.equal((await as('cia').post(`/api/hidden/${ids.cia}`, { hide: true })).status, 400);
+});
+
+test('a page before: scrolling up a long conversation', async () => {
+  const { as, gid } = await four();
+  for (let i = 1; i <= 55; i += 1) await as('ben').post(`/api/groups/${gid}/posts`, { body: `m${i}` });
+  const latest = (await as('cia').get(`/api/groups/${gid}/posts`)).body;
+  assert.equal(latest.posts.length, 50);
+  assert.deepEqual([latest.posts[0].body, latest.posts.at(-1).body, latest.more], ['m6', 'm55', true]);
+  const older = (await as('cia').get(`/api/groups/${gid}/posts?before=${latest.posts[0].id}`)).body;
+  assert.deepEqual(older.posts.map((p) => p.body), ['m1', 'm2', 'm3', 'm4', 'm5']);
+  assert.equal(older.more, false);
 });
 
 test('a report reaches the leader and helpers, who remove or keep the post', async () => {
@@ -173,7 +197,7 @@ test('deleting an account: their posts go, and a group they led passes to a help
   const { as, gid, env } = await four();
   const post = (await as('owner').post(`/api/groups/${gid}/posts`, { body: 'Welcome' })).body.id;
   await as('ben').post(`/api/groups/${gid}/posts`, { body: 'Thanks', parent: post });
-  await as('ben').post(`/api/groups/${gid}/posts/${post}/love`, { on: true });
+  await as('ben').post(`/api/groups/${gid}/posts/${post}/react`, { kind: 'love', on: true });
   const gone = await as('owner').post('/api/account/delete', { confirm: 'owner@example.com' });
   // The only owner cannot be deleted; make another owner first.
   if (gone.status === 409) {
@@ -182,7 +206,8 @@ test('deleting an account: their posts go, and a group they led passes to a help
   }
   const after = (await as('ana').get(`/api/groups/${gid}`)).body;
   assert.equal(after.people.find((p) => p.name === 'Ana').role, 'leader');
-  assert.equal((await as('ben').get(`/api/groups/${gid}/posts`)).body.posts.length, 0, 'the post and its replies went');
+  const left = (await as('ben').get(`/api/groups/${gid}/posts`)).body.posts;
+  assert.deepEqual(left.map((p) => [p.body, p.parent]), [['Thanks', null]], 'their message went; the reply to it stays, quoting nothing');
   assert.equal(env.APP.raw.prepare('SELECT count(*) AS n FROM group_reactions').get().n, 0);
 });
 
@@ -195,13 +220,20 @@ test('a group plan: checked, and the day worked out with rest days', () => {
   assert.match(checkPlan({ ...own, rest: [0, 1, 2, 3, 4, 5] }), /two reading days/);
   assert.match(checkPlan({ kind: 'ready', id: 'psalms30', start: '2026-12-20', extra: 1 }), /only/);
 
-  assert.deepEqual(planDay(own, category, '2026-12-19'), { day: 0, days: 14, keys: [], rest: false, before: true, finished: false, total: 14 });
+  assert.deepEqual(planDay(own, category, '2026-12-19'), { day: 0, days: 14, keys: [], rest: false, before: true, finished: false, total: 14, reading: null, index: -1 });
   assert.equal(planDay(own, category, '2026-12-20').rest, true, 'the start is a Sunday, a rest day');
   assert.deepEqual(planDay(own, category, '2026-12-21').keys, ['8.1'], 'Monday reads the first');
   assert.deepEqual(planDay(own, category, '2026-12-28').keys, ['17.3'], 'a week on: six read, one rest');
   assert.equal(planEnd(own, category), '2027-01-05');
   const half = { ...own, perDay: 0.5, rest: [] };
   assert.deepEqual(['2026-12-20', '2026-12-21', '2026-12-22'].map((d) => planDay(half, category, d).keys[0]), ['8.1', '8.1', '8.2'], 'a chapter over two days');
+  const list = { kind: 'list', readings: [{ book: 19, chapter: 23 }, { book: 17, chapter: 1, toChapter: 3 }, { book: 19, chapter: 1, verse: 1, toVerse: 3 }], start: '2026-12-21', rest: [0] };
+  assert.equal(checkPlan(list), null);
+  assert.match(checkPlan({ ...list, readings: [{ book: 19, chapter: 1, toChapter: 2, verse: 1 }] }), /one chapter/);
+  assert.match(checkPlan({ ...list, every: 9 }), /every/);
+  assert.deepEqual(['2026-12-21', '2026-12-22', '2026-12-23'].map((d) => planDay(list, category, d).keys), [['19.23'], ['17.1', '17.2', '17.3'], ['19.1']]);
+  assert.equal(planDay(list, category, '2026-12-27').rest, true);
+  assert.equal(planDay(list, category, '2026-12-24').finished, true);
   const ready = { kind: 'ready', id: 'psalms30', start: '2026-12-20' };
   assert.deepEqual(planDay(ready, category, '2026-12-20').keys, ['19.1', '19.2', '19.3', '19.4', '19.5']);
   assert.equal(planDay(ready, category, '2027-01-19').finished, true);

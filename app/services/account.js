@@ -292,9 +292,11 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
       close: (id) => send(`/api/groups/${id}/close`),
       setRole: (id, uid, role) => send(`/api/groups/${id}/members/${uid}`, { role }),
       remove: (id, uid) => send(`/api/groups/${id}/members/${uid}/remove`),
-      posts: (id, before) => call(`/api/groups/${id}/posts${before ? `?before=${before}` : ''}`),
+      /** The latest messages; or those `after` one, or the page `before` one. */
+      posts: (id, { after, before } = {}) => call(`/api/groups/${id}/posts${after ? `?after=${after}` : before ? `?before=${before}` : ''}`),
+      seen: (id, upto) => send(`/api/groups/${id}/seen`, { upto }),
       write: (id, data) => send(`/api/groups/${id}/posts`, data),
-      love: (id, pid, on) => send(`/api/groups/${id}/posts/${pid}/love`, { on }),
+      react: (id, pid, kind, on) => send(`/api/groups/${id}/posts/${pid}/react`, { kind, on }),
       removePost: (id, pid) => send(`/api/groups/${id}/posts/${pid}/remove`),
       report: (id, pid, reason) => send(`/api/groups/${id}/posts/${pid}/report`, { reason }),
       reports: (id) => call(`/api/groups/${id}/reports`),

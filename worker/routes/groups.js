@@ -20,9 +20,12 @@
  *   POST /api/groups/{id}/close               leader
  *   POST /api/groups/{id}/members/{uid}       { role }  leader: helper, member, leader (hands it on)
  *   POST /api/groups/{id}/members/{uid}/remove   leader; a helper removes members only
- *   GET  /api/groups/{id}/posts?before=&limit=   newest first, each with its replies
+ *   GET  /api/groups/{id}/posts               the latest messages, oldest of them first
+ *   GET  /api/groups/{id}/posts?after={pid}   the messages since that one
+ *   GET  /api/groups/{id}/posts?before={pid}  the page before that one
  *   POST /api/groups/{id}/posts               { body, parent?, verse? { book, chapter, verse, to?, translation, quote } }
- *   POST /api/groups/{id}/posts/{pid}/love    { on }
+ *   POST /api/groups/{id}/seen                { upto }  the messages read, for the unread count
+ *   POST /api/groups/{id}/posts/{pid}/react   { kind: love | prayed, on }
  *   POST /api/groups/{id}/posts/{pid}/remove  its writer, the leader or a helper
  *   POST /api/groups/{id}/posts/{pid}/report  { reason }
  *   GET  /api/groups/{id}/reports             leader, helpers: what is reported and open
@@ -37,7 +40,6 @@
 import { checkPlan } from '../../app/core/groupplan.js';
 import { AppError } from '../lib/errors.js';
 import { body as bodyOf, json } from '../lib/http.js';
-import { beforeOf, limitOf } from '../lib/paging.js';
 import { atLeast } from '../lib/roles.js';
 import { getSetting } from '../lib/settings.js';
 
@@ -101,6 +103,7 @@ export async function groups(request, env, actor, parts) {
     if (what === 'invite') return invite(request, env, group);
     if (what === 'read') return markRead(request, env, actor, group);
     if (what === 'leave') return leave(env, actor, group);
+    if (what === 'seen') return seenUpto(request, env, actor, group);
     if (what === 'close') return close(env, group);
   }
   if (what === 'members' && ID.test(sub ?? '') && method === 'POST') {
@@ -111,7 +114,7 @@ export async function groups(request, env, actor, parts) {
     if (rest.length === 1 && method === 'GET') return posts(request, env, actor, group);
     if (rest.length === 1 && method === 'POST') return write(request, env, actor, group);
     if (ID.test(sub ?? '') && rest.length === 3 && method === 'POST') {
-      if (deed === 'love') return love(request, env, actor, group, Number(sub));
+      if (deed === 'react') return react(request, env, actor, group, Number(sub));
       if (deed === 'remove') return removePost(env, actor, group, Number(sub));
       if (deed === 'report') return report(request, env, actor, group, Number(sub));
     }
@@ -169,11 +172,11 @@ export async function forgetInGroups(db, id) {
   }
   return [
     db.prepare('DELETE FROM group_reactions WHERE user_id = ?1').bind(id),
-    db.prepare('DELETE FROM group_reactions WHERE post_id IN (SELECT id FROM group_posts WHERE user_id = ?1 OR parent_id IN (SELECT id FROM group_posts WHERE user_id = ?1))').bind(id),
-    db.prepare('DELETE FROM group_reports WHERE user_id = ?1 OR post_id IN (SELECT id FROM group_posts WHERE user_id = ?1 OR parent_id IN (SELECT id FROM group_posts WHERE user_id = ?1))').bind(id),
+    db.prepare('DELETE FROM group_reactions WHERE post_id IN (SELECT id FROM group_posts WHERE user_id = ?1)').bind(id),
+    db.prepare('DELETE FROM group_reports WHERE user_id = ?1 OR post_id IN (SELECT id FROM group_posts WHERE user_id = ?1)').bind(id),
     db.prepare('UPDATE group_reports SET handled_by = NULL WHERE handled_by = ?1').bind(id),
-    // Replies to their posts go with them: a reply alone answers nothing.
-    db.prepare('DELETE FROM group_posts WHERE parent_id IN (SELECT id FROM group_posts WHERE user_id = ?1)').bind(id),
+    // Others' replies stay in the conversation, no longer quoting what went.
+    db.prepare('UPDATE group_posts SET parent_id = NULL WHERE parent_id IN (SELECT id FROM group_posts WHERE user_id = ?1)').bind(id),
     db.prepare('DELETE FROM group_posts WHERE user_id = ?1').bind(id),
     db.prepare('UPDATE group_posts SET removed_by = NULL WHERE removed_by = ?1').bind(id),
     db.prepare('DELETE FROM group_reads WHERE user_id = ?1').bind(id),
@@ -193,12 +196,21 @@ async function mine(env, actor) {
   const { results } = await env.APP.prepare(
     `SELECT g.id, g.name, g.about, g.lang, g.visibility, g.status, g.status_note, g.plan, m.role,
             (SELECT count(*) FROM group_members x WHERE x.group_id = g.id AND x.status = 'active') AS people,
-            (SELECT max(p.id) FROM group_posts p WHERE p.group_id = g.id AND p.removed_at IS NULL) AS latest
+            (SELECT count(*) FROM group_posts p WHERE p.group_id = g.id AND p.removed_at IS NULL AND p.id > m.seen_post AND p.user_id != ?1 AND p.seen_by = 'all') AS unread,
+            l.id AS last_id, l.body AS last_body, l.created_at AS last_at, lu.name AS last_name, l.user_id = ?1 AS last_mine
      FROM group_members m JOIN groups g ON g.id = m.group_id
+     LEFT JOIN group_posts l ON l.id = (SELECT max(p.id) FROM group_posts p WHERE p.group_id = g.id AND p.removed_at IS NULL AND (p.seen_by = 'all' OR p.user_id = ?1))
+     LEFT JOIN users lu ON lu.id = l.user_id
      WHERE m.user_id = ?1 AND m.status = 'active' AND g.status != 'closed'
-     ORDER BY g.name COLLATE NOCASE`,
+     ORDER BY coalesce(l.created_at, g.created_at) DESC`,
   ).bind(actor.id).all();
-  return json({ groups: results.map(shape), start: access.start }, NO_STORE);
+  return json({
+    groups: results.map(({ last_id: lid, last_body: body, last_at: at, last_name: name, last_mine: me, ...row }) => ({
+      ...shape(row), unread: Number(row.unread),
+      last: lid ? { id: lid, body: String(body).slice(0, 140), at, name, mine: Boolean(me) } : null,
+    })),
+    start: access.start,
+  }, NO_STORE);
 }
 
 /** A group's row as the app reads it: the plan parsed. */
@@ -443,41 +455,66 @@ async function removeMember(env, actor, group, uid) {
 
 // ------------------------------------------------------------------ posts
 
-/** @param {Request} request @param {GroupsEnv} env @param {Member} actor @param {Held} group */
+/** A page of messages. */
+const PAGE = 50;
+
+/**
+ * The conversation, oldest first: the latest page; or what came after a
+ * message (for what arrived since); or the page before one (scrolling up).
+ * Removed messages, and the people the member hid, are left out; a message
+ * the member wrote is always theirs to see.
+ * @param {Request} request @param {GroupsEnv} env @param {Member} actor @param {Held} group
+ */
 async function posts(request, env, actor, group) {
   const url = new URL(request.url);
-  const before = beforeOf(url);
-  const limit = limitOf(url, 20);
-  // Removed posts, and the people the member hid, are left out; a post the
-  // member wrote is always theirs to see.
+  const after = url.searchParams.get('after');
+  const before = url.searchParams.get('before');
+  if (after !== null && !ID.test(after)) throw new AppError('bad_request', 'after is the number of the last message held');
+  if (before !== null && !ID.test(before)) throw new AppError('bad_request', 'before is the number of the first message held');
+  const lead = leads(group) ? 1 : 0;
   const seen = `p.removed_at IS NULL AND (p.user_id IS NULL OR p.user_id = ?2 OR p.user_id NOT IN (SELECT hidden_id FROM hidden_people WHERE user_id = ?2))
                 AND (p.seen_by = 'all' OR p.user_id = ?2 OR ?3 = 1)`;
-  const columns = `p.id, p.parent_id, p.kind, p.created_at, p.body, p.book, p.chapter, p.verse, p.verse_to, p.translation, p.quote, p.seen_by, p.nameless, p.answered_at,
-     p.user_id, u.name, u.avatar_url,
-     (SELECT count(*) FROM group_reactions r WHERE r.post_id = p.id AND r.kind = 'love') AS loves,
-     (SELECT 1 FROM group_reactions r WHERE r.post_id = p.id AND r.kind = 'love' AND r.user_id = ?2) AS loved`;
-  const lead = leads(group) ? 1 : 0;
-  const { results: top } = await env.APP.prepare(
-    `SELECT ${columns} FROM group_posts p LEFT JOIN users u ON u.id = p.user_id
-     WHERE p.group_id = ?1 AND p.parent_id IS NULL AND p.id < ?4 AND ${seen}
-     ORDER BY p.id DESC LIMIT ?5`,
-  ).bind(group.id, actor.id, lead, before, limit + 1).all();
-  const page = top.slice(0, limit);
-  const ids = page.map((p) => Number(p.id));
-  const replies = ids.length ? (await env.APP.prepare(
-    `SELECT ${columns} FROM group_posts p LEFT JOIN users u ON u.id = p.user_id
-     WHERE p.group_id = ?1 AND p.parent_id IN (${ids.map((_, i) => `?${i + 4}`).join(', ')}) AND ${seen}
-     ORDER BY p.id`,
-  ).bind(group.id, actor.id, lead, ...ids).all()).results : [];
+  const where = after !== null ? 'p.id > ?4' : before !== null ? 'p.id < ?4' : '?4 = 0';
+  const order = after !== null ? 'ASC' : 'DESC';
+  const { results } = await env.APP.prepare(
+    `SELECT p.id, p.parent_id, p.kind, p.created_at, p.body, p.book, p.chapter, p.verse, p.verse_to, p.translation, p.quote, p.seen_by, p.nameless, p.answered_at,
+            p.user_id, u.name, u.avatar_url,
+            q.body AS parent_body, qu.name AS parent_name, q.removed_at AS parent_removed,
+            (SELECT count(*) FROM group_reactions r WHERE r.post_id = p.id AND r.kind = 'love') AS loves,
+            (SELECT count(*) FROM group_reactions r WHERE r.post_id = p.id AND r.kind = 'prayed') AS prayed,
+            (SELECT group_concat(r.kind) FROM group_reactions r WHERE r.post_id = p.id AND r.user_id = ?2) AS mine_kinds
+     FROM group_posts p LEFT JOIN users u ON u.id = p.user_id
+     LEFT JOIN group_posts q ON q.id = p.parent_id LEFT JOIN users qu ON qu.id = q.user_id
+     WHERE p.group_id = ?1 AND ${where} AND ${seen}
+     ORDER BY p.id ${order} LIMIT ?5`,
+  ).bind(group.id, actor.id, lead, Number(after ?? before ?? 0), PAGE + 1).all();
+  const more = results.length > PAGE;
+  const page = results.slice(0, PAGE);
+  if (order === 'DESC') page.reverse();
   const out = (p) => {
-    const { user_id: uid, name, avatar_url: avatar, loved, ...rest } = p;
-    const nameless = Boolean(p.nameless) && uid !== actor.id && !lead;
-    return { ...rest, nameless: Boolean(p.nameless), loves: Number(p.loves), loved: Boolean(loved), mine: uid === actor.id, by: nameless ? null : { id: uid, name, avatar_url: avatar } };
+    const nameless = Boolean(p.nameless) && p.user_id !== actor.id && !lead;
+    const mineKinds = String(p.mine_kinds ?? '').split(',');
+    return {
+      id: p.id, kind: p.kind, created_at: p.created_at, body: p.body,
+      verse: p.book ? { book: p.book, chapter: p.chapter, verse: p.verse, to: p.verse_to, translation: p.translation, quote: p.quote } : null,
+      parent: p.parent_id ? { id: p.parent_id, name: p.parent_name ?? null, body: p.parent_removed ? null : String(p.parent_body ?? '').slice(0, 140) } : null,
+      seen_by: p.seen_by, nameless: Boolean(p.nameless), answered_at: p.answered_at,
+      reactions: { love: Number(p.loves), prayed: Number(p.prayed) },
+      reacted: { love: mineKinds.includes('love'), prayed: mineKinds.includes('prayed') },
+      mine: p.user_id === actor.id,
+      by: nameless ? null : { id: p.user_id, name: p.name, avatar_url: p.avatar_url },
+    };
   };
-  return json({
-    posts: page.map((p) => ({ ...out(p), replies: replies.filter((r) => r.parent_id === p.id).map(out) })),
-    more: top.length > limit,
-  }, NO_STORE);
+  // "more": older messages wait above the latest page, or a page before.
+  return json({ posts: page.map(out), more: after === null ? more : false, behind: after !== null ? more : false }, NO_STORE);
+}
+
+/** @param {Request} request @param {GroupsEnv} env @param {Member} actor @param {Held} group */
+async function seenUpto(request, env, actor, group) {
+  const { upto } = await bodyOf(request);
+  if (!Number.isInteger(upto) || upto < 0) throw new AppError('bad_request', 'upto is the number of the last message read');
+  await env.APP.prepare('UPDATE group_members SET seen_post = max(seen_post, ?3) WHERE group_id = ?1 AND user_id = ?2').bind(group.id, actor.id, upto).run();
+  return json({ ok: true }, NO_STORE);
 }
 
 /** @param {Request} request @param {GroupsEnv} env @param {Member} actor @param {Held} group */
@@ -493,17 +530,19 @@ async function write(request, env, actor, group) {
   let parent = null;
   if (data.parent !== undefined) {
     if (!Number.isInteger(data.parent)) throw new AppError('bad_request', 'parent is the number of the post answered');
-    const row = await env.APP.prepare('SELECT id, parent_id FROM group_posts WHERE id = ?1 AND group_id = ?2 AND removed_at IS NULL').bind(data.parent, group.id).first();
-    if (!row) throw new AppError('not_found', 'The post answered is no longer there.');
-    // Replies answer a post, not another reply: one level, as the group reads it.
-    parent = row.parent_id ?? row.id;
+    const row = await env.APP.prepare('SELECT id FROM group_posts WHERE id = ?1 AND group_id = ?2 AND removed_at IS NULL').bind(data.parent, group.id).first();
+    if (!row) throw new AppError('not_found', 'The message answered is no longer there.');
+    // A reply quotes the message it answers, in the one conversation.
+    parent = row.id;
   }
-  const verse = parent ? null : verseOf(data.verse);
+  const verse = verseOf(data.verse);
   const row = /** @type {{ id: number }} */ (await env.APP.prepare(
     `INSERT INTO group_posts (group_id, user_id, kind, parent_id, body, book, chapter, verse, verse_to, translation, quote)
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) RETURNING id`,
   ).bind(group.id, actor.id, parent ? 'reply' : 'thought', parent, text,
     verse?.book ?? null, verse?.chapter ?? null, verse?.verse ?? null, verse?.to ?? null, verse?.translation ?? null, verse?.quote ?? null).first());
+  // What the member wrote they have read.
+  await env.APP.prepare('UPDATE group_members SET seen_post = max(seen_post, ?3) WHERE group_id = ?1 AND user_id = ?2').bind(group.id, actor.id, row.id).run();
   return json({ id: row.id }, NO_STORE);
 }
 
@@ -529,13 +568,14 @@ async function postIn(env, group, pid) {
 }
 
 /** @param {Request} request @param {GroupsEnv} env @param {Member} actor @param {Held} group @param {number} pid */
-async function love(request, env, actor, group, pid) {
+async function react(request, env, actor, group, pid) {
   await postIn(env, group, pid);
-  const { on } = await bodyOf(request);
+  const { kind, on } = await bodyOf(request);
+  if (kind !== 'love' && kind !== 'prayed') throw new AppError('bad_request', 'kind is love or prayed');
   if (typeof on !== 'boolean') throw new AppError('bad_request', 'on is true or false');
   await env.APP.prepare(on
-    ? "INSERT OR IGNORE INTO group_reactions (post_id, user_id, kind) VALUES (?1, ?2, 'love')"
-    : "DELETE FROM group_reactions WHERE post_id = ?1 AND user_id = ?2 AND kind = 'love'").bind(pid, actor.id).run();
+    ? 'INSERT OR IGNORE INTO group_reactions (post_id, user_id, kind) VALUES (?1, ?2, ?3)'
+    : 'DELETE FROM group_reactions WHERE post_id = ?1 AND user_id = ?2 AND kind = ?3').bind(pid, actor.id, kind).run();
   return json({ ok: true }, NO_STORE);
 }
 
@@ -544,7 +584,7 @@ async function removePost(env, actor, group, pid) {
   const post = await postIn(env, group, pid);
   if (post.user_id !== actor.id && !leads(group)) throw new AppError('forbidden', 'Only its writer, the leader or a helper removes a post.');
   await env.APP.batch([
-    env.APP.prepare('UPDATE group_posts SET removed_at = unixepoch(), removed_by = ?2 WHERE id = ?1 OR parent_id = ?1').bind(pid, actor.id),
+    env.APP.prepare('UPDATE group_posts SET removed_at = unixepoch(), removed_by = ?2 WHERE id = ?1').bind(pid, actor.id),
     env.APP.prepare("UPDATE group_reports SET status = 'done', handled_by = ?2, handled_at = unixepoch() WHERE post_id = ?1 AND status = 'new'").bind(pid, actor.id),
   ]);
   return json({ ok: true }, NO_STORE);

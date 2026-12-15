@@ -1589,3 +1589,7 @@ body[data-phone] .ph-hint::before {
 .ph-hint-ok { pointer-events: auto; display: block; margin-inline-start: auto; padding: 7px 16px; border-radius: 99px; background: var(--accent); color: #fff; font-size: 14px; font-weight: 600; }
 @keyframes ph-hint-in { from { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { body[data-phone] .ph-hint { animation: none; } }
+/* Reading groups: a conversation fills the page between the bar above and the tabs below. */
+body[data-phone] .doc-full.groups { position: absolute; inset: 0; }
+body[data-phone] .grc { padding-top: calc(var(--ph-top) + 38px + 8px); padding-bottom: calc(var(--ph-bottom) + 62px); box-sizing: border-box; background: var(--ph-ground); }
+body[data-phone] .grc-veil { top: calc(var(--ph-top) + 38px); }

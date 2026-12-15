@@ -1,20 +1,24 @@
 /**
- * Reading groups (docs/groups.md; the site's side: worker/routes/groups.js).
+ * Reading groups, as a conversation (docs/groups.md; the site's side:
+ * worker/routes/groups.js).
  *
- *   doc `groups`        the member's groups, a group (Today, People,
- *                       Settings), starting one, and joining by an invite
- *                       link; on the website also at /?g={code}, the
- *                       address an invite link has
+ *   doc `groups`        the member's groups beside the open one, which is a
+ *                       chat: today's reading at its top, messages, a box
+ *                       to write in. Reading opens beside the chat (over it
+ *                       on a narrow screen); the group's name opens its
+ *                       info. On the website also at /?g={code}, the
+ *                       address an invite link has.
  *   command `groups`    opens it
  *   verse action `groups.share`
- *                       a verse, with a thought, to one of the member's groups
+ *                       a verse, its words quoted, into a group's box
  *
- * This step has private groups, joined by an invite link. The site decides
- * who takes part (`groups.enabled`); the page is there while the site has
- * groups open at all, so an invite link always has somewhere to land.
+ * Drawn once, then in parts: a new message is added at the foot, the list
+ * of groups and the reading's banner are drawn again on their own, and
+ * nothing else moves. While a group is open and the window in front, what
+ * came since the last message is asked for every few seconds.
  */
-import { checkPlan, PER_DAY, planDay } from '../../core/groupplan.js';
-import { localDate, parseChapterKey, PLANS } from '../../core/plans.js';
+import { checkPlan, checkReading, planDay, readingDates } from '../../core/groupplan.js';
+import { dayNumber, localDate, parseChapterKey, PLANS } from '../../core/plans.js';
 import { avatar } from '../../shell/avatar.js';
 import { fill, h } from '../../shell/dom.js';
 import { icon } from '../../shell/icons.js';
@@ -22,41 +26,74 @@ import { L, when as dates } from '../../shell/i18n.js';
 import { openMenu } from '../../shell/menu.js';
 import { providerLinks } from '../../shell/signin.js';
 
-/** Languages a group says it reads in, by their own names. */
-const LANGS = Object.freeze([['ctd', 'Zolai'], ['en', 'English'], ['my', 'မြန်မာ'], ['nb', 'Norsk']]);
 /** How long a new invite link works, in days. */
 const INVITE_DAYS = 7;
-/** How often an open group looks for new posts, while it is in front. */
-const REFRESH_MS = 60 * 1000;
+/** How often an open group asks for what came since, while in front. */
+const POLL_MS = 8 * 1000;
+/** How often the list of groups is asked for again. */
+const LIST_MS = 30 * 1000;
+/** Messages by one person this close together read as one run: the name once. */
+const RUN_SECONDS = 5 * 60;
+/** Below this width one part shows at a time: the list, the chat, or what is opened from it. */
+const NARROW = 760;
+/** Below this width, with something open beside the chat, the list makes room. */
+const ROOMY = 1120;
 const INVITE_CODE = /^[A-Za-z0-9]{8,32}$/;
+const REACTIONS = Object.freeze([['love', '♥'], ['prayed', '🙏']]);
 
 export default {
   id: 'groups',
   setup(ctx) {
-    const { account, registry, shell, category } = ctx;
+    const { account, registry, shell, category, store, state } = ctx;
     if (!account) return;
-    const groups = account.groups;
+    const api = account.groups;
     let registered = false;
-    /** The page while it is open. */
+
+    // ---- what is held while the page is open
     let page = null;
-    /** What the page shows: list, start, group (id, tab), join (code). */
-    let view = { name: 'list' };
-    /** The member's groups, as last fetched. */
-    let mine = null;
+    /** The member's groups, newest conversation first. */
+    let mine = [];
     let canStart = false;
-    /** A verse on its way to a group: { book, chapter, verse, to, translation, short, quote }. */
-    let sharing = null;
-    let ticker = null;
+    /** The open group: { id, group, people } as the site gave it. */
+    let open = null;
+    /** Its messages, oldest first, and whether older ones wait above. */
+    let chat = { posts: [], more: false };
+    /** What is beside the chat: null, 'read' or 'info'. */
+    let side = null;
+    /** A verse on its way into the box: { book, chapter, verse, to, translation, short, quote }. */
+    let attached = null;
+    /** The message the box answers. */
+    let replyTo = null;
+    /** An invite being looked at: its code. */
+    let invite = null;
+    let poller = null;
+    let lister = null;
+    let narrow = false;
+
+    // ---- the parts drawn on their own
+    const root = h('div', { class: 'grc' });
+    const listEl = h('aside', { class: 'grc-list', 'aria-label': L('doc.groups') });
+    const convEl = h('section', { class: 'grc-conv' });
+    const sideEl = h('aside', { class: 'grc-side' });
+    root.append(listEl, convEl, sideEl);
+    let width = 0;
+    const sized = new ResizeObserver(([entry]) => {
+      if (!entry.contentRect.width) return;
+      width = entry.contentRect.width;
+      const next = width < NARROW;
+      if (next !== narrow) { narrow = next; if (open) drawConv(); if (side) drawSide(); }
+      layout();
+    });
+    sized.observe(root);
 
     const member = () => account.member;
     const may = () => Boolean(member()?.groups?.use || member()?.groups?.start);
     const today = () => localDate();
-    const ref = (book, chapter, verse, to) => shell.workspace.refLabel(book, chapter, verse ?? null, to ?? null);
+    const leads = () => open && open.group.role !== 'member';
 
-    // The website's /?g={code}: the invite, at once.
-    const code = !account.app ? new URLSearchParams(window.location.search).get('g') : null;
-    const invited = code && INVITE_CODE.test(code) ? code : null;
-    if (invited) view = { name: 'join', code: invited };
+    // The website's /?g={code}, and back from signing in (?doc=groups).
+    const query = !account.app ? new URLSearchParams(window.location.search) : new URLSearchParams();
+    if (INVITE_CODE.test(query.get('g') ?? '')) invite = query.get('g');
 
     function register() {
       if (registered || !account.available || account.groupsOpen === 'off') return;
@@ -67,136 +104,233 @@ export default {
         icon: 'people',
         mount(el) {
           page = el;
-          load();
-          const off = account.onChange(() => load());
-          return () => { off(); stopTicker(); page = null; };
+          fill(el, h('section', { class: 'doc doc-full groups' }, root));
+          start();
+          const off = account.onChange(() => start());
+          return () => { off(); stop(); page = null; };
         },
       });
-      registry.command({ id: 'groups', title: L('doc.groups'), icon: 'people', ribbon: true, opens: 'groups', run: () => { view = { name: 'list' }; shell.openDoc('groups'); } });
-      registry.verseAction({
-        id: 'groups.share',
-        title: L('gr.shareVerse'),
-        icon: 'people',
-        when: () => may(),
-        run: (here) => share(here),
-      });
+      registry.command({ id: 'groups', title: L('doc.groups'), icon: 'people', ribbon: true, opens: 'groups', run: () => shell.openDoc('groups') });
+      registry.verseAction({ id: 'groups.share', title: L('gr.shareVerse'), icon: 'people', when: () => may(), run: (here) => share(here) });
       shell.refreshCommands();
-      // Back from signing in (?doc=groups), or an invite: the page, at once.
-      const back = !account.app && new URLSearchParams(window.location.search).get('doc') === 'groups';
-      if (invited || back) shell.whenReady(() => shell.openDoc('groups'));
+      if (invite || query.get('doc') === 'groups') shell.whenReady(() => shell.openDoc('groups'));
     }
     account.onChange(register);
     register();
 
-    // ------------------------------------------------------------ fetching
+    async function attempt(fn) {
+      try { return await fn(); } catch (err) { shell.notify(err.message, 'error'); return null; }
+    }
 
-    async function load() {
+    // ------------------------------------------------------------ the page as a whole
+
+    async function start() {
       if (!page) return;
-      if (!member()) { paint(); return; }
-      if (view.name === 'list' || view.name === 'start' || !mine) {
-        try {
-          const got = await groups.mine();
-          mine = got.groups;
-          canStart = got.start;
-        } catch (err) {
-          if (err.code !== 'unavailable' || !page) throw err;
-          mine = [];
-        }
-      }
-      paint();
+      stop();
+      if (!member()) { fill(root, signIn()); return; }
+      if (!root.contains(listEl)) fill(root, listEl, convEl, sideEl);
+      if (invite) { showInvite(invite); return; }
+      if (!may()) { fill(convEl, empty(L('gr.notOpen'))); drawList(); layout(); return; }
+      await loadList();
+      if (open) await openGroup(open.id, { quiet: true });
+      else layout();
+      lister = setInterval(() => { if (!document.hidden) loadList(); }, LIST_MS);
     }
 
-    function open(next) {
-      view = next;
-      stopTicker();
-      page?.scrollTo?.({ top: 0 });
-      load();
+    function stop() {
+      clearInterval(poller); poller = null;
+      clearInterval(lister); lister = null;
     }
 
-    function stopTicker() {
-      clearInterval(ticker);
-      ticker = null;
-    }
-
-    async function attempt(fn, done) {
-      try {
-        const out = await fn();
-        done?.(out);
-        return out;
-      } catch (err) {
-        shell.notify(err.message, 'error');
-        return null;
-      }
-    }
-
-    // ------------------------------------------------------------ the page
-
-    function paint() {
-      if (!page) return;
-      const signedIn = member();
-      let content;
-      if (!signedIn) content = signIn();
-      else if (view.name === 'join') content = joinView(view.code);
-      else if (!may()) content = h('p', { class: 'gr-lead' }, L('gr.notOpen'));
-      else if (view.name === 'start') content = startView();
-      else if (view.name === 'group') content = groupView(view.id);
-      else content = listView();
-      fill(page, h('section', { class: 'doc groups' }, content));
+    /** Which parts show: all of them on a wide page, one at a time on a narrow one. */
+    function layout() {
+      root.classList.toggle('is-narrow', narrow);
+      root.classList.toggle('is-tight', !narrow && Boolean(side) && width < ROOMY);
+      root.dataset.show = !open ? 'list' : side ? 'side' : 'conv';
+      root.dataset.side = side ?? '';
+      sideEl.hidden = !side;
     }
 
     function signIn() {
-      const back = view.name === 'join' ? `/?g=${view.code}` : '/?doc=groups';
+      const back = invite ? `/?g=${invite}` : '/?doc=groups';
       return h('div', { class: 'gr-signin signin-card' },
         h('h1', {}, L('doc.groups')),
-        h('p', {}, view.name === 'join' ? L('gr.signInToJoin') : L('gr.signIn')),
+        h('p', {}, invite ? L('gr.signInToJoin') : L('gr.signIn')),
         providerLinks(account, { back, L }));
     }
 
-    // ---- the member's groups
-
-    function listView() {
-      const list = mine ?? [];
-      return h('div', { class: 'gr-list' },
-        h('header', { class: 'gr-top' },
-          h('h1', {}, L('doc.groups')),
-          canStart ? h('button', { type: 'button', class: 'btn primary', onclick: () => open({ name: 'start' }) }, icon('plus'), L('gr.start')) : null),
-        sharing ? h('div', { class: 'gr-sharing' }, icon('quote'),
-          h('span', {}, L('gr.chooseFor', { ref: ref(sharing.book, sharing.chapter, sharing.verse, sharing.to) })),
-          h('button', { type: 'button', class: 'btn small', onclick: () => { sharing = null; paint(); } }, L('cmd.cancel'))) : null,
-        list.length
-          ? h('ul', { class: 'gr-cards' }, list.map((g) => h('li', {}, h('button', {
-            type: 'button', class: 'gr-card', dataset: { group: g.id },
-            onclick: () => open({ name: 'group', id: g.id, tab: 'today' }),
-          },
-            h('span', { class: 'gr-mark', 'aria-hidden': 'true' }, initial(g.name)),
-            h('span', { class: 'gr-card-text' },
-              h('span', { class: 'gr-card-name' }, h('b', {}, g.name), g.status === 'paused' ? tag(L('gr.paused'), 'wait') : null),
-              h('small', {}, planLine(g.plan)),
-              h('small', { class: 'gr-faint' }, L('gr.nPeople', { n: g.people }), ' · ', L(`gr.role.${g.role}`))),
-            icon('chev')))))
-          : h('div', { class: 'gr-empty' }, h('p', {}, L('gr.none')), h('p', { class: 'gr-faint' }, canStart ? L('gr.noneStart') : L('gr.noneAsk'))));
+    function empty(text) {
+      return h('div', { class: 'grc-empty' }, h('p', {}, text));
     }
 
-    function initial(name) {
-      return String(name).trim().slice(0, 1).toLocaleUpperCase() || '·';
+    // ------------------------------------------------------------ the list of groups
+
+    async function loadList() {
+      const got = await attempt(() => api.mine());
+      if (!got) return;
+      mine = got.groups;
+      canStart = got.start;
+      drawList();
+      if (!open) drawNoGroup();
     }
 
-    function tag(text, kind) {
-      return h('span', { class: `gr-tag is-${kind}` }, text);
+    function drawList() {
+      const head = h('header', { class: 'grc-list-head' },
+        h('h1', {}, L('doc.groups')),
+        canStart ? h('button', { type: 'button', class: 'btn primary small', onclick: () => newGroup() }, icon('plus'), L('gr.new')) : null);
+      const rows = mine.map((g) => {
+        const at = g.plan ? planDay(g.plan, category, today()) : null;
+        const reading = at && !at.rest && !at.before && at.keys.length ? passageOf(at) : null;
+        return h('button', {
+          type: 'button', class: `grc-row${open?.id === g.id ? ' is-open' : ''}`, dataset: { group: g.id },
+          onclick: () => openGroup(g.id),
+        },
+          mark(g.name),
+          h('span', { class: 'grc-row-text' },
+            h('span', { class: 'grc-row-top' }, h('b', {}, g.name), g.last ? h('small', {}, shortTime(g.last.at)) : null),
+            h('span', { class: 'grc-row-last' }, g.last ? `${g.last.mine ? L('gr.you') : g.last.name ?? L('gr.someone')}: ${g.last.body}` : L('gr.noMessages')),
+            reading ? h('span', { class: 'grc-chip' }, icon('book'), L('gr.todayIs', { passage: reading })) : null),
+          g.unread ? h('span', { class: 'grc-unread' }, g.unread > 99 ? '99+' : String(g.unread)) : null);
+      });
+      fill(listEl, head, mine.length ? h('div', { class: 'grc-rows' }, rows)
+        : h('div', { class: 'grc-none' }, h('p', {}, L('gr.none')), h('p', { class: 'gr-faint' }, canStart ? L('gr.noneStart') : L('gr.noneAsk'))));
     }
 
-    /** A plan in a line: today's passage and how far along. */
-    function planLine(plan) {
-      if (!plan) return L('gr.noPlan');
-      const at = planDay(plan, category, today());
-      if (at.before) return L('gr.startsOn', { date: dates.date(`${plan.start}T12:00:00`) });
-      if (at.finished) return L('gr.planDone');
-      if (at.rest) return L('gr.restDay');
-      return `${passage(at.keys)} · ${L('gr.dayOf', { day: at.day, days: at.days })}`;
+    function drawNoGroup() {
+      fill(convEl, h('div', { class: 'grc-empty' },
+        h('span', { class: 'grc-big' }, icon('people')),
+        h('p', {}, mine.length ? L('gr.pickOne') : canStart ? L('gr.noneStart') : L('gr.noneAsk')),
+        canStart && !mine.length ? h('button', { type: 'button', class: 'btn primary', onclick: () => newGroup() }, icon('plus'), L('gr.start')) : null));
+      layout();
     }
 
-    /** Chapters as the reader says them: "Psalm 23", "Ruth 1–2". */
-    function passage(keys) {
+    function mark(name, big = false) {
+      return h('span', { class: `grc-mark${big ? ' is-big' : ''}`, 'aria-hidden': 'true' }, String(name).trim().slice(0, 1).toLocaleUpperCase() || '·');
+    }
+
+    function shortTime(at) {
+      const t = at * 1000;
+      const d = localDate(new Date(t));
+      if (d === today()) return new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      if (dayNumber(today()) - dayNumber(d) < 7) return dates.weekday(Date.UTC(...d.split('-').map((n, i) => Number(n) - (i === 1 ? 1 : 0))));
+      return dates.date(t);
+    }
+
+    // ------------------------------------------------------------ a group
+
+    async function openGroup(id, { quiet = false } = {}) {
+      clearInterval(poller);
+      const shown = await attempt(() => api.get(id, today()));
+      if (!shown) { open = null; drawNoGroup(); return; }
+      const sameGroup = open?.id === id;
+      open = { id, group: shown.group, people: shown.people };
+      if (!sameGroup) { side = null; replyTo = null; chat = { posts: [], more: false }; }
+      const got = await attempt(() => api.posts(id));
+      if (!got) return;
+      chat = { posts: got.posts, more: got.more };
+      drawConv();
+      if (side) drawSide();
+      layout();
+      drawList();
+      markSeen();
+      poller = setInterval(() => { if (!document.hidden) poll(); }, POLL_MS);
+      if (!quiet) convEl.querySelector('.grc-input')?.focus({ preventScroll: true });
+    }
+
+    /** What came since the last message held, added at the foot. */
+    async function poll() {
+      if (!open) return;
+      const last = chat.posts.at(-1)?.id;
+      const got = last ? await api.posts(open.id, { after: last }).catch(() => null) : await api.posts(open.id).catch(() => null);
+      if (!got || !page) return;
+      const fresh = got.posts.filter((p) => !chat.posts.some((q) => q.id === p.id));
+      convEl.querySelectorAll('.grc-msg.is-sending').forEach((el) => el.remove());
+      if (!fresh.length) return;
+      const list = convEl.querySelector('.grc-msgs');
+      const atFoot = list && list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+      for (const p of fresh) {
+        const before = chat.posts.at(-1);
+        chat.posts.push(p);
+        list?.append(...messageNodes(p, before));
+      }
+      if (atFoot || fresh.some((p) => p.mine)) list?.scrollTo({ top: list.scrollHeight, behavior: 'smooth' });
+      markSeen();
+      if (side === 'read') drawFaces();
+    }
+
+    function markSeen() {
+      const last = chat.posts.at(-1)?.id;
+      if (!open || !last) return;
+      const row = mine.find((g) => g.id === open.id);
+      if (row?.unread) { row.unread = 0; drawList(); }
+      api.seen(open.id, last).catch(() => {});
+    }
+
+    function drawConv() {
+      const g = open.group;
+      const head = h('header', { class: 'grc-head' },
+        narrow ? h('button', { type: 'button', class: 'grc-icon', 'aria-label': L('doc.groups'), onclick: () => { open = null; side = null; clearInterval(poller); drawList(); drawNoGroup(); } }, icon('chev-back')) : null,
+        h('button', { type: 'button', class: 'grc-who', onclick: () => toggleSide('info') },
+          mark(g.name),
+          h('span', {}, h('b', {}, g.name), h('small', {}, L('gr.nPeople', { n: open.people.length }), ' · ', L(`gr.role.${g.role}`)))),
+        h('button', { type: 'button', class: 'grc-icon', 'aria-label': L('gr.info'), title: L('gr.info'), onclick: () => toggleSide('info') }, icon('info')));
+      const msgs = h('div', { class: 'grc-msgs', role: 'log', 'aria-live': 'polite' });
+      if (chat.more) msgs.append(olderButton());
+      let before = null;
+      for (const p of chat.posts) { msgs.append(...messageNodes(p, before)); before = p; }
+      if (!chat.posts.length) msgs.append(welcome());
+      fill(convEl, head, h('div', { class: 'grc-banner-slot' }, banner()),
+        g.status === 'paused' ? h('p', { class: 'gr-paused' }, L('gr.pausedNote'), g.status_note ? ` ${g.status_note}` : '') : null,
+        msgs, composer());
+      requestAnimationFrame(() => { msgs.scrollTop = msgs.scrollHeight; });
+    }
+
+    function welcome() {
+      const g = open.group;
+      const cards = [h('button', { type: 'button', class: 'grc-card', onclick: () => toggleSide('info', true) },
+        h('span', { class: 'grc-card-ic' }, icon('people')), h('b', {}, L('gr.invitePeople')), h('small', {}, L('gr.invitePeopleNote')))];
+      if (leads() && !g.plan) {
+        cards.push(h('button', { type: 'button', class: 'grc-card', onclick: () => readingsEditor() },
+          h('span', { class: 'grc-card-ic' }, icon('book')), h('b', {}, L('gr.chooseReading')), h('small', {}, L('gr.chooseReadingNote'))));
+      }
+      return h('div', { class: 'grc-welcome' }, mark(g.name, true), h('b', {}, L('gr.ready', { name: g.name })), h('p', {}, L('gr.readyNote')),
+        h('div', { class: 'grc-cards' }, leads() ? cards : []));
+    }
+
+    function olderButton() {
+      const button = h('button', { type: 'button', class: 'btn small grc-older' }, L('gr.older'));
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        const got = await attempt(() => api.posts(open.id, { before: chat.posts[0].id }));
+        if (!got) { button.disabled = false; return; }
+        const list = convEl.querySelector('.grc-msgs');
+        const from = list.scrollHeight - list.scrollTop;
+        chat.posts = [...got.posts, ...chat.posts];
+        chat.more = got.more;
+        // Drawn again from the top, kept where the reader was.
+        list.replaceChildren(...(chat.more ? [olderButton()] : []));
+        let before = null;
+        for (const p of chat.posts) { list.append(...messageNodes(p, before)); before = p; }
+        list.scrollTop = list.scrollHeight - from;
+      });
+      return button;
+    }
+
+    // ---- today's reading, at the top
+
+    function passageOf(at) {
+      if (at.reading) return readingLabel(at.reading);
+      return keysLabel(at.keys);
+    }
+
+    function readingLabel(r) {
+      const name = shell.workspace.bookName(r.book);
+      if (r.toChapter) return `${name} ${r.chapter}–${r.toChapter}`;
+      if (r.verse) return `${name} ${r.chapter}:${r.verse}${r.toVerse && r.toVerse !== r.verse ? `–${r.toVerse}` : ''}`;
+      return `${name} ${r.chapter}`;
+    }
+
+    function keysLabel(keys) {
       const parts = keys.map(parseChapterKey).filter(Boolean);
       if (!parts.length) return '';
       const first = parts[0];
@@ -207,495 +341,742 @@ export default {
       return `${name} ${first.chapter} – ${shell.workspace.bookName(last.book)} ${last.chapter}`;
     }
 
-    // ---- starting a group
-
-    function startView() {
-      const name = h('input', { type: 'text', maxlength: 60, required: true, placeholder: L('gr.namePh') });
-      const about = h('textarea', { rows: 3, maxlength: 500, placeholder: L('gr.aboutPh') });
-      const lang = langSelect(null);
-      const plan = planEditor(null);
-      const result = h('p', { class: 'gr-result', role: 'alert' });
-      const create = h('button', { type: 'submit', class: 'btn primary' }, L('gr.create'));
-      const form = h('form', { class: 'gr-form', novalidate: true },
-        back(() => open({ name: 'list' })),
-        h('h1', {}, L('gr.start')),
-        h('p', { class: 'gr-lead' }, L('gr.startLead')),
-        field(L('gr.name'), name),
-        field(L('gr.about'), about, L('gr.optional')),
-        field(L('gr.lang'), lang),
-        h('div', { class: 'gr-private' }, icon('people'), h('span', {}, L('gr.privateNote'))),
-        h('h2', {}, L('gr.plan')),
-        plan.el,
-        h('div', { class: 'gr-actions' }, create),
-        result);
-      form.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        result.textContent = '';
-        if (!name.value.trim()) { result.textContent = L('gr.nameFirst'); name.focus(); return; }
-        const chosen = plan.value();
-        if (chosen.error) { result.textContent = chosen.error; return; }
-        create.disabled = true;
-        const made = await attempt(() => groups.start({
-          name: name.value, ...(about.value.trim() ? { about: about.value } : {}), ...(lang.value ? { lang: lang.value } : {}),
-          ...(chosen.plan ? { plan: chosen.plan } : {}),
-        }));
-        create.disabled = false;
-        if (made) open({ name: 'group', id: made.id, tab: 'people' });
-      });
-      requestAnimationFrame(() => name.focus({ preventScroll: true }));
-      return form;
+    /** The day's passage of the open group, as a reading: { book, chapter, toChapter?, verse?, toVerse? } */
+    function todayReading() {
+      const plan = open?.group.plan;
+      if (!plan) return null;
+      const at = planDay(plan, category, today());
+      if (at.rest || at.before || !at.keys.length) return { at, reading: null };
+      if (at.reading) return { at, reading: at.reading };
+      const first = parseChapterKey(at.keys[0]);
+      const last = parseChapterKey(at.keys.at(-1));
+      return { at, reading: first.book === last.book && last.chapter > first.chapter ? { book: first.book, chapter: first.chapter, toChapter: last.chapter } : { book: first.book, chapter: first.chapter } };
     }
 
-    function back(run) {
-      return h('button', { type: 'button', class: 'gr-back', onclick: run }, icon('chev-back'), L('doc.groups'));
-    }
-
-    function field(label, control, note) {
-      return h('label', { class: 'gr-field' }, h('span', {}, label, note ? h('small', {}, ` · ${note}`) : null), control);
-    }
-
-    function langSelect(value) {
-      return h('select', {}, h('option', { value: '' }, L('gr.langAny')),
-        LANGS.map(([code, name]) => h('option', { value: code, selected: value === code }, name)));
-    }
-
-    /**
-     * The plan, chosen: none, one of the app's plans, or one of the group's
-     * own (books, how much a day, rest days), and the day it starts.
-     * `value()` gives { plan } (null for none) or { error }.
-     */
-    function planEditor(current) {
-      let kind = current?.kind ?? 'ready';
-      const start = h('input', { type: 'date', value: current?.start ?? today(), required: true });
-      const ready = h('select', {}, PLANS.map((p) => h('option', { value: p.id, selected: current?.id === p.id }, L(`plan.${p.id}`))));
-      let books = current?.kind === 'own' ? [...current.books] : [];
-      let perDay = current?.kind === 'own' ? current.perDay : 1;
-      let rest = new Set(current?.kind === 'own' ? current.rest : [0]);
-      const bookList = h('div', { class: 'gr-books' });
-      const adder = h('select', { 'aria-label': L('gr.addBook') });
-      const perRow = h('div', { class: 'gr-seg', role: 'group', 'aria-label': L('gr.perDay') });
-      const days = h('div', { class: 'gr-days', role: 'group', 'aria-label': L('gr.readingDays') });
-      const sum = h('p', { class: 'gr-faint' });
-      const own = h('div', { class: 'gr-own' },
-        field(L('gr.books'), h('div', {}, bookList, adder)),
-        h('div', { class: 'gr-field' }, h('span', {}, L('gr.perDay')), perRow),
-        h('div', { class: 'gr-field' }, h('span', {}, L('gr.readingDays')), days, h('small', { class: 'gr-faint' }, L('gr.restNote'))),
-        sum);
-      const readyRow = field(L('gr.readyPlan'), ready);
-      const kinds = h('div', { class: 'gr-seg gr-kinds', role: 'radiogroup', 'aria-label': L('gr.plan') });
-      const box = h('div', { class: 'gr-plan' }, kinds, readyRow, own, field(L('gr.startOn'), start));
-
-      function drawOwn() {
-        fill(bookList, books.map((id) => h('span', { class: 'gr-chip' }, shell.workspace.bookName(id),
-          h('button', { type: 'button', 'aria-label': L('gr.removeBook', { book: shell.workspace.bookName(id) }), onclick: () => { books = books.filter((b) => b !== id); drawOwn(); } }, icon('x')))));
-        fill(adder, h('option', { value: '' }, L('gr.addBook')),
-          category.books.filter((b) => !books.includes(b.id)).map((b) => h('option', { value: b.id }, shell.workspace.bookName(b.id))));
-        fill(perRow, PER_DAY.map((n) => h('button', {
-          type: 'button', 'aria-pressed': String(perDay === n), onclick: () => { perDay = n; drawOwn(); },
-        }, n === 0.5 ? L('gr.halfChapter') : L('gr.nChapters', { n }))));
-        // Monday first, as most calendars here run.
-        fill(days, [1, 2, 3, 4, 5, 6, 0].map((d) => h('button', {
-          type: 'button', 'aria-pressed': String(!rest.has(d)),
-          title: dates.weekday(Date.UTC(2026, 10, 1 + d)),
-          onclick: () => { if (rest.has(d)) rest.delete(d); else if (rest.size < 5) rest.add(d); drawOwn(); },
-        }, dates.weekday(Date.UTC(2026, 10, 1 + d)).slice(0, 2))));
-        const plan = { kind: 'own', books, perDay, rest: [...rest], start: start.value };
-        if (books.length && !checkPlan(plan)) {
-          const at = planDay(plan, category, start.value);
-          const chapters = books.reduce((n, id) => n + (category.books.find((b) => b.id === id)?.chapters ?? 0), 0);
-          sum.textContent = L('gr.ownSum', { chapters, days: at.days });
-        } else sum.textContent = '';
+    function banner() {
+      const plan = open.group.plan;
+      if (!plan) {
+        return leads() ? h('div', { class: 'grc-banner is-quiet' }, icon('book'), h('span', {}, L('gr.noPlan')),
+          h('button', { type: 'button', class: 'btn small', onclick: () => readingsEditor() }, L('gr.chooseReading'))) : null;
       }
-      adder.addEventListener('change', () => { if (adder.value) { books.push(Number(adder.value)); drawOwn(); } });
-      start.addEventListener('change', drawOwn);
-
-      function drawKinds() {
-        fill(kinds, ['none', 'ready', 'own'].map((k) => h('button', {
-          type: 'button', role: 'radio', 'aria-checked': String(kind === k), onclick: () => { kind = k; drawKinds(); },
-        }, L(`gr.planKind.${k}`))));
-        readyRow.hidden = kind !== 'ready';
-        own.hidden = kind !== 'own';
-        start.closest('.gr-field').hidden = kind === 'none';
+      const { at, reading } = todayReading();
+      if (!reading) {
+        const text = at.before ? L('gr.startsOn', { date: dates.date(`${plan.start}T12:00:00`) }) : at.rest ? L('gr.restDay') : L('gr.planDone');
+        return h('div', { class: 'grc-banner is-quiet' }, icon('book'), h('span', {}, text),
+          leads() && !at.before && !at.rest ? h('button', { type: 'button', class: 'btn small', onclick: () => readingsEditor() }, L('gr.chooseReading')) : null);
       }
-      drawOwn();
-      drawKinds();
-      if (!current && !category.books.length) kind = 'none';
-
-      return {
-        el: box,
-        value() {
-          if (kind === 'none') return { plan: null };
-          const plan = kind === 'ready' ? { kind: 'ready', id: ready.value, start: start.value } : { kind: 'own', books, perDay, rest: [...rest], start: start.value };
-          if (kind === 'own' && !books.length) return { error: L('gr.booksFirst') };
-          const wrong = checkPlan(plan);
-          return wrong ? { error: wrong } : { plan };
-        },
-      };
+      const readers = open.people.filter((p) => p.read);
+      return h('div', { class: 'grc-banner' },
+        h('span', { class: 'grc-banner-ic' }, icon('book')),
+        h('span', { class: 'grc-banner-text' },
+          h('small', {}, plan.kind === 'list' && plan.readings.length === 1 ? L('gr.today') : L('gr.todayDay', { day: at.day, days: at.days })),
+          h('b', {}, readingLabel(reading))),
+        h('span', { class: 'grc-faces', title: readers.map((p) => p.name).join(', ') }, readers.slice(0, 4).map((p) => avatar(p, 'acct-avatar tiny')),
+          narrow ? null : h('small', {}, L('gr.nRead', { n: readers.length, of: open.people.length }))),
+        h('button', { type: 'button', class: 'btn primary small', onclick: () => toggleSide('read', true) }, L('gr.read')));
     }
 
-    // ---- joining by an invite link
-
-    function joinView(code) {
-      const box = h('div', { class: 'gr-join' }, h('p', { class: 'gr-faint' }, L('gr.loading')));
-      groups.invited(code).then(({ group }) => {
-        if (!page) return;
-        const join = h('button', { type: 'button', class: 'btn primary' }, L('gr.join'));
-        join.addEventListener('click', async () => {
-          join.disabled = true;
-          const done = await attempt(() => groups.join(code));
-          join.disabled = false;
-          if (!done) return;
-          await account.refresh();
-          if (!account.app) history.replaceState(null, '', '/');
-          open({ name: 'group', id: done.id, tab: 'today' });
-        });
-        fill(box,
-          h('span', { class: 'gr-mark is-big', 'aria-hidden': 'true' }, initial(group.name)),
-          h('h1', {}, group.name),
-          h('p', { class: 'gr-faint' }, [L('gr.nPeople', { n: group.people }), group.leader ? L('gr.ledBy', { name: group.leader }) : null].filter(Boolean).join(' · ')),
-          group.about ? h('p', { class: 'gr-about' }, group.about) : null,
-          group.member
-            ? h('button', { type: 'button', class: 'btn primary', onclick: () => open({ name: 'group', id: group.id, tab: 'today' }) }, L('gr.openGroup'))
-            : join,
-          h('p', { class: 'gr-faint' }, L('gr.joinNote')));
-      }).catch((err) => {
-        if (!page) return;
-        fill(box, h('h1', {}, L('doc.groups')), h('p', { class: 'gr-lead' }, err.message),
-          h('button', { type: 'button', class: 'btn', onclick: () => { if (!account.app) history.replaceState(null, '', '/'); open({ name: 'list' }); } }, L('gr.myGroups')));
-      });
-      return box;
+    function drawBanner() {
+      const slot = convEl.querySelector('.grc-banner-slot');
+      if (slot) fill(slot, banner());
     }
 
-    // ---- a group
+    // ---- messages
 
-    function groupView(id) {
-      const tab = view.tab ?? 'today';
-      const box = h('div', { class: 'gr-group' }, h('p', { class: 'gr-faint' }, L('gr.loading')));
-      const day = today();
-      Promise.all([groups.get(id, day), tab === 'today' ? groups.posts(id) : null]).then(([shown, feed]) => {
-        if (!page || view.name !== 'group' || view.id !== id) return;
-        const { group, people } = shown;
-        const leads = group.role === 'leader' || group.role === 'helper';
-        const tabs = ['today', 'people', ...(leads ? ['settings'] : [])];
-        fill(box,
-          back(() => open({ name: 'list' })),
-          h('header', { class: 'gr-head' },
-            h('h1', {}, group.name),
-            h('p', { class: 'gr-faint' }, L('gr.nPeople', { n: people.length }), ' · ', L(`gr.role.${group.role}`))),
-          group.status === 'paused' ? h('p', { class: 'gr-paused' }, L('gr.pausedNote'), group.status_note ? ` ${group.status_note}` : '') : null,
-          h('div', { class: 'gr-tabs', role: 'tablist' }, tabs.map((t) => h('button', {
-            type: 'button', role: 'tab', 'aria-selected': String(t === tab), dataset: { tab: t },
-            onclick: () => { view = { ...view, tab: t }; stopTicker(); paint(); },
-          }, L(`gr.tab.${t}`), t === 'people' && group.reports && leads ? h('span', { class: 'gr-count' }, String(group.reports)) : null))),
-          tab === 'today' ? todayTab(group, people, feed, day) : tab === 'people' ? peopleTab(group, people) : settingsTab(group));
-        if (tab === 'today') {
-          stopTicker();
-          ticker = setInterval(() => {
-            if (document.hidden || !page || page.querySelector('.gr-compose textarea:focus, .gr-reply textarea')) return;
-            paint();
-          }, REFRESH_MS);
-        }
-      }).catch((err) => {
-        if (!page) return;
-        fill(box, back(() => open({ name: 'list' })), h('p', { class: 'gr-lead' }, err.message));
-      });
-      return box;
-    }
-
-    function todayTab(group, people, feed, day) {
-      const me = people.find((p) => p.id === member().id);
-      const readers = people.filter((p) => p.read);
-      const at = group.plan ? planDay(group.plan, category, day) : null;
-      const card = h('div', { class: 'gr-day' });
-      if (!at) {
-        card.append(h('b', {}, L('gr.noPlan')), h('p', { class: 'gr-faint' }, group.role === 'member' ? L('gr.noPlanMember') : L('gr.noPlanLead')));
-      } else if (at.before || at.finished || at.rest || !at.keys.length) {
-        card.append(h('b', {}, planLine(group.plan)));
-      } else {
-        const first = parseChapterKey(at.keys[0]);
-        const read = h('button', {
-          type: 'button', class: `btn${me?.read ? ' is-on' : ''}`, 'aria-pressed': String(Boolean(me?.read)),
-          onclick: async () => { if (await attempt(() => groups.read(group.id, day, !me?.read))) paint(); },
-        }, icon('check'), me?.read ? L('gr.readIt') : L('gr.markRead'));
-        card.append(
-          h('span', { class: 'gr-label' }, L('gr.dayOf', { day: at.day, days: at.days })),
-          h('b', { class: 'gr-passage' }, passage(at.keys)),
-          h('div', { class: 'gr-day-foot' },
-            h('span', { class: 'gr-readers' }, h('span', { class: 'gr-faces' }, readers.slice(0, 5).map((p) => avatar(p, 'acct-avatar tiny'))),
-              L('gr.nRead', { n: readers.length, of: people.length })),
-            h('span', { class: 'gr-day-acts' }, read,
-              h('button', { type: 'button', class: 'btn primary', onclick: () => shell.openChapter(first.book, first.chapter) }, icon('book-open'), L('gr.read')))));
+    /** A message, with a day's line before it when the day changed. */
+    function messageNodes(p, before) {
+      const out = [];
+      const day = localDate(new Date(p.created_at * 1000));
+      if (!before || localDate(new Date(before.created_at * 1000)) !== day) {
+        out.push(h('div', { class: 'grc-day' }, h('span', {}, day === today() ? L('gr.today') : dayNumber(today()) - dayNumber(day) === 1 ? L('gr.yesterday') : dates.date(p.created_at * 1000))));
       }
-      const reported = group.reports && group.role !== 'member'
-        ? h('button', { type: 'button', class: 'gr-reported', onclick: () => { view = { ...view, tab: 'people' }; paint(); } }, icon('alert'), L('gr.nReported', { n: group.reports }))
-        : null;
-      return h('div', { class: 'gr-today' }, card, reported,
-        compose(group, at && at.keys.length ? passage(at.keys) : null),
-        h('div', { class: 'gr-feed' }, feed.posts.length ? feed.posts.map((p) => post(group, p)) : h('p', { class: 'gr-faint gr-quiet' }, L('gr.noPosts'))),
-        feed.more ? more(group, feed) : null);
+      const run = before && before.by?.id === p.by?.id && !before.nameless && p.created_at - before.created_at < RUN_SECONDS && localDate(new Date(before.created_at * 1000)) === day;
+      out.push(message(p, run));
+      return out;
     }
 
-    function more(group, feed) {
-      const button = h('button', { type: 'button', class: 'btn gr-more' }, L('gr.older'));
-      button.addEventListener('click', async () => {
-        button.disabled = true;
-        const next = await attempt(() => groups.posts(group.id, feed.posts.at(-1).id));
-        if (!next) { button.disabled = false; return; }
-        feed.posts.push(...next.posts);
-        feed.more = next.more;
-        const list = page.querySelector('.gr-feed');
-        list?.append(...next.posts.map((p) => post(group, p)));
-        if (next.more) button.disabled = false; else button.remove();
+    function message(p, run) {
+      const name = p.mine ? L('gr.you') : p.by?.name ?? L('gr.someone');
+      const bubble = h('div', { class: 'grc-bubble' },
+        !run && !p.mine ? h('b', { class: 'grc-name', style: { color: nameColour(p.by?.id) } }, name) : null,
+        p.parent ? h('button', { type: 'button', class: 'grc-quoted', onclick: () => jumpTo(p.parent.id) },
+          h('b', {}, p.parent.name ?? L('gr.someone')), h('span', {}, p.parent.body ?? L('gr.gone'))) : null,
+        p.verse ? h('button', { type: 'button', class: 'grc-verse', onclick: () => readVerse(p.verse) },
+          h('b', {}, `${shell.workspace.refLabel(p.verse.book, p.verse.chapter, p.verse.verse, p.verse.to ?? null)}`),
+          h('span', {}, p.verse.quote)) : null,
+        h('p', { class: 'grc-text', dir: 'auto' }, p.body),
+        h('small', { class: 'grc-time', title: dates.dateTime(p.created_at * 1000) }, new Date(p.created_at * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })));
+      const reacts = h('div', { class: 'grc-reacts' }, REACTIONS.filter(([k]) => p.reactions?.[k]).map(([k, glyph]) => h('button', {
+        type: 'button', class: `grc-react${p.reacted?.[k] ? ' is-on' : ''}`, 'aria-pressed': String(Boolean(p.reacted?.[k])),
+        onclick: () => react(p, k),
+      }, glyph, ' ', String(p.reactions[k]))));
+      const tools = h('div', { class: 'grc-tools' },
+        REACTIONS.map(([k, glyph]) => h('button', { type: 'button', 'aria-label': L(`gr.react.${k}`), title: L(`gr.react.${k}`), onclick: () => react(p, k) }, glyph)),
+        h('button', { type: 'button', 'aria-label': L('gr.reply'), title: L('gr.reply'), onclick: () => startReply(p) }, icon('undo')),
+        h('button', { type: 'button', class: 'grc-more', 'aria-label': L('gr.postMenu'), title: L('gr.postMenu'), onclick: (e) => messageMenu(e.currentTarget, p) }, icon('more')));
+      const el = h('div', { class: `grc-msg${p.mine ? ' is-mine' : ''}${run ? ' is-run' : ''}`, dataset: { post: p.id } },
+        !p.mine ? (run ? h('span', { class: 'grc-gap' }) : (p.by ? avatar(p.by, 'acct-avatar small') : h('span', { class: 'acct-avatar small is-initial' }, '?'))) : null,
+        h('div', { class: 'grc-body' }, bubble, reacts), tools);
+      // A touch on the bubble shows its tools, as a long press would elsewhere.
+      bubble.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        const on = !el.classList.contains('is-picked');
+        convEl.querySelectorAll('.grc-msg.is-picked').forEach((m) => m.classList.remove('is-picked'));
+        el.classList.toggle('is-picked', on);
       });
-      return button;
-    }
-
-    /** Writing to the group: on the day's passage, or on a verse brought from the reading. */
-    function compose(group, passageName) {
-      const text = h('textarea', { rows: 3, maxlength: 2000, placeholder: passageName ? L('gr.thoughtOn', { passage: passageName }) : L('gr.thought') });
-      const send = h('button', { type: 'submit', class: 'btn primary' }, L('gr.share'));
-      const verse = sharing;
-      const form = h('form', { class: 'gr-compose' },
-        verse ? h('div', { class: 'gr-quote is-draft' },
-          h('span', { class: 'gr-quote-ref' }, `${ref(verse.book, verse.chapter, verse.verse, verse.to)}${verse.short ? ` · ${verse.short}` : ''}`),
-          h('p', {}, verse.quote),
-          h('button', { type: 'button', class: 'gr-x', 'aria-label': L('gr.dropVerse'), onclick: () => { sharing = null; paint(); } }, icon('x'))) : null,
-        text, h('div', { class: 'gr-actions' }, send));
-      form.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        if (!text.value.trim()) { text.focus(); return; }
-        send.disabled = true;
-        const data = { body: text.value };
-        if (verse) data.verse = { book: verse.book, chapter: verse.chapter, verse: verse.verse, ...(verse.to ? { to: verse.to } : {}), translation: verse.translation, quote: verse.quote };
-        const done = await attempt(() => groups.write(group.id, data));
-        send.disabled = false;
-        if (!done) return;
-        if (verse) sharing = null;
-        paint();
-      });
-      if (verse) requestAnimationFrame(() => text.focus({ preventScroll: true }));
-      return form;
-    }
-
-    function post(group, p, reply = false) {
-      const leads = group.role !== 'member';
-      const name = p.by?.name ?? L('gr.someone');
-      const loveButton = h('button', {
-        type: 'button', class: `gr-love${p.loved ? ' is-on' : ''}`, 'aria-pressed': String(p.loved),
-        'aria-label': L('gr.love'), title: L('gr.love'),
-        onclick: async () => { if (await attempt(() => groups.love(group.id, p.id, !p.loved))) paint(); },
-      }, icon(p.loved ? 'star-fill' : 'star'), p.loves ? String(p.loves) : '');
-      const menuButton = h('button', { type: 'button', class: 'gr-menu', 'aria-label': L('gr.postMenu'), title: L('gr.postMenu') }, icon('more'));
-      menuButton.addEventListener('click', () => openMenu(menuButton, [
-        ...(p.mine || leads ? [{ id: 'remove', title: L('gr.removePost'), icon: 'trash', run: () => removePost(group, p) }] : []),
-        ...(!p.mine ? [{ id: 'report', title: L('gr.report'), icon: 'alert', run: () => reportPost(group, p) }] : []),
-        ...(!p.mine && p.by ? [{ id: 'hide', title: L('gr.hide', { name }), icon: 'eye', run: () => hidePerson(p.by) }] : []),
-      ]));
-      const el = h('article', { class: `gr-post${reply ? ' is-reply' : ''}`, dataset: { post: p.id } },
-        h('header', {},
-          p.by ? avatar(p.by, 'acct-avatar small') : h('span', { class: 'acct-avatar small is-initial' }, '?'),
-          h('span', { class: 'gr-who' }, h('b', {}, name), h('small', { class: 'gr-faint', title: dates.dateTime(p.created_at * 1000) }, dates.ago(p.created_at * 1000))),
-          menuButton),
-        p.quote ? h('button', {
-          type: 'button', class: 'gr-quote', onclick: () => shell.workspace.openVerse(p.book, p.chapter, p.verse),
-        }, h('span', { class: 'gr-quote-ref' }, ref(p.book, p.chapter, p.verse, p.verse_to)), h('span', { class: 'gr-quote-text' }, p.quote)) : null,
-        h('p', { class: 'gr-body', dir: 'auto' }, p.body),
-        h('footer', {}, loveButton, reply ? null : replyButton(group, p)));
-      if (!reply) el.append(h('div', { class: 'gr-replies' }, (p.replies ?? []).map((r) => post(group, r, true))));
       return el;
     }
 
-    function replyButton(group, p) {
-      const button = h('button', { type: 'button', class: 'gr-reply-btn' }, icon('note'), p.replies?.length ? L('gr.nReplies', { n: p.replies.length }) : L('gr.reply'));
-      button.addEventListener('click', () => {
-        const art = button.closest('.gr-post');
-        if (art.querySelector(':scope > .gr-reply')) { art.querySelector(':scope > .gr-reply textarea').focus(); return; }
-        const text = h('textarea', { rows: 2, maxlength: 2000, placeholder: L('gr.replyTo', { name: p.by?.name ?? L('gr.someone') }) });
-        const form = h('form', { class: 'gr-reply' }, text, h('div', { class: 'gr-actions' },
-          h('button', { type: 'button', class: 'btn', onclick: () => form.remove() }, L('cmd.cancel')),
-          h('button', { type: 'submit', class: 'btn primary' }, L('gr.reply'))));
-        form.addEventListener('submit', async (e) => {
-          e.preventDefault();
-          if (!text.value.trim()) return;
-          if (await attempt(() => groups.write(group.id, { body: text.value, parent: p.id }))) paint();
-        });
-        art.append(form);
-        text.focus();
-      });
-      return button;
+    /** A colour a person's name keeps in every group: theirs, from their number. */
+    function nameColour(id) {
+      const hues = [152, 18, 216, 42, 330, 268, 190, 0];
+      return `hsl(${hues[Number(id ?? 0) % hues.length]} 55% 68%)`;
     }
 
-    async function removePost(group, p) {
+    function jumpTo(id) {
+      const el = convEl.querySelector(`.grc-msg[data-post="${id}"]`);
+      if (!el) return;
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el.classList.add('is-flash');
+      setTimeout(() => el.classList.remove('is-flash'), 1200);
+    }
+
+    function redrawMessage(p) {
+      const el = convEl.querySelector(`.grc-msg[data-post="${p.id}"]`);
+      if (!el) return;
+      el.replaceWith(message(p, el.classList.contains('is-run')));
+    }
+
+    async function react(p, kind) {
+      const on = !p.reacted?.[kind];
+      p.reacted = { ...p.reacted, [kind]: on };
+      p.reactions = { ...p.reactions, [kind]: Math.max(0, (p.reactions?.[kind] ?? 0) + (on ? 1 : -1)) };
+      redrawMessage(p);
+      if (!await attempt(() => api.react(open.id, p.id, kind, on))) {
+        p.reacted = { ...p.reacted, [kind]: !on };
+        p.reactions = { ...p.reactions, [kind]: Math.max(0, p.reactions[kind] + (on ? -1 : 1)) };
+        redrawMessage(p);
+      }
+    }
+
+    function messageMenu(button, p) {
+      const name = p.by?.name ?? L('gr.someone');
+      openMenu(button, [
+        { id: 'reply', title: L('gr.reply'), icon: 'undo', run: () => startReply(p) },
+        { id: 'copy', title: L('gr.copyText'), icon: 'copy', run: async () => { try { await navigator.clipboard.writeText(p.body); shell.notify(L('gr.copiedText')); } catch (err) { shell.notify(err.message, 'error'); } } },
+        ...(p.verse ? [{ id: 'verse', title: L('gr.openVerse', { ref: shell.workspace.refLabel(p.verse.book, p.verse.chapter, p.verse.verse, p.verse.to ?? null) }), icon: 'book-open', run: () => readVerse(p.verse) }] : []),
+        ...(p.mine || leads() ? [{ id: 'remove', title: L('gr.removePost'), icon: 'trash', run: () => removePost(p) }] : []),
+        ...(!p.mine ? [{ id: 'report', title: L('gr.report'), icon: 'alert', run: () => reportPost(p) }] : []),
+        ...(!p.mine && p.by ? [{ id: 'hide', title: L('gr.hide', { name }), icon: 'eye', run: () => hidePerson(p.by) }] : []),
+      ]);
+    }
+
+    async function removePost(p) {
       if (!await shell.confirm({ title: L('gr.removePostTitle'), body: p.mine ? L('gr.removeOwnBody') : L('gr.removeBody'), confirm: L('gr.removePost'), danger: true })) return;
-      if (await attempt(() => groups.removePost(group.id, p.id))) paint();
+      if (!await attempt(() => api.removePost(open.id, p.id))) return;
+      chat.posts = chat.posts.filter((q) => q.id !== p.id);
+      convEl.querySelector(`.grc-msg[data-post="${p.id}"]`)?.remove();
     }
 
-    async function reportPost(group, p) {
+    async function reportPost(p) {
       const answer = await shell.form({
         title: L('gr.reportTitle'), lede: L('gr.reportLede'), confirm: L('gr.report'),
         fields: [{ id: 'reason', label: L('gr.reportWhy'), type: 'text', placeholder: L('gr.reportPh') }],
       });
       if (!answer) return;
       if (!answer.reason?.trim()) { shell.notify(L('gr.reportWhyFirst'), 'error'); return; }
-      if (await attempt(() => groups.report(group.id, p.id, answer.reason.trim()))) shell.notify(L('gr.reported'));
+      if (await attempt(() => api.report(open.id, p.id, answer.reason.trim()))) shell.notify(L('gr.reported'));
     }
 
     async function hidePerson(person) {
       if (!await shell.confirm({ title: L('gr.hideTitle', { name: person.name }), body: L('gr.hideBody'), confirm: L('gr.hide', { name: person.name }) })) return;
-      if (await attempt(() => groups.hide(person.id, true))) { shell.notify(L('gr.hidden', { name: person.name })); paint(); }
+      if (!await attempt(() => api.hide(person.id, true))) return;
+      shell.notify(L('gr.hidden', { name: person.name }));
+      chat.posts = chat.posts.filter((q) => q.by?.id !== person.id || q.mine);
+      drawConv();
     }
 
-    // ---- people
+    // ---- the box
 
-    function peopleTab(group, people) {
-      const leads = group.role !== 'member';
-      const box = h('div', { class: 'gr-people' });
-      if (leads && group.reports) box.append(reportsBox(group));
-      box.append(h('ul', { class: 'gr-rows' }, people.map((p) => personRow(group, p))));
-      if (leads) box.append(inviteBox(group));
-      const leave = h('button', { type: 'button', class: 'btn gr-leave' }, L('gr.leave'));
-      leave.addEventListener('click', async () => {
-        if (group.role === 'leader' && people.length > 1) { shell.notify(L('gr.handFirst'), 'error'); return; }
-        if (!await shell.confirm({ title: L('gr.leaveTitle', { name: group.name }), body: group.role === 'leader' ? L('gr.leaveLastBody') : L('gr.leaveBody'), confirm: L('gr.leave'), danger: true })) return;
-        if (await attempt(() => groups.leave(group.id))) { await account.refresh(); open({ name: 'list' }); }
+    function composer() {
+      const input = h('textarea', { class: 'grc-input', rows: 1, maxlength: 2000, placeholder: L('gr.messageTo', { name: open.group.name }), 'aria-label': L('gr.message') });
+      const sendButton = h('button', { type: 'submit', class: 'grc-send', 'aria-label': L('gr.send'), title: L('gr.send') }, icon('arrow-up'));
+      const plus = h('button', { type: 'button', class: 'grc-plus', 'aria-label': L('gr.attach'), title: L('gr.attach') }, icon('plus'));
+      plus.addEventListener('click', () => {
+        const items = [{ id: 'pick', title: L('gr.attachPassage'), icon: 'book', run: () => pickReading({ title: L('gr.attachPassage'), done: (r) => attachReading(r) }) }];
+        const t = todayReading();
+        if (t?.reading) items.unshift({ id: 'today', title: L('gr.attachToday', { passage: readingLabel(t.reading) }), icon: 'book-open', run: () => attachReading(t.reading) });
+        openMenu(plus, items);
       });
-      box.append(leave);
-      return box;
+      const extra = h('div', { class: 'grc-extra' });
+      const form = h('form', { class: 'grc-box' }, extra, h('div', { class: 'grc-box-row' }, plus, input, sendButton));
+      const grow = () => { input.style.height = 'auto'; input.style.height = `${Math.min(input.scrollHeight, 160)}px`; };
+      input.addEventListener('input', grow);
+      input.addEventListener('keydown', (e) => {
+        // Enter sends on a keyboard; a phone's Enter is a new line, and its button sends.
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !document.body.dataset.phone) { e.preventDefault(); form.requestSubmit(); }
+      });
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const text = input.value.trim();
+        if (!text) { input.focus(); return; }
+        const data = { body: text };
+        if (replyTo) data.parent = replyTo.id;
+        if (attached) data.verse = { book: attached.book, chapter: attached.chapter, verse: attached.verse, ...(attached.to ? { to: attached.to } : {}), translation: attached.translation, quote: attached.quote };
+        // Shown at once, as sending; the site's own copy takes its place.
+        const pending = message({ id: 0, created_at: Date.now() / 1000, body: text, mine: true, by: member(), verse: data.verse ?? null, parent: replyTo ? { id: replyTo.id, name: replyTo.by?.name, body: replyTo.body } : null, reactions: {}, reacted: {} }, false);
+        pending.classList.add('is-sending');
+        const list = convEl.querySelector('.grc-msgs');
+        list.querySelector('.grc-welcome')?.remove();
+        list.append(pending);
+        list.scrollTo({ top: list.scrollHeight, behavior: 'smooth' });
+        input.value = ''; grow();
+        replyTo = null; attached = null; drawExtra();
+        if (!await attempt(() => api.write(open.id, data))) { pending.remove(); input.value = text; grow(); return; }
+        await poll();
+        loadList();
+      });
+      requestAnimationFrame(drawExtra);
+      return form;
     }
 
-    function personRow(group, p) {
+    /** Above the box: the message answered, and the verse going with it. */
+    function drawExtra() {
+      const extra = convEl.querySelector('.grc-extra');
+      if (!extra) return;
+      fill(extra,
+        replyTo ? h('div', { class: 'grc-pending' }, icon('undo'), h('span', {}, h('b', {}, L('gr.replyingTo', { name: replyTo.mine ? L('gr.you') : replyTo.by?.name ?? L('gr.someone') })), h('small', {}, replyTo.body)),
+          h('button', { type: 'button', 'aria-label': L('cmd.cancel'), onclick: () => { replyTo = null; drawExtra(); } }, icon('x'))) : null,
+        attached ? h('div', { class: 'grc-pending is-verse' }, icon('book'), h('span', {}, h('b', {}, `${shell.workspace.refLabel(attached.book, attached.chapter, attached.verse, attached.to ?? null)}${attached.short ? ` · ${attached.short}` : ''}`), h('small', {}, attached.quote)),
+          h('button', { type: 'button', 'aria-label': L('gr.dropVerse'), onclick: () => { attached = null; drawExtra(); } }, icon('x'))) : null);
+    }
+
+    function startReply(p) {
+      replyTo = p;
+      drawExtra();
+      convEl.querySelector('.grc-input')?.focus();
+    }
+
+    async function attachReading(r) {
+      const verse = r.verse ?? 1;
+      const to = r.verse ? (r.toVerse && r.toVerse !== r.verse ? r.toVerse : null) : null;
+      const words = await wordsOf(r.book, r.chapter, verse, to ?? (r.verse ? verse : null));
+      if (!words) { shell.notify(L('gr.noText'), 'error'); return; }
+      attached = { book: r.book, chapter: r.chapter, verse, to, ...words };
+      drawExtra();
+      convEl.querySelector('.grc-input')?.focus();
+    }
+
+    /** The words of a verse or verses, from the translation being read. */
+    async function wordsOf(book, chapter, verse, to) {
+      const identify = state.get().translation;
+      if (!identify) return null;
+      const verses = await store.getChapter(identify, book, chapter).catch(() => null);
+      if (!verses) return null;
+      const last = to ?? verse;
+      const text = Object.entries(verses)
+        .filter(([key]) => { const n = parseInt(key, 10); return n >= verse && n <= last; })
+        .map(([, v]) => String(v.text ?? '').trim()).join(' ');
+      if (!text) return null;
+      return { quote: text.slice(0, 1200), translation: identify, short: await shortOf(identify) };
+    }
+
+    async function shortOf(identify) {
+      const all = await store.list().catch(() => []);
+      const t = all.find((x) => x.identify === identify);
+      return t?.info?.shortname ?? t?.shortname ?? '';
+    }
+
+    // ------------------------------------------------------------ beside the chat
+
+    function toggleSide(what, force = false) {
+      side = side === what && !force ? null : what;
+      drawSide();
+      layout();
+      // The people, the plan and the reports as they are now, drawn again when they come.
+      if (side === 'info') refreshGroup();
+    }
+
+    function drawSide() {
+      if (!side || !open) { fill(sideEl); return; }
+      if (side === 'info') drawInfo();
+      else drawRead();
+    }
+
+    function sideHead(title, sub) {
+      return h('header', { class: 'grc-side-head' },
+        h('span', {}, sub ? h('small', {}, sub) : null, h('b', {}, title)),
+        h('button', { type: 'button', class: 'grc-icon', 'aria-label': L('cmd.close'), title: L('cmd.close'), onclick: () => toggleSide(side) }, icon(narrow ? 'chev-back' : 'x')));
+    }
+
+    // ---- the reading
+
+    /** The passage on show beside the chat: the day's, or one a message quoted. */
+    let reading = null;
+
+    function readVerse(v) {
+      reading = { book: v.book, chapter: v.chapter, mark: v.verse, markTo: v.to ?? v.verse };
+      side = 'read';
+      drawSide();
+      layout();
+    }
+
+    async function drawRead() {
+      const t = todayReading();
+      const r = reading ?? t?.reading;
+      reading = null;
+      if (!r) { fill(sideEl, sideHead(L('gr.read')), empty(L('gr.noPlan'))); return; }
+      const isToday = t?.reading && r.book === t.reading.book && r.chapter === t.reading.chapter;
+      const identify = state.get().translation;
+      const short = identify ? await shortOf(identify) : '';
+      const body = h('div', { class: 'grc-passage verse-text' });
+      const me = open.people.find((p) => p.id === member().id);
+      const readButton = h('button', {
+        type: 'button', class: `btn primary${me?.read ? ' is-on' : ''}`, 'aria-pressed': String(Boolean(me?.read)),
+        onclick: async () => {
+          const on = !me?.read;
+          if (!await attempt(() => api.read(open.id, today(), on))) return;
+          if (me) me.read = on;
+          drawBanner();
+          drawRead();
+        },
+      }, icon('check'), me?.read ? L('gr.readIt') : L('gr.markRead'));
+      fill(sideEl, sideHead(r.label ?? readingLabel(r), isToday ? L('gr.groupReads', { name: open.group.name }) : short),
+        body,
+        h('footer', { class: 'grc-side-foot' },
+          h('button', { type: 'button', class: 'btn', onclick: () => shell.openChapter(r.book, r.chapter) }, icon('book-open'), L('gr.openInReading')),
+          isToday ? readButton : null));
+      const last = r.toChapter ?? r.chapter;
+      for (let c = r.chapter; c <= last; c += 1) {
+        const verses = identify ? await store.getChapter(identify, r.book, c).catch(() => null) : null;
+        if (!verses) { body.append(h('p', { class: 'gr-faint' }, L('gr.noText'))); break; }
+        if (last > r.chapter) body.append(h('h3', {}, `${shell.workspace.bookName(r.book)} ${c}`));
+        for (const [key, v] of Object.entries(verses)) {
+          const n = parseInt(key, 10);
+          if (r.verse && (n < r.verse || n > (r.toVerse ?? r.verse))) continue;
+          const marked = r.mark && n >= r.mark && n <= r.markTo;
+          body.append(h('p', { class: `grc-v${marked ? ' is-marked' : ''}`, dataset: { verse: n, chapter: c } }, h('sup', {}, key), ' ', String(v.text ?? '')));
+        }
+      }
+      drawFaces();
+      body.querySelector('.is-marked')?.scrollIntoView({ block: 'center' });
+    }
+
+    /** A face by a verse someone wrote about in the chat. */
+    function drawFaces() {
+      const body = sideEl.querySelector('.grc-passage');
+      if (!body) return;
+      body.querySelectorAll('.grc-vfaces').forEach((el) => el.remove());
+      for (const p of chat.posts) {
+        if (!p.verse || !p.by) continue;
+        const el = body.querySelector(`.grc-v[data-chapter="${p.verse.chapter}"][data-verse="${p.verse.verse}"]`);
+        if (!el) continue;
+        let faces = el.querySelector('.grc-vfaces');
+        if (!faces) { faces = h('button', { type: 'button', class: 'grc-vfaces', title: L('gr.wroteAbout') }); el.append(faces); }
+        if (faces.childElementCount < 3 && !faces.querySelector(`[data-who="${p.by.id}"]`)) {
+          const face = avatar(p.by, 'acct-avatar tiny');
+          face.dataset.who = p.by.id;
+          faces.append(face);
+        }
+        faces.onclick = () => jumpTo(p.id);
+      }
+    }
+
+    // ---- the group's info
+
+    function drawInfo() {
+      const g = open.group;
+      const isLeader = g.role === 'leader';
+      const plan = g.plan;
+      const coming = [];
+      if (plan?.kind === 'list') {
+        const days = readingDates(plan);
+        plan.readings.forEach((r, i) => { if (days[i] >= today() && coming.length < 3) coming.push([days[i], readingLabel(r)]); });
+      }
+      const t = todayReading();
+      const readingCard = h('div', { class: 'grc-info-card' },
+        h('div', { class: 'grc-info-row' }, h('span', { class: 'gr-label' }, L('gr.whatWeRead')), leads() ? h('button', { type: 'button', class: 'btn small', onclick: () => readingsEditor() }, L('gr.edit')) : null),
+        !plan ? h('p', { class: 'gr-faint' }, L('gr.noPlan'))
+          : plan.kind === 'list'
+            ? h('ul', { class: 'grc-coming' }, coming.length ? coming.map(([d, label]) => h('li', {}, h('small', {}, d === today() ? L('gr.today') : dates.weekday(Date.UTC(...d.split('-').map((n, i) => Number(n) - (i === 1 ? 1 : 0))))), label)) : h('li', {}, L('gr.planDone')))
+            : h('p', {}, plan.kind === 'ready' ? L(`plan.${plan.id}`) : L('gr.ownPlan'), t?.reading ? ` · ${L('gr.todayIs', { passage: readingLabel(t.reading) })}` : ''));
+      const people = h('ul', { class: 'grc-people' }, open.people.map((p) => personRow(p)));
+      const box = h('div', { class: 'grc-info' },
+        sideHead(L('gr.info')),
+        h('div', { class: 'grc-info-top' }, mark(g.name, true), h('b', {}, g.name),
+          g.about ? h('p', {}, g.about) : null,
+          h('small', {}, L('gr.private'), ' · ', L('gr.nPeople', { n: open.people.length }))),
+        readingCard,
+        leads() ? inviteCard() : null,
+        h('div', { class: 'grc-info-card' }, h('span', { class: 'gr-label' }, L('gr.nPeople', { n: open.people.length })), people),
+        h('div', { class: 'grc-info-acts' },
+          leads() ? h('button', { type: 'button', class: 'grc-act', onclick: () => renameGroup() }, icon('edit'), L('gr.rename')) : null,
+          isLeader ? h('button', { type: 'button', class: 'grc-act is-danger', onclick: () => closeGroup() }, icon('trash'), L('gr.close')) : null,
+          h('button', { type: 'button', class: 'grc-act is-danger', onclick: () => leaveGroup() }, icon('logout'), L('gr.leave'))));
+      fill(sideEl, box);
+      if (leads() && g.reports) reportsInto(box);
+    }
+
+    function personRow(p) {
+      const g = open.group;
       const self = p.id === member().id;
       const actions = [];
-      if (!self && group.role === 'leader') {
-        if (p.role === 'member') actions.push({ id: 'helper', title: L('gr.makeHelper'), icon: 'star', run: () => setRole(group, p, 'helper') });
-        if (p.role === 'helper') actions.push({ id: 'member', title: L('gr.makeMember'), icon: 'user', run: () => setRole(group, p, 'member') });
-        actions.push({ id: 'leader', title: L('gr.makeLeader'), icon: 'swap', run: () => setRole(group, p, 'leader') });
+      if (!self && g.role === 'leader') {
+        if (p.role === 'member') actions.push({ id: 'helper', title: L('gr.makeHelper'), icon: 'star', run: () => setRole(p, 'helper') });
+        if (p.role === 'helper') actions.push({ id: 'member', title: L('gr.makeMember'), icon: 'user', run: () => setRole(p, 'member') });
+        actions.push({ id: 'leader', title: L('gr.makeLeader'), icon: 'swap', run: () => setRole(p, 'leader') });
       }
-      if (!self && p.role !== 'leader' && (group.role === 'leader' || (group.role === 'helper' && p.role === 'member'))) {
-        actions.push({ id: 'remove', title: L('gr.removePerson'), icon: 'trash', run: () => removePerson(group, p) });
+      if (!self && p.role !== 'leader' && (g.role === 'leader' || (g.role === 'helper' && p.role === 'member'))) {
+        actions.push({ id: 'remove', title: L('gr.removePerson'), icon: 'trash', run: () => removePerson(p) });
       }
-      const button = actions.length ? h('button', { type: 'button', class: 'gr-menu', 'aria-label': L('gr.personMenu', { name: p.name }) }, icon('more')) : null;
+      const button = actions.length ? h('button', { type: 'button', class: 'grc-icon', 'aria-label': L('gr.personMenu', { name: p.name }) }, icon('more')) : null;
       button?.addEventListener('click', () => openMenu(button, actions));
-      return h('li', { class: 'gr-row', dataset: { person: p.id } },
+      return h('li', { class: 'grc-person', dataset: { person: p.id } },
         avatar(p, 'acct-avatar small'),
-        h('span', { class: 'gr-who' },
-          h('b', {}, self ? L('gr.you') : p.name, p.role !== 'member' ? tag(L(`gr.role.${p.role}`), p.role) : null),
-          h('small', { class: 'gr-faint' }, p.read === true ? L('gr.readToday') : L('gr.joined', { when: dates.date(p.joined_at * 1000) }))),
+        h('span', {}, h('b', {}, self ? L('gr.you') : p.name, p.role !== 'member' ? h('span', { class: `gr-tag is-${p.role}` }, L(`gr.role.${p.role}`)) : null),
+          h('small', {}, p.read === true ? L('gr.readToday') : L('gr.joined', { when: dates.date(p.joined_at * 1000) }))),
         button);
     }
 
-    async function setRole(group, p, role) {
-      if (role === 'leader' && !await shell.confirm({ title: L('gr.handTitle', { name: p.name }), body: L('gr.handBody'), confirm: L('gr.makeLeader') })) return;
-      if (await attempt(() => groups.setRole(group.id, p.id, role))) paint();
+    function inviteCard() {
+      const g = open.group;
+      const link = g.invite && g.invite.until * 1000 > Date.now() ? `${inviteBase()}/?g=${g.invite.code}` : null;
+      const make = h('button', { type: 'button', class: 'btn small' }, icon('link'), link ? L('gr.newLink') : L('gr.makeLink'));
+      make.addEventListener('click', async () => {
+        if (link && !await shell.confirm({ title: L('gr.newLinkTitle'), body: L('gr.newLinkBody'), confirm: L('gr.newLink') })) return;
+        const got = await attempt(() => api.invite(open.id, INVITE_DAYS));
+        if (!got) return;
+        g.invite = got.invite;
+        drawInfo();
+      });
+      return h('div', { class: 'grc-info-card' },
+        h('span', { class: 'gr-label' }, L('gr.invite')),
+        link ? h('div', { class: 'gr-link' }, icon('link'), h('code', {}, link),
+          h('button', { type: 'button', class: 'btn small', onclick: async () => {
+            try { await navigator.clipboard.writeText(link); shell.notify(L('gr.copied')); } catch (err) { shell.notify(err.message, 'error'); }
+          } }, L('gr.copy'))) : h('p', { class: 'gr-faint' }, L('gr.noLink')),
+        link ? h('small', { class: 'gr-faint' }, L('gr.linkUntil', { date: dates.date(g.invite.until * 1000) })) : h('small', { class: 'gr-faint' }, L('gr.linkNote', { days: INVITE_DAYS })),
+        make);
     }
 
-    async function removePerson(group, p) {
-      if (!await shell.confirm({ title: L('gr.removePersonTitle', { name: p.name }), body: L('gr.removePersonBody'), confirm: L('gr.removePerson'), danger: true })) return;
-      if (await attempt(() => groups.remove(group.id, p.id))) paint();
-    }
-
-    function inviteBox(group) {
-      const box = h('div', { class: 'gr-invite' }, h('h2', {}, L('gr.invite')));
-      const link = group.invite && group.invite.until * 1000 > Date.now() ? `${inviteBase()}/?g=${group.invite.code}` : null;
-      if (link) {
-        box.append(
-          h('div', { class: 'gr-link' }, icon('link'), h('code', {}, link),
-            h('button', { type: 'button', class: 'btn small', onclick: async () => {
-              try { await navigator.clipboard.writeText(link); shell.notify(L('gr.copied')); } catch (err) { shell.notify(err.message, 'error'); }
-            } }, L('gr.copy'))),
-          h('p', { class: 'gr-faint' }, L('gr.linkUntil', { date: dates.date(group.invite.until * 1000) })));
-      } else box.append(h('p', { class: 'gr-faint' }, L('gr.noLink')));
-      box.append(h('button', {
-        type: 'button', class: 'btn', onclick: async () => {
-          if (link && !await shell.confirm({ title: L('gr.newLinkTitle'), body: L('gr.newLinkBody'), confirm: L('gr.newLink') })) return;
-          if (await attempt(() => groups.invite(group.id, INVITE_DAYS))) paint();
-        },
-      }, icon('link'), link ? L('gr.newLink') : L('gr.makeLink')),
-      h('p', { class: 'gr-faint' }, L('gr.linkNote', { days: INVITE_DAYS })));
-      return box;
-    }
-
-    /** Where an invite link points: the site this page is from, or the app's site. */
     function inviteBase() {
       return /^https?:$/.test(location.protocol) && !account.app ? location.origin : (ctx.config.publicUrl ?? '').replace(/\/$/, '');
     }
 
-    function reportsBox(group) {
-      const box = h('div', { class: 'gr-reports' }, h('h2', {}, L('gr.reportsTitle')), h('p', { class: 'gr-faint' }, L('gr.loading')));
-      groups.reports(group.id).then(({ reports }) => {
-        if (!page) return;
-        fill(box, h('h2', {}, L('gr.reportsTitle')), reports.map((r) => h('div', { class: 'gr-report' },
-          h('p', { class: 'gr-body' }, h('b', {}, r.writer ?? L('gr.someone')), ` · ${r.body}`),
-          h('p', { class: 'gr-faint' }, L('gr.nReports', { n: r.reports }), ': ', r.reasons.join(' · ')),
-          h('div', { class: 'gr-actions' },
-            h('button', { type: 'button', class: 'btn', onclick: async () => { if (await attempt(() => groups.settle(group.id, r.post_id, 'keep'))) paint(); } }, L('gr.keep')),
-            h('button', { type: 'button', class: 'btn danger', onclick: async () => { if (await attempt(() => groups.settle(group.id, r.post_id, 'remove'))) paint(); } }, L('gr.removePost'))))));
-      }).catch((err) => fill(box, h('p', { class: 'gr-lead' }, err.message)));
-      return box;
+    function reportsInto(box) {
+      const card = h('div', { class: 'grc-info-card is-reports' }, h('span', { class: 'gr-label' }, L('gr.reportsTitle')));
+      box.insertBefore(card, box.children[2]);
+      api.reports(open.id).then(({ reports }) => {
+        for (const r of reports) {
+          card.append(h('div', { class: 'gr-report' },
+            h('p', {}, h('b', {}, r.writer ?? L('gr.someone')), ` · ${r.body}`),
+            h('small', { class: 'gr-faint' }, L('gr.nReports', { n: r.reports }), ': ', r.reasons.join(' · ')),
+            h('div', { class: 'gr-actions' },
+              h('button', { type: 'button', class: 'btn small', onclick: async () => { if (await attempt(() => api.settle(open.id, r.post_id, 'keep'))) refreshGroup(); } }, L('gr.keep')),
+              h('button', { type: 'button', class: 'btn small danger', onclick: async () => { if (await attempt(() => api.settle(open.id, r.post_id, 'remove'))) { chat.posts = chat.posts.filter((q) => q.id !== r.post_id); convEl.querySelector(`.grc-msg[data-post="${r.post_id}"]`)?.remove(); refreshGroup(); } } }, L('gr.removePost')))));
+        }
+      }).catch((err) => card.append(h('p', { class: 'gr-faint' }, err.message)));
     }
 
-    // ---- settings
+    /** The group's details again (people, plan, reports), the conversation left as it is. */
+    async function refreshGroup() {
+      const shown = await attempt(() => api.get(open.id, today()));
+      if (!shown) return;
+      open.group = shown.group;
+      open.people = shown.people;
+      drawBanner();
+      const head = convEl.querySelector('.grc-who small');
+      if (head) head.textContent = `${L('gr.nPeople', { n: open.people.length })} · ${L(`gr.role.${open.group.role}`)}`;
+      if (side) drawSide();
+    }
 
-    function settingsTab(group) {
-      const name = h('input', { type: 'text', maxlength: 60, value: group.name });
-      const about = h('textarea', { rows: 3, maxlength: 500 }, group.about ?? '');
-      const lang = langSelect(group.lang);
-      const plan = planEditor(group.plan);
+    async function setRole(p, role) {
+      if (role === 'leader' && !await shell.confirm({ title: L('gr.handTitle', { name: p.name }), body: L('gr.handBody'), confirm: L('gr.makeLeader') })) return;
+      if (await attempt(() => api.setRole(open.id, p.id, role))) refreshGroup();
+    }
+
+    async function removePerson(p) {
+      if (!await shell.confirm({ title: L('gr.removePersonTitle', { name: p.name }), body: L('gr.removePersonBody'), confirm: L('gr.removePerson'), danger: true })) return;
+      if (await attempt(() => api.remove(open.id, p.id))) refreshGroup();
+    }
+
+    async function renameGroup() {
+      const answer = await shell.form({
+        title: L('gr.rename'), confirm: L('gr.save'),
+        fields: [{ id: 'name', label: L('gr.name'), type: 'text', value: open.group.name }, { id: 'about', label: L('gr.about'), type: 'text', value: open.group.about ?? '', placeholder: L('gr.aboutPh') }],
+      });
+      if (!answer) return;
+      if (await attempt(() => api.change(open.id, { name: answer.name, about: answer.about || null }))) { await refreshGroup(); drawConvHead(); loadList(); }
+    }
+
+    function drawConvHead() {
+      const b = convEl.querySelector('.grc-who b');
+      if (b) b.textContent = open.group.name;
+    }
+
+    async function leaveGroup() {
+      const g = open.group;
+      if (g.role === 'leader' && open.people.length > 1) { shell.notify(L('gr.handFirst'), 'error'); return; }
+      if (!await shell.confirm({ title: L('gr.leaveTitle', { name: g.name }), body: g.role === 'leader' ? L('gr.leaveLastBody') : L('gr.leaveBody'), confirm: L('gr.leave'), danger: true })) return;
+      if (!await attempt(() => api.leave(open.id))) return;
+      await account.refresh();
+      open = null; side = null;
+      clearInterval(poller);
+      await loadList();
+      drawNoGroup();
+    }
+
+    async function closeGroup() {
+      const g = open.group;
+      if (!await shell.confirm({ title: L('gr.closeAsk', { name: g.name }), body: L('gr.closeNote'), confirm: L('gr.close'), danger: true })) return;
+      if (!await attempt(() => api.close(open.id))) return;
+      await account.refresh();
+      open = null; side = null;
+      clearInterval(poller);
+      await loadList();
+      drawNoGroup();
+    }
+
+    // ------------------------------------------------------------ dialogs, drawn over the page
+
+    function dialog(className, label, ...content) {
+      const box = h('div', { class: `grc-dialog ${className}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': label }, ...content);
+      const veil = h('div', { class: 'grc-veil' }, box);
+      const close = () => { veil.remove(); document.removeEventListener('keydown', onKey, true); };
+      const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+      veil.addEventListener('pointerdown', (e) => { if (e.target === veil) close(); });
+      document.addEventListener('keydown', onKey, true);
+      root.append(veil);
+      return { box, close };
+    }
+
+    function newGroup() {
+      const name = h('input', { type: 'text', maxlength: 60, placeholder: L('gr.namePh'), 'aria-label': L('gr.name') });
+      const about = h('textarea', { rows: 2, maxlength: 500, placeholder: L('gr.aboutPh'), 'aria-label': L('gr.about') });
       const result = h('p', { class: 'gr-result', role: 'alert' });
-      const save = h('button', { type: 'submit', class: 'btn primary' }, L('gr.save'));
-      const form = h('form', { class: 'gr-form', novalidate: true },
-        field(L('gr.name'), name), field(L('gr.about'), about, L('gr.optional')), field(L('gr.lang'), lang),
-        h('h2', {}, L('gr.plan')), plan.el,
-        h('div', { class: 'gr-actions' }, save), result);
+      const create = h('button', { type: 'submit', class: 'btn primary' }, L('gr.create'));
+      const form = h('form', { class: 'grc-form' }, h('h2', {}, L('gr.newGroup')), name, about, h('small', { class: 'gr-faint' }, L('gr.privateNote')), result,
+        h('div', { class: 'gr-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => d.close() }, L('cmd.cancel')), create));
+      const d = dialog('is-small', L('gr.newGroup'), form);
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        result.textContent = '';
-        const chosen = plan.value();
-        if (chosen.error) { result.textContent = chosen.error; return; }
-        save.disabled = true;
-        const done = await attempt(() => groups.change(group.id, { name: name.value, about: about.value || null, lang: lang.value || null, plan: chosen.plan }));
-        save.disabled = false;
-        if (done) shell.notify(L('gr.saved'));
+        if (!name.value.trim()) { result.textContent = L('gr.nameFirst'); name.focus(); return; }
+        create.disabled = true;
+        const made = await attempt(() => api.start({ name: name.value, ...(about.value.trim() ? { about: about.value } : {}) }));
+        create.disabled = false;
+        if (!made) return;
+        d.close();
+        await loadList();
+        openGroup(made.id);
       });
-      const box = h('div', { class: 'gr-settings' }, form);
-      if (group.role === 'leader') {
-        box.append(h('div', { class: 'gr-danger' }, h('h2', {}, L('gr.closeTitle')), h('p', { class: 'gr-faint' }, L('gr.closeNote')),
-          h('button', { type: 'button', class: 'btn danger', onclick: async () => {
-            if (!await shell.confirm({ title: L('gr.closeAsk', { name: group.name }), body: L('gr.closeNote'), confirm: L('gr.close'), danger: true })) return;
-            if (await attempt(() => groups.close(group.id))) { await account.refresh(); open({ name: 'list' }); }
-          } }, L('gr.close'))));
-      }
-      return box;
+      requestAnimationFrame(() => name.focus());
     }
 
-    // ------------------------------------------------------------ a verse to a group
-
-    /** The verse's words as the reading shows them, and the translation they are in. */
-    function verseText(here) {
-      const leaf = document.querySelector('.leaf[data-pane="0"]');
-      const note = leaf?.querySelector('.note');
-      const last = here.to ?? here.verse;
-      const words = [];
-      for (let v = here.verse; v <= last; v += 1) {
-        const text = leaf?.querySelector(`.vblock[data-verse="${v}"] .vtext`)?.textContent?.trim();
-        if (text) words.push(text);
+    /**
+     * A passage, chosen: a book, a chapter, the whole of it or some verses.
+     * Typed as well: "John 3:1-21" goes straight to the reading.
+     */
+    function pickReading({ title, done }) {
+      let book = open?.group.plan?.kind === 'list' ? open.group.plan.readings.at(-1)?.book ?? 43 : state.get().book ?? 43;
+      let chapter = 1;
+      let some = false;
+      const bookSel = h('select', { 'aria-label': L('gr.book') }, category.books.map((b) => h('option', { value: b.id }, shell.workspace.bookName(b.id))));
+      const chapters = h('div', { class: 'grc-chapters', role: 'group', 'aria-label': L('gr.chapter') });
+      const whole = h('div', { class: 'gr-seg' });
+      const from = h('input', { type: 'number', min: 1, value: 1, 'aria-label': L('gr.fromVerse') });
+      const to = h('input', { type: 'number', min: 1, 'aria-label': L('gr.toVerse') });
+      const span = h('div', { class: 'grc-span' }, from, h('span', {}, L('gr.to')), to, h('small', { class: 'gr-faint' }));
+      const typed = h('input', { type: 'text', placeholder: L('gr.typePassage'), 'aria-label': L('gr.typePassage') });
+      const add = h('button', { type: 'button', class: 'btn primary' });
+      const versesIn = () => category.books.find((b) => b.id === book)?.verses?.[chapter - 1] ?? 200;
+      const current = () => some ? { book, chapter, verse: Math.max(1, Number(from.value) || 1), toVerse: Math.max(Number(from.value) || 1, Number(to.value) || versesIn()) } : { book, chapter };
+      function draw() {
+        bookSel.value = String(book);
+        const count = category.books.find((b) => b.id === book)?.chapters ?? 1;
+        fill(chapters, Array.from({ length: count }, (_, i) => h('button', {
+          type: 'button', 'aria-pressed': String(chapter === i + 1), onclick: () => { chapter = i + 1; to.value = String(versesIn()); draw(); },
+        }, String(i + 1))));
+        fill(whole, [false, true].map((v) => h('button', { type: 'button', 'aria-pressed': String(some === v), onclick: () => { some = v; draw(); } }, v ? L('gr.someVerses') : L('gr.wholeChapter'))));
+        span.hidden = !some;
+        if (!to.value) to.value = String(versesIn());
+        span.querySelector('small').textContent = L('gr.ofVerses', { n: versesIn() });
+        add.textContent = L('gr.addThis', { passage: readingLabel(current()) });
       }
-      return { quote: words.join(' ').slice(0, 1200), translation: leaf?.dataset.translation ?? null, short: note?.dataset.short ?? '' };
+      bookSel.addEventListener('change', () => { book = Number(bookSel.value); chapter = 1; to.value = ''; draw(); });
+      from.addEventListener('input', draw);
+      to.addEventListener('input', draw);
+      typed.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        const r = parseTyped(typed.value);
+        if (!r) { shell.notify(L('gr.notAPassage'), 'error'); return; }
+        d.close(); done(r);
+      });
+      add.addEventListener('click', () => {
+        const r = current();
+        const wrong = checkReading(r);
+        if (wrong) { shell.notify(wrong, 'error'); return; }
+        d.close(); done(r);
+      });
+      const d = dialog('is-picker', title, h('h2', {}, title), typed, bookSel, h('span', { class: 'gr-label' }, L('gr.chapter')), chapters, whole, span,
+        h('div', { class: 'gr-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => d.close() }, L('cmd.cancel')), add));
+      draw();
+      requestAnimationFrame(() => typed.focus());
     }
+
+    /** "John 3", "John 3:1-21", "Ruth 1-4", in any language the app names books in. */
+    function parseTyped(text) {
+      const m = /^\s*(.+?)\s+(\d+)(?:\s*[-–]\s*(\d+)|:(\d+)(?:\s*[-–]\s*(\d+))?)?\s*$/.exec(text);
+      if (!m) return null;
+      const name = m[1].toLocaleLowerCase();
+      const b = category.books.find((x) => shell.workspace.bookName(x.id).toLocaleLowerCase() === name || shell.workspace.bookName(x.id).toLocaleLowerCase().startsWith(name));
+      if (!b) return null;
+      const r = { book: b.id, chapter: Number(m[2]) };
+      if (m[3]) r.toChapter = Number(m[3]);
+      if (m[4]) { r.verse = Number(m[4]); r.toVerse = Number(m[5] ?? m[4]); }
+      return checkReading(r) ? null : r;
+    }
+
+    /**
+     * What the group reads: a list of readings of any size, one each day
+     * from today unless More options says otherwise.
+     */
+    function readingsEditor() {
+      const plan = open.group.plan;
+      let readings = plan?.kind === 'list' ? plan.readings.map((r) => ({ ...r })) : [];
+      let ready = plan?.kind === 'ready' ? plan.id : null;
+      const old = plan && plan.kind !== 'list' && plan.kind !== 'ready';
+      const start = h('input', { type: 'date', value: plan?.kind === 'list' && plan.start > today() ? plan.start : today(), 'aria-label': L('gr.startOn') });
+      const every = h('select', { 'aria-label': L('gr.every') }, [1, 2, 3, 7].map((n) => h('option', { value: n, selected: (plan?.every ?? 1) === n }, L('gr.everyN', { n }))));
+      let rest = new Set(plan?.kind === 'list' ? plan.rest ?? [] : []);
+      const restRow = h('div', { class: 'gr-days' });
+      const listEl2 = h('ol', { class: 'grc-readings' });
+      const note = h('p', { class: 'gr-faint' });
+      const planOf = () => (ready
+        ? { kind: 'ready', id: ready, start: start.value }
+        : readings.length ? { kind: 'list', readings, start: start.value, ...(Number(every.value) > 1 ? { every: Number(every.value) } : {}), ...(rest.size ? { rest: [...rest] } : {}) } : null);
+      function draw() {
+        const p = planOf();
+        if (ready) {
+          fill(listEl2, h('li', { class: 'is-ready' }, h('b', {}, L(`plan.${ready}`)), h('button', { type: 'button', class: 'grc-icon', 'aria-label': L('gr.removeReading'), onclick: () => { ready = null; draw(); } }, icon('x'))));
+        } else {
+          const days = p && !checkPlan(p) ? readingDates(p) : [];
+          fill(listEl2, readings.map((r, i) => h('li', {},
+            h('small', {}, days[i] ? (days[i] === today() ? L('gr.today') : shortDate(days[i])) : ''),
+            h('b', {}, readingLabel(r)),
+            h('span', { class: 'grc-move' },
+              h('button', { type: 'button', class: 'grc-icon', disabled: i === 0, 'aria-label': L('gr.moveUp'), onclick: () => { [readings[i - 1], readings[i]] = [readings[i], readings[i - 1]]; draw(); } }, icon('arrow-up')),
+              h('button', { type: 'button', class: 'grc-icon', disabled: i === readings.length - 1, 'aria-label': L('gr.moveDown'), onclick: () => { [readings[i + 1], readings[i]] = [readings[i], readings[i + 1]]; draw(); } }, icon('arrow-down')),
+              h('button', { type: 'button', class: 'grc-icon', 'aria-label': L('gr.removeReading'), onclick: () => { readings.splice(i, 1); draw(); } }, icon('x'))))));
+        }
+        note.textContent = old ? L('gr.oldPlan') : !p ? L('gr.noReadings') : '';
+        fill(restRow, [1, 2, 3, 4, 5, 6, 0].map((d) => h('button', {
+          type: 'button', 'aria-pressed': String(!rest.has(d)), title: dates.weekday(Date.UTC(2026, 10, 1 + d)),
+          onclick: () => { if (rest.has(d)) rest.delete(d); else if (rest.size < 5) rest.add(d); draw(); },
+        }, dates.weekday(Date.UTC(2026, 10, 1 + d)).slice(0, 2))));
+      }
+      start.addEventListener('change', draw);
+      every.addEventListener('change', draw);
+      const fills = h('div', { class: 'grc-fills' },
+        h('button', { type: 'button', class: 'btn small', onclick: () => pickReading({ title: L('gr.addReading'), done: (r) => { ready = null; readings.push(r); draw(); } }) }, icon('plus'), L('gr.addReading')),
+        h('button', { type: 'button', class: 'btn small', onclick: () => bookADay() }, icon('book'), L('gr.bookADay')),
+        readyMenu(),
+        h('button', { type: 'button', class: 'btn small', onclick: () => pickReading({ title: L('gr.readNow'), done: (r) => { ready = null; readings = [r]; start.value = today(); draw(); } }) }, L('gr.readNow')));
+      function readyMenu() {
+        const b = h('button', { type: 'button', class: 'btn small' }, icon('calendar'), L('gr.useReadyPlan'), icon('chev'));
+        b.addEventListener('click', () => openMenu(b, PLANS.map((p) => ({ id: p.id, title: L(`plan.${p.id}`), run: () => { ready = p.id; readings = []; draw(); } }))));
+        return b;
+      }
+      function bookADay() {
+        const sel = h('select', {}, category.books.map((b) => h('option', { value: b.id }, shell.workspace.bookName(b.id))));
+        const go = h('button', { type: 'button', class: 'btn primary' }, L('gr.add'));
+        const inner = dialog('is-small', L('gr.bookADay'), h('h2', {}, L('gr.bookADay')), sel, h('p', { class: 'gr-faint' }, L('gr.bookADayNote')),
+          h('div', { class: 'gr-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => inner.close() }, L('cmd.cancel')), go));
+        go.addEventListener('click', () => {
+          const b = category.books.find((x) => x.id === Number(sel.value));
+          ready = null;
+          readings.push(...Array.from({ length: b.chapters }, (_, i) => ({ book: b.id, chapter: i + 1 })));
+          inner.close();
+          draw();
+        });
+      }
+      const save = h('button', { type: 'button', class: 'btn primary' }, L('gr.save'));
+      save.addEventListener('click', async () => {
+        const p = planOf();
+        const wrong = p ? checkPlan(p) : null;
+        if (wrong) { shell.notify(wrong, 'error'); return; }
+        if (old && !p) { d.close(); return; }
+        save.disabled = true;
+        const done = await attempt(() => api.change(open.id, { plan: p }));
+        save.disabled = false;
+        if (!done) return;
+        d.close();
+        await refreshGroup();
+        drawList();
+        if (!chat.posts.length) drawConv();
+      });
+      const more = h('details', { class: 'grc-more' },
+        h('summary', {}, L('gr.moreOptions')),
+        h('label', { class: 'gr-field' }, h('span', {}, L('gr.startOn')), start),
+        h('label', { class: 'gr-field' }, h('span', {}, L('gr.every')), every),
+        h('div', { class: 'gr-field' }, h('span', {}, L('gr.readingDays')), restRow, h('small', { class: 'gr-faint' }, L('gr.restNote'))));
+      const d = dialog('is-readings', L('gr.whatReads', { name: open.group.name }),
+        h('header', { class: 'grc-dialog-head' }, h('h2', {}, L('gr.whatReads', { name: open.group.name })),
+          h('span', { class: 'gr-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => d.close() }, L('cmd.cancel')), save)),
+        fills, note, listEl2, more);
+      draw();
+    }
+
+    function shortDate(iso) {
+      const [y, m, d] = iso.split('-').map(Number);
+      return new Date(y, m - 1, d).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+    }
+
+    // ------------------------------------------------------------ an invite
+
+    async function showInvite(code) {
+      fill(root, h('div', { class: 'grc-join' }, h('p', { class: 'gr-faint' }, L('gr.loading'))));
+      const box = root.firstChild;
+      try {
+        const { group } = await api.invited(code);
+        const join = h('button', { type: 'button', class: 'btn primary' }, group.member ? L('gr.openGroup') : L('gr.join'));
+        join.addEventListener('click', async () => {
+          join.disabled = true;
+          const done = group.member ? { id: group.id } : await attempt(() => api.join(code));
+          join.disabled = false;
+          if (!done) return;
+          invite = null;
+          if (!account.app) history.replaceState(null, '', '/');
+          await account.refresh();
+          fill(root, listEl, convEl, sideEl);
+          await loadList();
+          openGroup(done.id);
+        });
+        fill(box, mark(group.name, true), h('h1', {}, group.name),
+          h('p', { class: 'gr-faint' }, [L('gr.nPeople', { n: group.people }), group.leader ? L('gr.ledBy', { name: group.leader }) : null].filter(Boolean).join(' · ')),
+          group.about ? h('p', { class: 'gr-about' }, group.about) : null, join, h('p', { class: 'gr-faint' }, L('gr.joinNote')));
+      } catch (err) {
+        fill(box, h('h1', {}, L('doc.groups')), h('p', {}, err.message),
+          h('button', { type: 'button', class: 'btn', onclick: () => { invite = null; if (!account.app) history.replaceState(null, '', '/'); start(); } }, L('gr.myGroups')));
+      }
+    }
+
+    // ------------------------------------------------------------ a verse from the reading
 
     async function share(here) {
-      const { quote, translation, short } = verseText(here);
-      if (!quote || !translation) { shell.notify(L('gr.openVerseFirst'), 'error'); return; }
-      sharing = { book: here.book, chapter: here.chapter, verse: here.verse, to: here.to ?? null, translation, short, quote };
-      // Asked again: the member may have joined a group since the list was last drawn.
-      const got = await attempt(() => groups.mine());
+      const words = await wordsOf(here.book, here.chapter, here.verse, here.to ?? null);
+      if (!words) { shell.notify(L('gr.openVerseFirst'), 'error'); return; }
+      attached = { book: here.book, chapter: here.chapter, verse: here.verse, to: here.to ?? null, ...words };
+      const got = await attempt(() => api.mine());
       if (!got) return;
       mine = got.groups;
       canStart = got.start;
-      view = mine.length === 1 ? { name: 'group', id: mine[0].id, tab: 'today' } : { name: 'list' };
-      stopTicker();
       shell.openDoc('groups');
-      paint();
+      if (mine.length === 1) { await openGroup(mine[0].id); return; }
+      if (open) { drawExtra(); return; }
+      drawList();
+      fill(convEl, empty(L('gr.chooseFor', { ref: shell.workspace.refLabel(here.book, here.chapter, here.verse, here.to ?? null) })));
+      layout();
     }
   },
 };
