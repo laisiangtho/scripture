@@ -20,6 +20,37 @@ export function applyTheme(pref) {
   document.documentElement.dataset.theme = resolveTheme(pref);
 }
 
+/**
+ * The colour of the window's own bar (an installed web app's title bar, a
+ * phone's status bar) is the page's `theme-color`. It follows what is at
+ * the top of the page: the frame the sheets sit on (--tabstrip-bg), or on
+ * a phone what the controls float over (--ph-under: the reading's page, or
+ * every other page's ground). The page's head has one per system theme for
+ * the first frame (targets/web/index.html); from here on there is one, set
+ * to the theme the reader chose, which may not be the system's.
+ */
+export function themeColor() {
+  const style = getComputedStyle(document.body);
+  const value = style.getPropertyValue(document.body.dataset.phone !== undefined ? '--ph-under' : '--tabstrip-bg').trim();
+  return value || null;
+}
+
+/** Keep `theme-color` with the theme and, on a phone, with the page in front. */
+export function followThemeColor() {
+  const sync = () => {
+    const colour = themeColor();
+    if (!colour) return;
+    const metas = [...document.querySelectorAll('meta[name="theme-color"]')];
+    const meta = metas.shift() ?? document.head.appendChild(Object.assign(document.createElement('meta'), { name: 'theme-color' }));
+    for (const other of metas) other.remove();
+    meta.removeAttribute('media');
+    if (meta.content !== colour) meta.content = colour;
+  };
+  new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['data-phone', 'data-phone-view'] });
+  sync();
+}
+
 const ACCENT_PROPS = ['--accent', '--accent-1', '--accent-2-on-dark', '--accent-2-on-light', '--accent-fade', '--accent-line'];
 
 /**

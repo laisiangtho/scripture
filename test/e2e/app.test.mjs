@@ -306,6 +306,19 @@ test('the app in a browser', options, async (t) => {
     await page.waitForFunction(() => !document.querySelector('.leaf[data-pane="0"] .vblock[data-verse="3"] .verse')?.classList.contains('is-marked'));
   });
 
+  await t.test('the window\'s bar is drawn in the frame\'s colour, and follows the theme chosen', async () => {
+    const colours = () => page.evaluate(() => [...document.querySelectorAll('meta[name="theme-color"]')].map((m) => [m.content, m.getAttribute('media')]));
+    const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
+    const frame = { dark: '#0c0c0e', light: '#e7e7ea' };
+    assert.deepEqual(await colours(), [[frame[await theme()], null]], 'one tag, the frame\'s colour, whatever the system says');
+    const was = await theme();
+    const other = was === 'dark' ? 'light' : 'dark';
+    await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, other);
+    await page.waitForFunction((c) => document.querySelector('meta[name="theme-color"]')?.content === c, frame[other]);
+    await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, was);
+    await page.waitForFunction((c) => document.querySelector('meta[name="theme-color"]')?.content === c, frame[was]);
+  });
+
   await t.test('a reference typed in shorthand goes there', async () => {
     await toChapter();
     const offered = async (text) => {

@@ -46,6 +46,14 @@ test('the phone shell', options, async (t) => {
     assert.ok(await page.locator('.ph-tr').isVisible() && await page.locator('.ph-aa').isVisible() && await page.locator('.ph-menu').isVisible());
     const text = await page.locator('.leaf[data-pane="0"] .note').boundingBox();
     assert.ok(text.width >= 388, 'the reading runs edge to edge');
+    // The status bar in the colour of what is at the top: the reading's page here, the ground elsewhere.
+    const bar = () => page.evaluate(() => document.querySelector('meta[name="theme-color"]')?.content);
+    const css = (name) => page.evaluate((n) => getComputedStyle(document.body).getPropertyValue(n).trim(), name);
+    assert.equal(await bar(), await css('--bg-primary'));
+    await tab('library').tap();
+    await page.waitForFunction((c) => document.querySelector('meta[name="theme-color"]')?.content === c, await css('--ph-ground'));
+    await tab('read').tap();
+    await page.waitForFunction((c) => document.querySelector('meta[name="theme-color"]')?.content === c, await css('--bg-primary'));
   });
 
   await t.test('a verse number is pointed out once, and Got it puts that away for good', async () => {
