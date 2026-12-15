@@ -502,6 +502,7 @@ export default {
                     flag('alignRows', L('set.align'), L('set.alignHint')),
                     flag('headings', L('cmd.headings'), L('set.headingsHint')),
                     flag('xrefs', L('cmd.xrefs'), L('set.xrefsHint')),
+                    deskOnly(flag('verseMenu', L('set.verseMenu'), L('set.verseMenuHint'))),
                     ui.choice({
                       name: L('cmd.strongs'), hint: `${L('set.strongsHint')} ${L(`sw.${current.strongsMode}Hint`)}`,
                       options: STRONGS_MODES.map((id) => [id, L(`sw.${id}`)]),

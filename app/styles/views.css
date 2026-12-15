@@ -2239,15 +2239,74 @@ label.set-row:hover { background: var(--bg-hover); }
 .wk-col-act > * + * { margin-inline-start: 6px; }
 .wk-levels .wk-count { margin-inline-start: 5px; }
 @container (max-width: 760px) { .wk-col-signin, .wk-col-joined, .wk-col-apps { display: none; } }
-/* Narrower still, a row is the name over its level and what can be done. */
+/* What only the one-line list shows (below). */
+.wk-line, .wk-tag, .wk-open { display: none; }
+.wk-face { position: relative; display: inline-flex; flex: none; }
+.wk-face.is-now::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px; border-radius: 50%; background: var(--c-green, #2e9d55); box-shadow: 0 0 0 2px var(--bg-primary); }
+/* Narrower still, a member is one line, as a phone lists people: the
+   picture, the name over one quiet line, the level as a tag when it is not
+   Member, and a way in. The level, the details and what can be done are in
+   the member, opened from the line. */
 @container (max-width: 520px) {
-  .wk-col-seen, .wk-table thead { display: none; }
-  .wk-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
-  .wk-table td { height: auto; padding: 4px 4px; border: 0; }
-  .wk-table td.wk-col-name { grid-column: 1 / -1; }
+  .wk-table thead, .wk-table td:not(.wk-col-name) { display: none; }
+  .wk-table, .wk-table tbody { display: block; }
+  .wk-table tr:not(.wk-member-row) {
+    display: block; margin: 0; background: var(--bg-secondary); box-shadow: inset 0 0 0 1px var(--border);
+    cursor: pointer; -webkit-tap-highlight-color: transparent;
+  }
+  .wk-table tbody > tr:first-child { border-radius: 16px 16px 0 0; }
+  .wk-table tbody > tr:last-child { border-radius: 0 0 16px 16px; }
+  .wk-table tbody > tr:only-child { border-radius: 16px; }
+  .wk-table tr + tr:not(.wk-member-row) { margin-top: -1px; }
+  .wk-table tr:not(.wk-member-row):active { background: var(--bg-hover); }
+  .wk-table td { display: block; height: auto; padding: 0; border: 0; }
+  .wk-table td.wk-col-name { padding: 11px 6px 11px 14px; }
+  .wk-who { gap: 12px; min-height: 42px; }
+  .wk-who .acct-avatar.small { width: 40px; height: 40px; font-size: 15px; }
+  .wk-who-text { flex: 1; gap: 2px; }
+  .wk-who-text b { font-size: 15.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wk-you, .wk-mail { display: none; }
+  .wk-line { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .wk-tag { display: inline-block; flex: none; padding: 3px 9px; border-radius: 99px; font: 600 12px var(--font-ui); background: var(--bg-hover); color: var(--text-muted); }
+  .wk-tag.is-owner { background: color-mix(in srgb, var(--c-purple, #8b5cf6) 18%, transparent); color: var(--c-purple, #8b5cf6); }
+  .wk-tag.is-admin { background: color-mix(in srgb, var(--c-blue, #3b82f6) 16%, transparent); color: var(--c-blue, #3b82f6); }
+  .wk-tag.is-suspended { background: color-mix(in srgb, var(--c-red, #e5484d) 15%, transparent); color: var(--c-red, #e5484d); }
+  .wk-open { display: grid; place-items: center; flex: none; width: 28px; height: 32px; color: var(--text-faint); }
+  .wk-open svg { width: 15px; height: 15px; }
+  .wk-table tr.is-suspended td { opacity: 1; }
+  .wk-table tr.is-suspended .wk-who-text, .wk-table tr.is-suspended .wk-face { opacity: .6; }
+  .wk-member-row { display: block; }
+  .wk-member-row td { display: block; padding: 4px 0 10px; }
 }
+/* A member opened from the line: a sheet on a phone, under the line elsewhere. */
+.wk-member { padding: 16px; border-radius: 0 0 16px 16px; background: var(--bg-primary); box-shadow: inset 0 0 0 1px var(--border); }
+.wk-member-head { display: flex; align-items: center; gap: 14px; }
+.wk-member-head .acct-avatar { width: 52px; height: 52px; font-size: 19px; }
+.wk-member-head b { font-size: 18px; font-weight: 650; }
+.wk-member-label { margin: 20px 0 8px; color: var(--text-faint); font: 600 11px var(--font-ui); letter-spacing: .06em; text-transform: uppercase; }
+.wk-member-level { margin: 0; color: var(--text-normal); }
+.wk-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; padding: 3px; border-radius: 11px; background: color-mix(in srgb, var(--text-normal) 7%, transparent); }
+.wk-seg button { height: 36px; border-radius: 8px; color: var(--text-muted); font: 500 14px var(--font-ui); }
+.wk-seg button[aria-pressed="true"] { background: var(--bg-elevated, var(--bg-hover)); color: var(--text-normal); font-weight: 650; box-shadow: 0 1px 3px rgba(10, 8, 20, .12); }
+.wk-member-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 11px 16px; margin: 18px 0 4px; font-size: 14.5px; }
+.wk-member-facts dt { color: var(--text-faint); }
+.wk-member-facts dd { margin: 0; text-align: end; color: var(--text-normal); overflow-wrap: anywhere; }
+.wk-deeds { display: flex; flex-direction: column; margin-top: 14px; border-top: 1px solid var(--border); }
+.wk-deed { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 2px; border-bottom: 1px solid var(--border); color: var(--text-normal); font-size: 15px; text-align: start; }
+.wk-deed:last-child { border-bottom: 0; }
+.wk-deed svg { width: 17px; height: 17px; color: var(--text-muted); }
+.wk-deed.is-danger, .wk-deed.is-danger svg { color: var(--c-red, #e5484d); }
+body[data-phone] .ph-sheet .wk-member-head, body[data-phone] .ph-sheet .wk-member-label, body[data-phone] .ph-sheet .wk-seg,
+body[data-phone] .ph-sheet .wk-member-facts, body[data-phone] .ph-sheet .wk-deeds, body[data-phone] .ph-sheet .wk-member-level { margin-inline: 8px; }
 body[data-phone] .wk-switch-badge { display: none; }
-body[data-phone] .wk-levels { flex-wrap: wrap; }
+/* The levels as a row of chips that runs on sideways, not a block that wraps. */
+body[data-phone] .wk-levels {
+  flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 6px; padding: 0; background: none;
+  margin-inline: -16px; padding-inline: 16px; scroll-padding-inline: 16px;
+}
+body[data-phone] .wk-levels::-webkit-scrollbar { display: none; }
+body[data-phone] .wk-levels button { flex: none; padding: 7px 13px; border-radius: 99px; background: color-mix(in srgb, var(--text-normal) 7%, transparent); font-size: 14px; white-space: nowrap; }
+body[data-phone] .wk-levels button[aria-pressed="true"] { background: var(--text-normal); color: var(--bg-primary); }
 
 /* On a desktop the Workspace fills its tab, as Projects and Cards do: one
    slim bar, the section to the edges, a line at the foot. Divided by thin
@@ -2721,3 +2780,9 @@ body.is-reading-aloud:not([data-phone]) .leaf-scroll { padding-bottom: 96px; }
 .ra-big { width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; background: var(--text-normal); color: var(--bg-primary); }
 .ra-big svg { width: 22px; height: 22px; }
 .ra-options-rest { display: flex; flex-direction: column; gap: inherit; }
+/* A menu's own shortcut column, and a row of the caller's (the highlight colours). */
+.menu-keys { margin-inline-start: 16px; color: var(--text-faint); font: 500 11px var(--font-ui); background: none; border: 0; padding: 0; white-space: nowrap; }
+.menu-node { padding: 4px 8px 6px; }
+.menu-node .mk-name { min-height: 15px; margin-top: 4px; color: var(--text-faint); font-size: 11px; }
+.popover.menu.is-at { min-width: 236px; max-width: min(300px, calc(100vw - 16px)); }
+.menu-item:focus-visible { outline: none; background: var(--bg-hover); color: var(--text-normal); }

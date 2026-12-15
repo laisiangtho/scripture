@@ -198,7 +198,13 @@ test('the Workspace on a phone, for an admin', { skip: !(await available()) }, a
     { id: 11, created_at: 1765100000, kind: 'problem', body: 'The search does not find "agape" in the KJV.', reply_to: null, page: null, lang: 'en', app: 'ios/26.12.07+222', status: 'new', note: null, member: 'Ngun', answer: null },
     { id: 10, created_at: 1765000000, kind: 'feedback', body: 'Thank you for the Zolai interface!', reply_to: 'visitor@example.com', page: '/contact', lang: 'ctd', app: null, status: 'new', note: null, member: null, answer: null },
   ];
-  const { page, state, more } = await phone(t, { member: { ...MEMBER, role: 'owner' }, inbox });
+  const people = [
+    { ...MEMBER, role: 'owner', status: 'active', providers: ['google'], apps: ['android'], created_at: 1765000000, seen_at: Math.floor(Date.now() / 1000) },
+    { id: 6, name: 'Cing Niang', email: 'cing@example.com', avatar_url: null, role: 'admin', status: 'active', providers: ['google'], apps: [], created_at: 1765000000, seen_at: 1765000000 },
+    { id: 5, name: 'Thang Pau', email: 'thang@example.com', avatar_url: null, role: 'member', status: 'active', providers: ['google', 'email'], apps: ['ios'], created_at: 1765000000, seen_at: 1765000000 },
+    { id: 4, name: 'Ngaih Lun', email: 'ngaih@example.com', avatar_url: null, role: 'member', status: 'suspended', providers: ['email'], apps: [], created_at: 1765000000, seen_at: null },
+  ];
+  const { page, state, more } = await phone(t, { member: { ...MEMBER, role: 'owner' }, inbox, people });
 
   await t.test('More has the Workspace, with the unread count; it opens on the Overview', async () => {
     await more();
@@ -251,6 +257,38 @@ test('the Workspace on a phone, for an admin', { skip: !(await available()) }, a
     await page.locator('.wk-msg').first().tap();
     await page.locator('.wk-facts a[href^="mailto:visitor@example.com"]').waitFor();
     assert.equal(await page.locator('.wk-answer').count(), 0, 'no answer box for a visitor');
+  });
+
+  await t.test('Members on a phone: one line each, the level as a tag, the member opened as a sheet', async () => {
+    await page.locator('.ph-trail-btn').tap();
+    await page.locator('.wk-menu [role="menuitem"]', { hasText: 'Members' }).tap();
+    const row = (name) => page.locator('.wk-table tbody tr', { hasText: name });
+    await row('Thang Pau').waitFor();
+    const box = await row('Thang Pau').boundingBox();
+    assert.ok(box.height < 80, `one line, not two (${Math.round(box.height)}px)`);
+    assert.equal(await row('Thang Pau').locator('.wk-col-level').isVisible(), false, 'no level picker in the line');
+    assert.match(await row('Thang Pau').locator('.wk-line').innerText(), /^Seen .+ · iPhone or iPad$/);
+    assert.equal(await row('Thang Pau').locator('.wk-tag').count(), 0, 'Member, the usual case, has no tag');
+    assert.equal(await row('Cing Niang').locator('.wk-tag').innerText(), 'Admin');
+    assert.equal(await row('Ngaih Lun').locator('.wk-tag').innerText(), 'Suspended');
+    assert.match(await row('Khen').locator('.wk-line').innerText(), /^You · Active now/);
+    assert.equal(await row('Khen').locator('.wk-face.is-now').count(), 1, 'a dot for the one seen just now');
+    await shot(page, 'workspace-members-phone');
+
+    await row('Thang Pau').tap();
+    const sheet = page.locator('.ph-sheet.is-on');
+    await sheet.waitFor();
+    assert.equal(await page.locator('#ph-sheet-title').innerText(), 'Thang Pau');
+    assert.deepEqual(await sheet.locator('.wk-seg button').allInnerTexts(), ['Owner', 'Admin', 'Member']);
+    assert.equal(await sheet.locator('.wk-seg button[aria-pressed="true"]').innerText(), 'Member');
+    assert.ok((await sheet.locator('.wk-member-facts dt').allInnerTexts()).includes('Signs in with'));
+    assert.ok((await sheet.locator('.wk-deed').allInnerTexts()).some((x) => /Suspend/.test(x)));
+    await shot(page, 'workspace-member-phone');
+    await page.locator('.ph-done').tap();
+    await page.waitForFunction(() => !document.querySelector('.ph-sheet.is-on'));
+    // The levels: a row of chips that does not wrap.
+    const levels = await page.locator('.wk-levels').boundingBox();
+    assert.ok(levels.height < 50, `one row of chips (${Math.round(levels.height)}px)`);
   });
 
   await t.test('Members, Settings and Tools, from the menu; the title says which', async () => {

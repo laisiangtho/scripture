@@ -34,6 +34,8 @@ import { providerLinks } from './signin.js';
 import { fill, h } from './dom.js';
 import { icon } from './icons.js';
 import { L } from './i18n.js';
+import { actionRow, readSelection, selectionActions } from './versemenu.js';
+import { used } from '../services/used.js';
 
 export const PHONE_WIDTH = 600;
 /** A touch screen no taller than this is a phone on its side. */
@@ -510,6 +512,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
       lastY = at;
       mark(at);
     }
+    if (reading && !state.get().verseHintSeen) setTimeout(() => offerHint(), 600);
   }
 
   function paintReadNav() {
@@ -1119,12 +1122,23 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     ]);
   }
 
+  /** A row of the verse's sheet: an action's mark, its name, pressed when it is on. */
+  function actButton(row) {
+    return h('button', {
+      class: 'ph-act', dataset: { action: row.id },
+      'aria-pressed': row.pressed ? String(Boolean(row.active)) : null,
+      onclick: async () => { closeSheet(); await row.run(); },
+    }, icon(row.icon), h('span', {}, row.title));
+  }
+
   /**
    * A verse's actions, as a sheet: the colours a verse can be marked in, and
-   * every action a feature registered, each with its name.
+   * every action a feature registered, each with its name. Opened from words
+   * held (`picked`), what can be done with the words comes first.
    */
-  function openVerse(passage) {
+  function openVerse(passage, { picked = null } = {}) {
     const here = { ...passage, to: passage.to ?? null };
+    hintSeen();
     const { annotations } = ctx;
     const span = here.to ? `${workspace.number(here.verse)}–${workspace.number(here.to)}` : workspace.number(here.verse);
     const tint = (shown) => {
@@ -1144,21 +1158,19 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     const names = ctx.state.get().markNames ?? {};
     const nameOf = (colour) => names[colour] || L(`mob.colour.${colour}`);
     const swatch = (button, name) => h('div', { class: 'ph-swatch' }, button, h('span', { class: 'ph-dot-name' }, name));
+    const words = picked && !picked.crosses ? [
+      h('p', { class: 'ph-sel-said', dir: 'auto' }, `“${picked.quote}”`),
+      h('div', { class: 'ph-acts is-words' }, selectionActions(ctx, picked).map(actButton)),
+    ] : [];
     openSheet(`${workspace.bookName(here.book)} ${workspace.number(here.chapter)}:${span}`, [
+      ...words,
       h('div', { class: 'ph-colours', role: 'group', 'aria-label': L('mob.highlight') },
         swatch(h('button', { class: 'ph-dot', 'aria-label': L('mob.noHighlight'), title: L('mob.noHighlight'), disabled: marked ? null : '', onclick: () => mark(null) }, icon('x')), L('mob.none')),
         ...COLOURS.map((colour) => swatch(h('button', {
           class: 'ph-dot', dataset: { colour }, 'aria-label': nameOf(colour), title: nameOf(colour),
           'aria-pressed': String(marked && colourNow === colour), onclick: () => mark(colour),
         }), nameOf(colour)))),
-      h('div', { class: 'ph-acts' }, registry.verseActions().map((action) => {
-        const title = typeof action.title === 'function' ? action.title(here) : action.title;
-        return h('button', {
-          class: 'ph-act', dataset: { action: action.id },
-          'aria-pressed': action.isOn ? String(Boolean(action.isOn(here))) : null,
-          onclick: async () => { closeSheet(); await action.run(here); },
-        }, icon(typeof action.icon === 'function' ? action.icon(here) : action.icon), h('span', {}, title));
-      })),
+      h('div', { class: 'ph-acts' }, registry.verseActions().map((action) => actButton(actionRow(action, here)))),
     ], { closed: () => tint(false) });
     tint(true);
   }
@@ -2037,6 +2049,142 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   // by side, or back (workspace.js).
   window.matchMedia('(orientation: landscape)').addEventListener('change', () => { if (on()) { setOff(0); workspace.render(); } });
   paint();
+
+  // --- words held: the verse in the top bar, its actions in the bottom one ------
+  //
+  // A long press selects words, as everywhere on a phone, and the phone's
+  // own menu (Copy, Look Up, Share) stays by them. While words are selected
+  // the two bars change what they hold, in place: the top one names the
+  // verse, the translation and the words, with a way to let go of them; the
+  // bottom one (the tab bar, or the second translation's strip while its
+  // sheet is up) holds the highlight colours, a note and More, which opens
+  // the verse's sheet with the words first. Nothing in the reading moves.
+
+  const selRef = h('b', { class: 'ph-sel-ref' });
+  const selQuote = h('span', { class: 'ph-sel-quote', dir: 'auto' });
+  const selTop = h('div', { class: 'ph-sel-top ph-glass', role: 'status' },
+    h('span', { class: 'ph-sel-what' }, selRef, selQuote),
+    h('button', {
+      class: 'ph-sel-x', type: 'button', 'aria-label': L('mob.selClear'), title: L('mob.selClear'),
+      onclick: () => dropWords(),
+    }, icon('x')));
+  const selDots = h('div', { class: 'ph-sel-dots', role: 'group', 'aria-label': L('mob.highlight') });
+  const selNote = h('button', { class: 'ph-sel-b', type: 'button', dataset: { act: 'note' } }, icon('note'), h('span', {}, L('cmd.note')));
+  const selMore = h('button', { class: 'ph-sel-b', type: 'button', dataset: { act: 'more' } }, icon('more'), h('span', {}, L('mob.more')));
+  const selBar = h('div', { class: 'ph-sel-bar', role: 'toolbar', 'aria-label': L('mob.selActions') },
+    selDots, h('span', { class: 'ph-sel-sep', 'aria-hidden': 'true' }), selNote, selMore);
+  body.append(selTop, selBar);
+  /** The words held, as readSelection has them, while the bars show them. */
+  let wordsHeld = null;
+  /** A finger on one of the two bars: pressing there may let go of the words before the press lands. */
+  let onBars = false;
+
+  function dropWords() {
+    window.getSelection()?.removeAllRanges();
+    showHeld(null);
+  }
+
+  function showHeld(next) {
+    if (next && !wordsHeld) used('feature', 'menu');
+    wordsHeld = next;
+    body.classList.toggle('ph-selecting', Boolean(next));
+    if (!next) {
+      body.classList.remove('ph-selecting-dock');
+      selBar.style.top = '';
+      return;
+    }
+    hintSeen();
+    const { book, chapter, verse, to } = next.passage;
+    const span = to ? `${workspace.number(verse)}–${workspace.number(to)}` : workspace.number(verse);
+    selRef.textContent = `${workspace.bookName(book)} ${workspace.number(chapter)}:${span}${next.short ? ` · ${next.short}` : ''}`;
+    selQuote.textContent = next.crosses ? '' : `“${next.quote}”`;
+    const here = { book, chapter, verse, to };
+    const colourNow = ctx.annotations.chapterIndex(book, chapter).marks.get(verse)?.colour ?? null;
+    const names = state.get().markNames ?? {};
+    fill(selDots, COLOURS.map((colour) => h('button', {
+      class: 'ph-sel-dot', type: 'button', dataset: { colour },
+      'aria-label': names[colour] || L(`mob.colour.${colour}`), title: names[colour] || L(`mob.colour.${colour}`),
+      'aria-pressed': String(colourNow === colour),
+      onclick: async () => {
+        dropWords();
+        try {
+          if (colourNow === colour) await ctx.annotations.unmark(here.book, here.chapter, here.verse, here.to);
+          else await ctx.annotations.markWith(here.book, here.chapter, here.verse, colour, here.to);
+        } catch (err) { ctx.shell?.notify?.(err.message, 'error'); }
+      },
+    })));
+    selNote.onclick = () => {
+      const quote = !next.crosses ? selectionActions(ctx, next).find((row) => row.id === 'sel.note') : null;
+      dropWords();
+      if (quote) quote.run(); else registry.verseActions().find((a) => a.id === 'notes.add')?.run(here);
+    };
+    selMore.onclick = () => { dropWords(); openVerse(here, { picked: next }); };
+    // With the second translation's sheet up the tab bar has gone; its strip is the bottom bar then.
+    const docked = dock.classList.contains('is-up') && getComputedStyle(dock).display !== 'none';
+    body.classList.toggle('ph-selecting-dock', docked);
+    selBar.style.top = docked ? `${Math.round(dock.getBoundingClientRect().top)}px` : '';
+    setOff(0);
+  }
+
+  let selFrame = 0;
+  document.addEventListener('selectionchange', () => {
+    cancelAnimationFrame(selFrame);
+    selFrame = requestAnimationFrame(() => {
+      if (!on() || view() !== 'read' || sheetOpen()) { if (wordsHeld) showHeld(null); return; }
+      const next = readSelection();
+      if (!next && onBars) return;
+      if (next && !chrome.panes.contains(next.range.commonAncestorContainer)) { if (wordsHeld) showHeld(null); return; }
+      if (!next && !wordsHeld) return;
+      showHeld(next);
+    });
+  });
+  for (const bar of [selTop, selBar]) {
+    bar.addEventListener('pointerdown', () => { onBars = true; });
+    const up = () => setTimeout(() => { onBars = false; if (wordsHeld && !readSelection()) showHeld(null); }, 400);
+    bar.addEventListener('pointerup', up);
+    bar.addEventListener('pointercancel', up);
+  }
+
+  // --- the verse number, pointed out once -----------------------------------------
+  //
+  // The verse number is what opens a verse's actions, and nothing says so.
+  // The first chapters read on the phone point one out, once: it goes for
+  // good with Got it, with the first verse opened or words held, or after
+  // the third chapter it was shown on.
+
+  const HINT_CHAPTERS = 3;
+  let hint = null;
+  const hintShownOn = new Set();
+  function hintSeen() {
+    hint?.remove();
+    hint = null;
+    for (const el of document.querySelectorAll('.vnum.is-pointed')) el.classList.remove('is-pointed');
+    if (!state.get().verseHintSeen) state.set({ verseHintSeen: true });
+  }
+  function dropHint() {
+    hint?.remove();
+    hint = null;
+    for (const el of document.querySelectorAll('.vnum.is-pointed')) el.classList.remove('is-pointed');
+  }
+  function offerHint() {
+    if (hint || state.get().verseHintSeen || !on() || view() !== 'read' || sheetOpen()) return;
+    const navBottom = nav.getBoundingClientRect().bottom;
+    const number = [...chrome.panes.querySelectorAll('.leaf[data-pane="0"] .vnum')]
+      .find((el) => { const r = el.getBoundingClientRect(); return r.top > navBottom + 8 && r.bottom < window.innerHeight * 0.55; });
+    if (!number) return;
+    const { book, chapter } = state.get();
+    hintShownOn.add(`${book}.${chapter}`);
+    if (hintShownOn.size > HINT_CHAPTERS) { hintSeen(); return; }
+    const r = number.getBoundingClientRect();
+    number.classList.add('is-pointed');
+    hint = h('div', { class: 'ph-hint', role: 'note', style: { top: `${Math.round(r.bottom + 12)}px`, '--arrow': `${Math.round(r.left + r.width / 2 - 16)}px` } },
+      h('b', {}, L('mob.hintTitle')),
+      h('p', {}, L('mob.hintBody')),
+      h('button', { type: 'button', class: 'ph-hint-ok', onclick: () => hintSeen() }, L('mob.hintOk')));
+    body.append(hint);
+  }
+  // Scrolled, the number it pointed at has gone from where it was: it comes back with the next chapter.
+  chrome.panes.addEventListener('scroll', () => { if (hint) dropHint(); }, { capture: true, passive: true });
 
   return {
     /** Whether the phone shell is the one in front. */

@@ -1842,6 +1842,24 @@
     "msg.paneNoDetach": "Pane khat pen tab gual sungah om hi; a sidebar ah koihkik dingin a tab khak in.",
     "msg.sideEmpty": "Hih sidebar in pane nei lo hi.",
     "set.paneTabs": "Screen neu te ah pane te tab-in",
-    "set.paneTabsHint": "Sidebar te drawer a hihna mun ah, pane khat pen ama tab sungah a zai buppi-in kihong hi. Tab khak leh a masa mun ah kikoih kik hi."
+    "set.paneTabsHint": "Sidebar te drawer a hihna mun ah, pane khat pen ama tab sungah a zai buppi-in kihong hi. Tab khak leh a masa mun ah kikoih kik hi.",
+    "vm.copy": "Copy in",
+    "vm.copyRef": "A mun tawh copy in",
+    "vm.lookUp": "“{word}” en in",
+    "vm.searchFor": "“{word}” zong in",
+    "vm.search": "Lai Siangtho sungah zong in",
+    "vm.noteQuote": "Hih kammal tawh note gelh in",
+    "set.verseMenu": "Lai-mal tungah ziatang menu",
+    "set.verseMenuHint": "Lai-mal tungah mouse ziatang na nek leh, a menu kihong hi: a mun tawh copy, color, note leh adang te. Shift na lenkhop leh browser menu kihong hi.",
+    "mob.selClear": "Teel khak in",
+    "mob.selActions": "Kammal na teel te tawh na bawl theih te",
+    "mob.hintTitle": "Lai-mal nambat khat nek in",
+    "mob.hintBody": "color, note, copy, verse card leh adang te na muh nadingin. Ahih kei leh kammal te teel nadingin a tungah nek den in.",
+    "mob.hintOk": "Ka thei hi",
+    "ws.memberYou": "Nangma",
+    "ws.seenWhen": "{when} in kimu",
+    "ws.joinedWhen": "{when} in hong kihel",
+    "ws.memberOpen": "{name} hong in",
+    "ws.f.menu": "Lai-mal menu"
   }
 }

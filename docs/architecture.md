@@ -293,6 +293,7 @@ Layout:
 - **Notes and bookmarks** (`core/annotations.js`) key on book/chapter/verse, never on a translation: an annotation belongs to the verse, so it shows in every translation. Notes: chapter-level or verse-level, several per verse, random ids. Bookmarks: one per verse, id derived from the passage. Both validate against `category.json` (unknown book, chapter out of range, unknown colour are errors).
 - Stored in IndexedDB v3 (`notes`, `marks`), held in memory for the reading surface to consult per verse, and carried in the export under `data`. Import merges by id — nothing is dropped.
 - The verse bar is the shell's; its buttons come from `registry.verseAction()`, so a build without a feature simply has fewer.
+- The same actions open three ways, from one list: the verse number's bar, the right button on a verse (shell/versemenu.js, desktop; with the words selected first: copy, copy with the reference, look up, search, quote in a note), and on a phone the verse's sheet, opened from the number or from words held, whose two bars then name the verse and hold the colours, a note and More. The browser keeps its own menu on links, headings, fields and margins, with Shift held, and when Settings › Reading turns the verse menu off.
 - Settings writes: only the reading position is coalesced; other changes write immediately, because a write started from `pagehide` is not reliably completed.
 
 ### 3b-i. Sidebar rows

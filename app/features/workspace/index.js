@@ -1123,18 +1123,101 @@ export default {
       const seenAgo = m.seen_at ? Date.now() / 1000 - m.seen_at : null;
       const seen = seenAgo === null ? '' : seenAgo < 600 ? L('ws.seenNow') : dates.ago(m.seen_at * 1000);
       const apps = Array.isArray(m.apps) ? m.apps : [];
-      return h('tr', { class: m.status === 'suspended' ? 'is-suspended' : '' },
+      const now = seenAgo !== null && seenAgo < 600;
+      const signin = m.providers.map((p) => PROVIDER_NAMES[p] ?? p).join(', ');
+      const appNames = apps.map((a) => L(`ws.app.${a}`)).join(', ');
+      // On a narrow screen a member is one line, as a phone lists people
+      // (views.css, .wk-table at 520px): the line under the name says the
+      // most telling thing, and the row opens the member.
+      const line = [
+        self ? L('ws.memberYou') : null,
+        m.status === 'suspended' ? null : now ? L('ws.seenNow') : seen ? L('ws.seenWhen', { when: seen }) : m.created_at ? L('ws.joinedWhen', { when: dates.date(m.created_at * 1000) }) : null,
+        appNames || null,
+      ].filter(Boolean).join(' · ');
+      const tag = m.status === 'suspended' ? 'suspended' : m.role === 'member' ? null : m.role;
+      const row = h('tr', { class: m.status === 'suspended' ? 'is-suspended' : '', dataset: { member: m.id } },
         h('td', { class: 'wk-col-name' }, h('span', { class: 'wk-who' },
-          avatar(m, 'acct-avatar small'),
+          h('span', { class: `wk-face${now ? ' is-now' : ''}` }, avatar(m, 'acct-avatar small')),
           h('span', { class: 'wk-who-text' },
-            h('b', {}, m.name, self ? h('span', { class: 'acct-sub' }, ` · ${L('acct.you')}`) : null),
-            m.email ? h('span', { class: 'acct-sub' }, m.email) : null))),
+            h('b', {}, m.name, self ? h('span', { class: 'acct-sub wk-you' }, ` · ${L('acct.you')}`) : null),
+            m.email ? h('span', { class: 'acct-sub wk-mail' }, m.email) : null,
+            line ? h('span', { class: 'acct-sub wk-line' }, line) : null),
+          tag ? h('span', { class: `wk-tag is-${tag}` }, tag === 'suspended' ? L('ws.level.suspended') : L(`acct.role.${tag}`)) : null,
+          h('button', {
+            class: 'wk-open', type: 'button', 'aria-label': L('ws.memberOpen', { name: m.name }),
+            onclick: () => openMember(m, actor, act, { seen, now, signin, appNames, self }),
+          }, icon('chev')))),
         h('td', { class: 'wk-col-level' }, level, m.status === 'suspended' ? h('span', { class: 'wk-suspended' }, L('acct.suspended')) : null),
-        h('td', { class: 'wk-col-signin' }, m.providers.map((p) => PROVIDER_NAMES[p] ?? p).join(', ')),
-        h('td', { class: 'wk-col-apps', title: apps.length ? '' : L('ws.noApps') }, apps.length ? apps.map((a) => L(`ws.app.${a}`)).join(', ') : '—'),
+        h('td', { class: 'wk-col-signin' }, signin),
+        h('td', { class: 'wk-col-apps', title: apps.length ? '' : L('ws.noApps') }, appNames || '—'),
         h('td', { class: 'wk-col-joined', title: m.created_at ? dates.dateTime(m.created_at * 1000) : '' }, m.created_at ? dates.date(m.created_at * 1000) : ''),
-        h('td', { class: `wk-col-seen${seenAgo !== null && seenAgo < 600 ? ' is-now' : ''}`, title: m.seen_at ? dates.dateTime(m.seen_at * 1000) : '' }, seen),
+        h('td', { class: `wk-col-seen${now ? ' is-now' : ''}`, title: m.seen_at ? dates.dateTime(m.seen_at * 1000) : '' }, seen),
         h('td', { class: 'wk-col-act' }, ...controls));
+      // The whole line opens the member where it is drawn as one line; a press on a control in it is the control's.
+      row.addEventListener('click', (event) => {
+        if (event.target.closest('button, select, a, input')) return;
+        const open = row.querySelector('.wk-open');
+        if (open && getComputedStyle(open).display !== 'none') open.click();
+      });
+      return row;
+    }
+
+    /**
+     * A member, opened from the one-line list: the level as three buttons
+     * (for an owner, of anyone else), what the table shows in columns, and
+     * what can be done. A sheet on a phone; under the member's line
+     * elsewhere, where a narrow window draws the list.
+     */
+    function openMember(m, actor, act, { seen, now, signin, appNames, self }) {
+      const phone = shell.phone?.on === true;
+      let done = () => {};
+      const run = (fn) => () => { done(); fn(); };
+      const canLevel = !self && actor.role === 'owner';
+      const levels = canLevel
+        ? h('div', { class: 'wk-seg', role: 'group', 'aria-label': L('acct.level') }, ['owner', 'admin', 'member'].map((r) => h('button', {
+          type: 'button', 'aria-pressed': String(m.role === r),
+          onclick: m.role === r ? null : run(() => act({ role: r })),
+        }, L(`acct.role.${r}`))))
+        : h('p', { class: 'wk-member-level' }, L(`acct.role.${m.role}`));
+      const fact = (label, value) => [h('dt', {}, label), h('dd', {}, value || '—')];
+      const deeds = [];
+      if (m.email) deeds.push(h('button', { type: 'button', class: 'wk-deed', onclick: run(() => { window.location.href = `mailto:${m.email}`; }) }, icon('mail'), L('ws.mailTo')));
+      if (!self && (actor.role === 'owner' || m.role === 'member')) {
+        deeds.push(m.status === 'suspended'
+          ? h('button', { type: 'button', class: 'wk-deed', onclick: run(() => act({ status: 'active' })) }, icon('undo'), L('acct.reinstate'))
+          : h('button', { type: 'button', class: 'wk-deed is-danger', onclick: run(async () => {
+            if (!await shell.confirm({ title: L('acct.suspendTitle', { name: m.name }), body: L('acct.suspendBody'), confirm: L('acct.suspend'), danger: true })) return;
+            act({ status: 'suspended' });
+          }) }, icon('x'), `${L('acct.suspend')}…`));
+      }
+      const content = [
+        h('div', { class: 'wk-member-head' },
+          h('span', { class: `wk-face${now ? ' is-now' : ''}` }, avatar(m, 'acct-avatar')),
+          // On a phone the sheet's title is the name already.
+          h('span', { class: 'wk-who-text' }, phone ? null : h('b', {}, m.name), m.email ? h('span', { class: 'acct-sub' }, m.email) : null,
+            h('span', { class: 'acct-sub' }, L(`acct.role.${m.role}`), m.status === 'suspended' ? ` · ${L('acct.suspended')}` : ''))),
+        h('div', { class: 'wk-member-label' }, L('acct.level')),
+        levels,
+        h('dl', { class: 'wk-member-facts' },
+          ...fact(L('ws.col.signin'), signin),
+          ...fact(L('ws.col.apps'), appNames),
+          ...fact(L('ws.col.joined'), m.created_at ? dates.date(m.created_at * 1000) : ''),
+          ...fact(L('ws.col.seen'), m.status === 'suspended' ? L('acct.suspended') : now ? L('ws.seenNow') : seen)),
+        deeds.length ? h('div', { class: 'wk-deeds' }, deeds) : null,
+      ];
+      if (phone) {
+        shell.phone.openSheet(m.name, content);
+        done = () => shell.phone.closeSheet();
+        return;
+      }
+      // Elsewhere: under the member's line, one open at a time; pressed again, it closes.
+      const row = document.querySelector(`.wk-table tr[data-member="${CSS.escape(String(m.id))}"]`);
+      const next = row?.nextElementSibling;
+      document.querySelectorAll('.wk-table tr.wk-member-row').forEach((el) => el.remove());
+      if (!row || next?.classList.contains('wk-member-row')) return;
+      const panel = h('tr', { class: 'wk-member-row' }, h('td', { colspan: '7' }, h('div', { class: 'wk-member' }, ...content)));
+      row.after(panel);
+      done = () => panel.remove();
     }
 
     // ------------------------------------------------------------ settings
