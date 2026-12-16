@@ -2324,4 +2324,8 @@ export default {
   'test.actingNote': 'Det du ser her, er det de ser. Ingenting du gjør, regnes som deg.',
   'test.actingSub': 'Tester · tilbake til {name} fra Konto',
   'test.noProvider': 'En testkonto logger bare inn gjennom den som laget den. Gå tilbake til din egen konto først.',
+  'gr.noCodeYet': 'Denne lenken ble laget før koder for å bli med. Få en kode å lese opp eller skrive opp.',
+  'gr.getCode': 'Få en kode',
+  'gr.getCodeTitle': 'Få en kode for å bli med?',
+  'gr.getCodeBody': 'En ny lenke følger med koden, og lenken som er delt før, slutter å virke. De som allerede er i gruppen, blir.',
 };

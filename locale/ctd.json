@@ -2287,6 +2287,10 @@
     "gr.codeOrFind": "Code tawh lut, ahih kei leh group zong",
     "test.actingNote": "Hih mun ah na muh pen amaute muh a hi hi. Na bawl khempeuh nangmah ah sim lo hi.",
     "test.actingSub": "Enna · Account pan {name} ah kik",
-    "test.noProvider": "Test account pen a bawlpa tungtawn bek in lut thei hi. Nangmah account ah kik masa in."
+    "test.noProvider": "Test account pen a bawlpa tungtawn bek in lut thei hi. Nangmah account ah kik masa in.",
+    "gr.noCodeYet": "Hih link pen lutna code a om ma-in bawl hi. Simkhia dingin ahih kei leh gelh dingin code la in.",
+    "gr.getCode": "Code la",
+    "gr.getCodeTitle": "Lutna code la ding maw?",
+    "gr.getCodeBody": "Code tawh link thak hong om ding a, a ma-a hawm link zat theih nawn lo ding hi. Group sung a om zo te om lai ding hi."
   }
 }

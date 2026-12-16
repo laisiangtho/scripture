@@ -2312,4 +2312,8 @@ export default {
   'test.actingNote': 'What you see here is what they see. Nothing you do counts as you.',
   'test.actingSub': 'Testing · back to {name} from Account',
   'test.noProvider': 'A test account signs in only through the one who made it. Go back to your own account first.',
+  'gr.noCodeYet': 'This link was made before join codes. Get a code to read out or write up.',
+  'gr.getCode': 'Get a code',
+  'gr.getCodeTitle': 'Get a join code?',
+  'gr.getCodeBody': 'A new link comes with the code, and the link shared before stops working. People already in the group stay.',
 };

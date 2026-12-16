@@ -3342,3 +3342,7 @@ body { --test-c: var(--c-orange, #e8590c); }
 .grc-code-row { display: flex; gap: 8px; }
 .grc-code-field { flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-primary); color: var(--text); font: 600 17px ui-monospace, Menlo, Consolas, monospace; letter-spacing: .08em; text-transform: uppercase; }
 .grc-code-field::placeholder { color: var(--text-faint, var(--text-muted)); opacity: .5; }
+.grc-code.is-old { gap: 6px; background: var(--bg-hover); }
+.grc-code.is-old > span { font-size: 13.5px; color: var(--text-muted); line-height: 1.45; }
+.grc-code.is-old .btn { display: inline-flex; align-items: center; gap: 6px; }
+.grc-code.is-old .btn svg { width: 15px; height: 15px; }

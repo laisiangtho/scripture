@@ -1321,14 +1321,31 @@ export default {
       const code = shownCode(live.code);
       return h('div', { class: 'grc-info-card grc-invite' },
         h('span', { class: 'gr-label' }, L('gr.invite')),
-        // A short code, to read out or write up; links made before codes were short show no code.
-        code ? h('div', { class: 'grc-code' }, h('small', {}, L('gr.joinCode')), h('b', { class: 'grc-code-text' }, code)) : null,
+        // A short code, to read out or write up. A link made before codes were
+        // short has none: a new link brings one (and the old link stops).
+        code ? h('div', { class: 'grc-code' }, h('small', {}, L('gr.joinCode')), h('b', { class: 'grc-code-text' }, code))
+          : h('div', { class: 'grc-code is-old' }, h('small', {}, L('gr.joinCode')), h('span', {}, L('gr.noCodeYet')), codeButton()),
         h('div', { class: 'grc-invite-acts' },
           h('button', { type: 'button', class: 'btn small primary', onclick: () => shareInvite(g.name, link, code) }, icon('share'), L('gr.share')),
           h('button', { type: 'button', class: 'btn small', onclick: () => showQr(g.name, link, code) }, icon('qr'), L('gr.qr')),
           h('button', { type: 'button', class: 'btn small', onclick: () => copyText(link, L('gr.copied')) }, icon('copy'), L('gr.copy'))),
         h('small', { class: 'gr-faint' }, L('gr.linkUntil', { date: dates.date(live.until * 1000) })),
         make);
+    }
+
+    /** A new link, at once, for the short code it brings; the old link stops. */
+    function codeButton() {
+      const go = h('button', { type: 'button', class: 'btn small primary' }, icon('key'), L('gr.getCode'));
+      go.addEventListener('click', async () => {
+        if (!await shell.confirm({ title: L('gr.getCodeTitle'), body: L('gr.getCodeBody'), confirm: L('gr.getCode') })) return;
+        go.disabled = true;
+        const got = await attempt(() => api.invite(open.id, INVITE_DAYS));
+        go.disabled = false;
+        if (!got) return;
+        open.group.invite = got.invite;
+        drawInfo();
+      });
+      return go;
     }
 
     /** KX7M-4QPA: a code of eight capitals and digits, in two halves; null for an older one. @param {string} code */

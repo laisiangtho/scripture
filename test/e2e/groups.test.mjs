@@ -130,6 +130,20 @@ test('reading groups: start, invite, join, read and talk', { skip: !(await avail
     await page.locator('.grc-join h1', { hasText: 'Family' }).waitFor();
     await page.locator('.grc-join .btn.primary', { hasText: 'Open the group' }).click();
     await page.locator('.grc-head .grc-who b', { hasText: 'Family' }).waitFor();
+
+    // A link made before codes were short: the info says so, and gets one.
+    s.env.APP.raw.exec(`UPDATE groups SET invite_code = 'abcdEFGH23' WHERE name = 'Family'`);
+    await page.goto(`${app.origin}/?doc=groups`);
+    await page.locator('.grc-row', { hasText: 'Family' }).click();
+    await page.locator('.grc-head .grc-who').click();
+    const old = page.locator('.grc-code.is-old');
+    await old.waitFor();
+    await shot(page, 'groups-oldcode');
+    await old.locator('.btn', { hasText: 'Get a code' }).click();
+    await page.locator('.confirm .btn.primary, [role="alertdialog"] .btn.primary, .scrim .btn.primary').first().click();
+    const fresh = await page.locator('.grc-code-text').innerText();
+    assert.match(fresh, /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+    code = fresh.replace('-', '');
   });
 
   await t.test('a member joins by the link, reads beside the chat, and shares a verse', async () => {
