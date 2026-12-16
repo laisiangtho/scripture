@@ -42,14 +42,14 @@ async function site(groups = 'chosen') {
 test('off by default: the site says so, and /api/me says they are not open', async () => {
   const { as } = await site('off');
   assert.equal((await as('owner').get('/api/groups')).status, 503);
-  assert.deepEqual((await as('owner').get('/api/me')).body.member.groups, { use: false, start: false });
+  assert.deepEqual((await as('owner').get('/api/me')).body.member.groups, { use: false, start: false, unread: 0 });
   assert.equal((await as('owner').get('/api/site')).body.groups, 'off');
 });
 
 test('chosen: owners start groups; the people they invite take part, and nobody else', async () => {
   const { as, ids } = await site('chosen');
-  assert.deepEqual((await as('owner').get('/api/me')).body.member.groups, { use: true, start: true });
-  assert.deepEqual((await as('ana').get('/api/me')).body.member.groups, { use: false, start: false });
+  assert.deepEqual((await as('owner').get('/api/me')).body.member.groups, { use: true, start: true, unread: 0 });
+  assert.deepEqual((await as('ana').get('/api/me')).body.member.groups, { use: false, start: false, unread: 0 });
   assert.equal((await as('ana').post('/api/groups', { name: 'Mine' })).status, 403, 'a member does not start one');
 
   assert.equal((await as('owner').post('/api/groups', { name: '  ' })).status, 400);
@@ -68,7 +68,10 @@ test('chosen: owners start groups; the people they invite take part, and nobody 
   assert.deepEqual([preview.body.group.name, preview.body.group.people, preview.body.group.leader, preview.body.group.member], ['Family', 1, 'Owner', false]);
   assert.equal((await as('ana').post(`/api/groups/join/${code}`)).status, 200);
   await as('ben').post(`/api/groups/join/${code}`);
-  assert.deepEqual((await as('ana').get('/api/me')).body.member.groups, { use: true, start: false }, 'in a group, they take part');
+  assert.deepEqual((await as('ana').get('/api/me')).body.member.groups, { use: true, start: false, unread: 0 }, 'in a group, they take part');
+  await as('owner').post(`/api/groups/${gid}/posts`, { body: 'Welcome both.' });
+  assert.equal((await as('ana').get('/api/me')).body.member.groups.unread, 1, 'what waits, across groups');
+  assert.equal((await as('owner').get('/api/me')).body.member.groups.unread, 0, 'not their own');
 
   // A new link stops the old one.
   await as('owner').post(`/api/groups/${gid}/invite`, { days: 7 });
@@ -291,4 +294,51 @@ test("a group's mark is drawn from its name alone", () => {
     assert.ok(a.hue >= 0 && a.hue < 360 && a.hue2 >= 0 && a.hue2 < 360);
     assert.ok(['sun', 'hills', 'light', 'rays', 'water'].includes(a.motif));
   }
+});
+
+test('prayer requests: for everyone, for the leaders only, or without a name, as the group allows', async () => {
+  const { as, gid } = await four();
+  const post = (who, data) => as(who).post(`/api/groups/${gid}/posts`, data);
+  const seen = async (who) => (await as(who).get(`/api/groups/${gid}/posts`)).body.posts;
+
+  // New groups allow the leaders only; nameless waits for the group to allow it.
+  const open = (await post('ben', { body: 'Pray for my mother, in hospital.', prayer: true })).body.id;
+  assert.equal((await post('ben', { body: 'x', prayer: true, nameless: true })).status, 403);
+  assert.equal((await post('ben', { body: 'x', private: true })).status, 400, 'only a request is for the leaders only');
+  assert.equal((await post('ben', { body: 'x', prayer: true, parent: open })).status, 400, 'a request is its own message');
+  const quiet = (await post('cia', { body: 'A hard week at home.', prayer: true, private: true })).body.id;
+
+  assert.equal((await seen('ben')).find((p) => p.id === open).kind, 'prayer');
+  assert.equal((await seen('ben')).some((p) => p.id === quiet), false, 'for the leaders only: not for Ben');
+  assert.equal((await seen('ana')).find((p) => p.id === quiet).seen_by, 'leaders', 'a helper sees it');
+  // A helper's answer to it stays with the leaders and the one who asked.
+  const answer = (await post('ana', { body: 'Praying with you.', parent: quiet })).body.id;
+  assert.equal((await seen('cia')).find((p) => p.id === answer).seen_by, 'leaders');
+  assert.equal((await seen('ben')).some((p) => p.id === answer), false);
+  assert.equal((await as('ana').post(`/api/groups/${gid}/pin`, { pin: { post: quiet } })).status, 400, 'not pinned for all to see');
+
+  // Without a name, once the leader allows it.
+  assert.equal((await as('ben').post(`/api/groups/${gid}`, { prayer_nameless: true })).status, 403);
+  const changed = await as('owner').post(`/api/groups/${gid}`, { prayer_nameless: true, prayer_private: false });
+  assert.deepEqual([changed.body.group.prayer_nameless, changed.body.group.prayer_private], [true, false]);
+  assert.equal((await post('cia', { body: 'x', prayer: true, private: true })).status, 403, 'no longer allowed');
+  const nameless = (await post('cia', { body: 'For a decision I must make.', prayer: true, nameless: true })).body.id;
+  assert.equal((await seen('ben')).find((p) => p.id === nameless).by, null, 'the others do not see who');
+  assert.equal((await seen('ana')).find((p) => p.id === nameless).by.name, 'Cia', 'the leader and helpers do');
+  assert.equal((await seen('cia')).find((p) => p.id === nameless).mine, true);
+  const reply = (await post('ben', { body: 'Praying.', parent: nameless })).body.id;
+  assert.equal((await seen('ben')).find((p) => p.id === reply).parent.name, null, 'nor in a reply that quotes it');
+  assert.equal((await as('ben').get('/api/groups')).body.groups[0].last.name, 'Ben');
+
+  // I prayed, and answered: by the one who asked, or the leaders.
+  await as('ben').post(`/api/groups/${gid}/posts/${open}/react`, { kind: 'prayed', on: true });
+  await as('cia').post(`/api/groups/${gid}/posts/${open}/react`, { kind: 'prayed', on: true });
+  assert.equal((await as('cia').post(`/api/groups/${gid}/posts/${open}/answered`, { answered: true })).status, 403);
+  assert.equal((await as('ben').post(`/api/groups/${gid}/posts/${open}/answered`, { answered: true })).status, 200);
+  assert.equal((await as('ana').post(`/api/groups/${gid}/posts/${reply}/answered`, { answered: true })).status, 404, 'only a request');
+  const prayers = (await as('ben').get(`/api/groups/${gid}/posts?kind=prayer`)).body.posts;
+  assert.deepEqual(prayers.map((p) => p.id), [open, nameless], 'requests only, and only those Ben may see');
+  assert.equal(prayers[0].reactions.prayed, 2);
+  assert.ok(prayers[0].answered_at > 0);
+  assert.equal((await as('ben').get(`/api/groups/${gid}/posts?kind=thought`)).status, 400);
 });

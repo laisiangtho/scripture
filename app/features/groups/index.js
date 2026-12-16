@@ -69,6 +69,8 @@ export default {
     let attached = null;
     /** The message the box answers. */
     let replyTo = null;
+    /** A prayer request being written: { private, nameless }, as the group allows. */
+    let asking = null;
     /** An invite being looked at: its code. */
     let invite = null;
     let poller = null;
@@ -143,7 +145,15 @@ export default {
           return () => { off(); offWidths(); stop(); page = null; };
         },
       });
-      registry.command({ id: 'groups', title: L('doc.groups'), icon: 'people', ribbon: true, opens: 'groups', run: () => shell.openDoc('groups') });
+      registry.command({
+        id: 'groups', title: L('doc.groups'), icon: 'people', ribbon: true, opens: 'groups',
+        // A dot while messages wait in any of the member's groups.
+        state: () => {
+          const waiting = member()?.groups?.unread ?? 0;
+          return waiting ? { dot: true, title: L('gr.nUnread', { n: waiting }) } : {};
+        },
+        run: () => shell.openDoc('groups'),
+      });
       registry.verseAction({ id: 'groups.share', title: L('gr.shareVerse'), icon: 'people', when: () => may(), run: (here) => share(here) });
       shell.refreshCommands();
       if (invite || query.get('doc') === 'groups') shell.whenReady(() => shell.openDoc('groups'));
@@ -204,6 +214,7 @@ export default {
       if (!got) return;
       mine = got.groups;
       canStart = got.start;
+      noteUnread();
       drawList();
       if (!open) drawNoGroup();
     }
@@ -343,11 +354,21 @@ export default {
       if (side === 'read') drawFaces();
     }
 
+    /** What waits across the groups, for the ribbon's dot and the phone's More. */
+    function noteUnread() {
+      const groups = member()?.groups;
+      if (!groups) return;
+      const total = mine.reduce((n, g) => n + (g.unread ?? 0), 0);
+      if (groups.unread === total) return;
+      groups.unread = total;
+      shell.refreshCommands();
+    }
+
     function markSeen() {
       const last = chat.posts.at(-1)?.id;
       if (!open || !last) return;
       const row = mine.find((g) => g.id === open.id);
-      if (row?.unread) { row.unread = 0; drawList(); }
+      if (row?.unread) { row.unread = 0; noteUnread(); drawList(); }
       api.seen(open.id, last).catch(() => {});
     }
 
@@ -381,7 +402,9 @@ export default {
         cards.push(h('button', { type: 'button', class: 'grc-card', onclick: () => readingsEditor() },
           h('span', { class: 'grc-card-ic' }, icon('book')), h('b', {}, L('gr.chooseReading')), h('small', {}, L('gr.chooseReadingNote'))));
       }
-      return h('div', { class: 'grc-welcome' }, mark(g.name, 'big'), h('b', {}, L('gr.ready', { name: g.name })), h('p', {}, L('gr.readyNote')),
+      return h('div', { class: 'grc-welcome' }, mark(g.name, 'big'),
+        h('b', {}, leads() ? L('gr.ready', { name: g.name }) : L('gr.welcomeTo', { name: g.name })),
+        h('p', {}, leads() ? L('gr.readyNote') : L('gr.welcomeNote')),
         h('div', { class: 'grc-cards' }, leads() ? cards : []));
     }
 
@@ -576,12 +599,14 @@ export default {
       if (!before || localDate(new Date(before.created_at * 1000)) !== day) {
         out.push(h('div', { class: 'grc-day' }, h('span', {}, day === today() ? L('gr.today') : dayNumber(today()) - dayNumber(day) === 1 ? L('gr.yesterday') : dates.date(p.created_at * 1000))));
       }
-      const run = before && before.by?.id === p.by?.id && !before.nameless && p.created_at - before.created_at < RUN_SECONDS && localDate(new Date(before.created_at * 1000)) === day;
+      const run = before && before.by?.id === p.by?.id && !before.nameless && p.kind !== 'prayer' && before.kind !== 'prayer'
+        && p.created_at - before.created_at < RUN_SECONDS && localDate(new Date(before.created_at * 1000)) === day;
       out.push(message(p, run));
       return out;
     }
 
     function message(p, run) {
+      if (p.kind === 'prayer') return prayerMessage(p);
       const name = p.mine ? L('gr.you') : p.by?.name ?? L('gr.someone');
       const bubble = h('div', { class: 'grc-bubble' },
         !run && !p.mine ? h('b', { class: 'grc-name', style: { color: nameColour(p.by?.id) } }, name) : null,
@@ -611,6 +636,48 @@ export default {
         el.classList.toggle('is-picked', on);
       });
       return el;
+    }
+
+    /**
+     * A prayer request: its own card in the conversation, never part of a
+     * run, with I prayed (and how many have) and, once it is, Answered.
+     */
+    function prayerMessage(p) {
+      const name = p.mine ? L('gr.you') : p.by?.name ?? L('gr.someoneAsked');
+      const canAnswer = p.mine || leads();
+      const prayed = p.reactions?.prayed ?? 0;
+      const tags = [
+        p.seen_by === 'leaders' ? h('span', { class: 'grc-ptag', title: L('gr.leadersOnlyNote') }, icon('lock'), L('gr.leadersOnly')) : null,
+        p.nameless && (p.mine || leads()) ? h('span', { class: 'grc-ptag', title: L('gr.namelessNote') }, icon('eye'), L('gr.nameless')) : null,
+      ];
+      const card = h('div', { class: `grc-prayer${p.answered_at ? ' is-answered' : ''}` },
+        h('div', { class: 'grc-prayer-head' },
+          h('span', { class: 'grc-prayer-ic', 'aria-hidden': 'true' }, p.answered_at ? icon('check') : '🙏'),
+          h('span', { class: 'grc-prayer-who' },
+            h('b', {}, p.answered_at ? L('gr.answeredPrayer') : L('gr.prayerRequest')),
+            h('small', {}, name, ' · ', shortTime(p.created_at))),
+          ...tags),
+        h('p', { class: 'grc-text', dir: 'auto' }, p.body),
+        p.answered_at ? h('p', { class: 'grc-answered' }, icon('check'), L('gr.answeredOn', { date: dates.date(p.answered_at * 1000) })) : null,
+        h('div', { class: 'grc-prayer-foot' },
+          h('button', {
+            type: 'button', class: `grc-prayed${p.reacted?.prayed ? ' is-on' : ''}`, 'aria-pressed': String(Boolean(p.reacted?.prayed)),
+            onclick: () => react(p, 'prayed'),
+          }, '🙏 ', p.reacted?.prayed ? L('gr.iPrayed') : L('gr.iWillPray')),
+          prayed ? h('small', { class: 'grc-prayed-n' }, L('gr.nPrayed', { n: prayed })) : null,
+          h('span', { class: 'spacer' }),
+          canAnswer ? h('button', { type: 'button', class: 'grc-link', onclick: () => markAnswered(p, !p.answered_at) }, p.answered_at ? L('gr.notAnswered') : L('gr.markAnswered')) : null,
+          h('button', { type: 'button', class: 'grc-link', onclick: () => startReply(p) }, L('gr.reply')),
+          h('button', { type: 'button', class: 'grc-tool grc-more', 'aria-label': L('gr.postMenu'), title: L('gr.postMenu'), onclick: (e) => messageMenu(e.currentTarget, p) }, icon('more'))));
+      return h('div', { class: `grc-msg is-prayer-msg${p.mine ? ' is-mine' : ''}`, dataset: { post: p.id } }, card);
+    }
+
+    async function markAnswered(p, on) {
+      if (!await attempt(() => api.answered(open.id, p.id, on))) return;
+      p.answered_at = on ? Math.floor(Date.now() / 1000) : null;
+      redrawMessage(p);
+      if (on) shell.notify(L('gr.praiseGod'));
+      if (side === 'info') drawInfo();
     }
 
     /** A colour a person's name keeps in every group: theirs, from their number. */
@@ -693,7 +760,10 @@ export default {
       const sendButton = h('button', { type: 'submit', class: 'grc-send', 'aria-label': L('gr.send'), title: L('gr.send') }, icon('arrow-up'));
       const plus = h('button', { type: 'button', class: 'grc-plus', 'aria-label': L('gr.attach'), title: L('gr.attach') }, icon('plus'));
       plus.addEventListener('click', () => {
-        const items = [{ id: 'pick', title: L('gr.attachPassage'), icon: 'book', run: () => pickReading({ title: L('gr.attachPassage'), done: (r) => attachReading(r) }) }];
+        const items = [
+          { id: 'pick', title: L('gr.attachPassage'), icon: 'book', run: () => pickReading({ title: L('gr.attachPassage'), done: (r) => attachReading(r) }) },
+          { id: 'prayer', title: L('gr.askPrayer'), icon: 'heart', run: () => { asking = { private: false, nameless: false }; replyTo = null; drawExtra(); input.focus(); } },
+        ];
         const t = todayReading();
         if (t?.reading) items.unshift({ id: 'today', title: L('gr.attachToday', { passage: readingLabel(t.reading) }), icon: 'book-open', run: () => attachReading(t.reading) });
         openMenu(plus, items);
@@ -711,17 +781,22 @@ export default {
         const text = input.value.trim();
         if (!text) { input.focus(); return; }
         const data = { body: text };
-        if (replyTo) data.parent = replyTo.id;
+        if (asking) Object.assign(data, { prayer: true, ...(asking.private ? { private: true } : {}), ...(asking.nameless ? { nameless: true } : {}) });
+        else if (replyTo) data.parent = replyTo.id;
         if (attached) data.verse = { book: attached.book, chapter: attached.chapter, verse: attached.verse, ...(attached.to ? { to: attached.to } : {}), translation: attached.translation, quote: attached.quote };
         // Shown at once, as sending; the site's own copy takes its place.
-        const pending = message({ id: 0, created_at: Date.now() / 1000, body: text, mine: true, by: member(), verse: data.verse ?? null, parent: replyTo ? { id: replyTo.id, name: replyTo.by?.name, body: replyTo.body } : null, reactions: {}, reacted: {} }, false);
+        const pending = message({
+          id: 0, created_at: Date.now() / 1000, body: text, mine: true, by: member(), verse: data.verse ?? null,
+          kind: data.prayer ? 'prayer' : 'thought', seen_by: data.private ? 'leaders' : 'all', nameless: Boolean(data.nameless),
+          parent: !data.prayer && replyTo ? { id: replyTo.id, name: replyTo.by?.name, body: replyTo.body } : null, reactions: {}, reacted: {},
+        }, false);
         pending.classList.add('is-sending');
         const list = convEl.querySelector('.grc-msgs');
         list.querySelector('.grc-welcome')?.remove();
         list.append(pending);
         list.scrollTo({ top: list.scrollHeight, behavior: 'smooth' });
         input.value = ''; grow();
-        replyTo = null; attached = null; drawExtra();
+        replyTo = null; attached = null; asking = null; drawExtra();
         if (!await attempt(() => api.write(open.id, data))) { pending.remove(); input.value = text; grow(); return; }
         await poll();
         loadList();
@@ -734,7 +809,20 @@ export default {
     function drawExtra() {
       const extra = convEl.querySelector('.grc-extra');
       if (!extra) return;
+      const input = convEl.querySelector('.grc-input');
+      if (input) input.placeholder = asking ? L('gr.prayerPh') : L('gr.messageTo', { name: open.group.name });
+      const g = open.group;
+      const toggle = (key, label, note) => h('button', {
+        type: 'button', class: 'grc-ptoggle', 'aria-pressed': String(asking[key]), title: note,
+        onclick: () => { asking[key] = !asking[key]; drawExtra(); },
+      }, h('span', { class: 'grc-ptoggle-box' }, asking[key] ? icon('check') : null), label);
       fill(extra,
+        asking ? h('div', { class: 'grc-pending is-prayer' }, h('span', { class: 'grc-prayer-ic', 'aria-hidden': 'true' }, '🙏'),
+          h('span', {}, h('b', {}, L('gr.prayerRequest')),
+            h('span', { class: 'grc-ptoggles' },
+              g.prayer_private ? toggle('private', L('gr.leadersOnly'), L('gr.leadersOnlyNote')) : null,
+              g.prayer_nameless ? toggle('nameless', L('gr.withoutName'), L('gr.namelessNote')) : null)),
+          h('button', { type: 'button', 'aria-label': L('cmd.cancel'), onclick: () => { asking = null; drawExtra(); } }, icon('x'))) : null,
         replyTo ? h('div', { class: 'grc-pending' }, icon('undo'), h('span', {}, h('b', {}, L('gr.replyingTo', { name: replyTo.mine ? L('gr.you') : replyTo.by?.name ?? L('gr.someone') })), h('small', {}, replyTo.body)),
           h('button', { type: 'button', 'aria-label': L('cmd.cancel'), onclick: () => { replyTo = null; drawExtra(); } }, icon('x'))) : null,
         attached ? h('div', { class: 'grc-pending is-verse' }, icon('book'), h('span', {}, h('b', {}, `${shell.workspace.refLabel(attached.book, attached.chapter, attached.verse, attached.to ?? null)}${attached.short ? ` · ${attached.short}` : ''}`), h('small', {}, attached.quote)),
@@ -743,6 +831,7 @@ export default {
 
     function startReply(p) {
       replyTo = p;
+      asking = null;
       drawExtra();
       convEl.querySelector('.grc-input')?.focus();
     }
@@ -962,6 +1051,7 @@ export default {
           g.about ? h('p', {}, g.about) : null,
           h('small', {}, L('gr.private'), ' · ', L('gr.nPeople', { n: open.people.length }))),
         readingCard,
+        prayerCard(),
         leads() ? inviteCard() : null,
         h('div', { class: 'grc-info-card' }, h('span', { class: 'gr-label' }, L('gr.nPeople', { n: open.people.length })), people),
         h('div', { class: 'grc-info-acts' },
@@ -970,6 +1060,44 @@ export default {
           h('button', { type: 'button', class: 'grc-act is-danger', onclick: () => leaveGroup() }, icon('logout'), L('gr.leave'))));
       fill(sideEl, box);
       if (leads() && g.reports) reportsInto(box);
+    }
+
+    /** The requests still open, those answered, and (leading) what the group allows. */
+    function prayerCard() {
+      const g = open.group;
+      const list = h('div', { class: 'grc-prayers' }, h('p', { class: 'gr-faint' }, L('gr.loading')));
+      const allow = (key, label, note) => h('label', { class: 'grc-allow' },
+        h('input', {
+          type: 'checkbox', checked: Boolean(g[key]),
+          onchange: async (e) => {
+            const on = e.target.checked;
+            const done = await attempt(() => api.change(open.id, { [key]: on }));
+            if (!done) { e.target.checked = !on; return; }
+            g[key] = on;
+          },
+        }),
+        h('span', {}, h('b', {}, label), h('small', {}, note)));
+      const card = h('div', { class: 'grc-info-card' },
+        h('div', { class: 'grc-info-row' }, h('span', { class: 'gr-label' }, L('gr.prayer')),
+          h('button', { type: 'button', class: 'btn small', onclick: () => { asking = { private: false, nameless: false }; replyTo = null; if (narrow) toggleSide(side); drawExtra(); convEl.querySelector('.grc-input')?.focus(); } }, '🙏 ', L('gr.askPrayer'))),
+        list,
+        leads() ? h('details', { class: 'grc-allows' }, h('summary', {}, L('gr.prayerSettings')),
+          allow('prayer_private', L('gr.allowPrivate'), L('gr.allowPrivateNote')),
+          allow('prayer_nameless', L('gr.allowNameless'), L('gr.allowNamelessNote'))) : null);
+      api.prayers(open.id).then(({ posts }) => {
+        const newest = [...posts].reverse();
+        const waiting = newest.filter((p) => !p.answered_at);
+        const answered = newest.filter((p) => p.answered_at);
+        const item = (p) => h('li', {},
+          h('button', { type: 'button', onclick: () => { if (narrow) toggleSide(side); jumpTo(p.id); } },
+            h('span', { dir: 'auto' }, p.body),
+            h('small', {}, p.mine ? L('gr.you') : p.by?.name ?? L('gr.someoneAsked'), p.reactions.prayed ? ` · ${L('gr.nPrayed', { n: p.reactions.prayed })}` : '')));
+        fill(list,
+          waiting.length ? h('ul', { class: 'grc-prayer-list' }, waiting.slice(0, 8).map(item)) : h('p', { class: 'gr-faint' }, L('gr.noPrayers')),
+          answered.length ? h('details', { class: 'grc-answered-list' }, h('summary', {}, L('gr.nAnswered', { n: answered.length })),
+            h('ul', { class: 'grc-prayer-list is-answered' }, answered.slice(0, 20).map(item))) : null);
+      }).catch((err) => fill(list, h('p', { class: 'gr-faint' }, err.message)));
+      return card;
     }
 
     function personRow(p) {

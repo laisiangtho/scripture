@@ -111,6 +111,7 @@ test('reading groups: start, invite, join, read and talk', { skip: !(await avail
     assert.match(await page.locator('.grc-join').innerText(), /1 person · led by Khen/);
     await page.locator('.grc-join .btn.primary', { hasText: 'Join the group' }).click();
     await page.locator('.grc-reading .grc-reading-text').waitFor();
+    assert.match(await page.locator('.grc-welcome').innerText(), /Welcome to Family/);
 
     // Today's reading opens beside the conversation, not in place of it.
     await page.locator('.grc-reading .btn.primary', { hasText: 'Read' }).click();
@@ -147,6 +148,8 @@ test('reading groups: start, invite, join, read and talk', { skip: !(await avail
   await t.test('the leader sees it, loves it, replies, and settles a report', async () => {
     s.who.now = 'owner';
     await page.goto(app.origin);
+    // A dot on the ribbon: a message waits.
+    await page.locator('.rib[data-command="groups"].has-dot').waitFor();
     await page.locator('.rib[data-command="groups"]').click();
     // No group open: today across them.
     const card = page.locator('.grc-today .grc-day-card', { hasText: 'Family' });
@@ -173,6 +176,7 @@ test('reading groups: start, invite, join, read and talk', { skip: !(await avail
     const mineReply = page.locator('.grc-msg.is-mine:not(.is-sending)', { hasText: 'Amen.' });
     await mineReply.locator('.grc-quoted').waitFor();
     assert.equal(await page.locator('.grc-row', { hasText: 'Family' }).locator('.grc-unread').count(), 0);
+    assert.equal(await page.locator('.rib[data-command="groups"].has-dot').count(), 0, 'seen: the dot goes');
 
     // Held at the top: her message, then a verse from the reading.
     await page.locator('.grc-msg:not(.is-mine)').first().locator('.grc-text').click();
@@ -207,6 +211,40 @@ test('reading groups: start, invite, join, read and talk', { skip: !(await avail
     await page.locator('.popover.menu .menu-item[data-id="helper"]').click();
     await page.locator('.grc-person', { hasText: 'Cing Niang' }).locator('.gr-tag.is-helper').waitFor();
     await shot(page, 'groups-people');
+  });
+
+  await t.test('a prayer request, for the leaders only; prayed for, and answered', async () => {
+    s.who.now = 'cing';
+    await page.goto(app.origin);
+    await page.locator('.rib[data-command="groups"]').click();
+    await page.locator('.grc-row', { hasText: 'Family' }).click();
+    await page.locator('.grc-plus').click();
+    await page.locator('.popover.menu .menu-item[data-id="prayer"]').click();
+    await page.locator('.grc-pending.is-prayer').waitFor();
+    assert.equal(await page.locator('.grc-input').getAttribute('placeholder'), 'What should we pray for?');
+    await page.locator('.grc-ptoggle', { hasText: 'Leaders only' }).click();
+    assert.equal(await page.locator('.grc-ptoggle', { hasText: 'Leaders only' }).getAttribute('aria-pressed'), 'true');
+    await page.locator('.grc-input').fill('Pray for my exams next week.');
+    await page.locator('.grc-send').click();
+    const mineCard = page.locator('.grc-msg.is-mine:not(.is-sending) .grc-prayer', { hasText: 'my exams' });
+    await mineCard.waitFor();
+    assert.match(await mineCard.innerText(), /Leaders only/);
+    await shot(page, 'groups-prayer-ask');
+
+    s.who.now = 'owner';
+    await page.goto(app.origin);
+    await page.locator('.rib[data-command="groups"]').click();
+    await page.locator('.grc-row', { hasText: 'Family' }).click();
+    const card = page.locator('.grc-prayer', { hasText: 'my exams' });
+    await card.waitFor();
+    await card.locator('.grc-prayed').click();
+    await card.locator('.grc-prayed.is-on', { hasText: 'I prayed' }).waitFor();
+    assert.match(await card.innerText(), /1 praying/);
+    await card.locator('.grc-link', { hasText: 'Answered' }).click();
+    await page.locator('.grc-prayer.is-answered', { hasText: 'my exams' }).waitFor();
+    await page.locator('.grc-head .grc-who').click();
+    await page.locator('.grc-answered-list summary', { hasText: '1 answered' }).waitFor();
+    await shot(page, 'groups-prayer');
   });
 });
 

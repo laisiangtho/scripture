@@ -300,6 +300,9 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
       seen: (id, upto) => send(`/api/groups/${id}/seen`, { upto }),
       write: (id, data) => send(`/api/groups/${id}/posts`, data),
       react: (id, pid, kind, on) => send(`/api/groups/${id}/posts/${pid}/react`, { kind, on }),
+      /** The latest prayer requests the member may see. */
+      prayers: (id) => call(`/api/groups/${id}/posts?kind=prayer`),
+      answered: (id, pid, answered) => send(`/api/groups/${id}/posts/${pid}/answered`, { answered }),
       removePost: (id, pid) => send(`/api/groups/${id}/posts/${pid}/remove`),
       report: (id, pid, reason) => send(`/api/groups/${id}/posts/${pid}/report`, { reason }),
       reports: (id) => call(`/api/groups/${id}/reports`),

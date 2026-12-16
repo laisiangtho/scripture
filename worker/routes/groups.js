@@ -25,7 +25,10 @@
  *   GET  /api/groups/{id}/posts               the latest messages, oldest of them first
  *   GET  /api/groups/{id}/posts?after={pid}   the messages since that one
  *   GET  /api/groups/{id}/posts?before={pid}  the page before that one
- *   POST /api/groups/{id}/posts               { body, parent?, verse? { book, chapter, verse, to?, translation, quote } }
+ *   GET  /api/groups/{id}/posts?kind=prayer   the latest prayer requests
+ *   POST /api/groups/{id}/posts               { body, parent?, verse? { book, chapter, verse, to?, translation, quote },
+ *                                               prayer?, private? (leaders only), nameless? }  as the group allows
+ *   POST /api/groups/{id}/posts/{pid}/answered { answered }   a prayer request: the one who asked, leader, helpers
  *   POST /api/groups/{id}/seen                { upto }  the messages read, for the unread count
  *   POST /api/groups/{id}/posts/{pid}/react   { kind: love | prayed, on }
  *   POST /api/groups/{id}/posts/{pid}/remove  its writer, the leader or a helper
@@ -73,12 +76,20 @@ const ID = /^[1-9]\d{0,9}$/;
  */
 export async function groupAccess(env, member) {
   const setting = await getSetting(env, 'groups.enabled');
-  if (setting === 'off') return { use: false, start: false };
-  if (setting === 'everyone') return { use: true, start: true };
-  const staff = atLeast(member.role, 'admin');
-  if (staff) return { use: true, start: true };
-  const row = await env.APP.prepare("SELECT 1 AS n FROM group_members m JOIN groups g ON g.id = m.group_id WHERE m.user_id = ?1 AND m.status = 'active' AND g.status != 'closed' LIMIT 1").bind(member.id).first();
-  return { use: Boolean(row), start: false };
+  if (setting === 'off') return { use: false, start: false, unread: 0 };
+  // Messages others wrote since the member last looked, across their groups.
+  const row = await env.APP.prepare(
+    `SELECT count(DISTINCT m.group_id) AS groups,
+            (SELECT count(*) FROM group_posts p JOIN group_members x ON x.group_id = p.group_id AND x.user_id = ?1 AND x.status = 'active'
+               JOIN groups g2 ON g2.id = p.group_id AND g2.status != 'closed'
+             WHERE p.removed_at IS NULL AND p.id > x.seen_post AND p.user_id != ?1 AND p.seen_by = 'all'
+               AND NOT EXISTS (SELECT 1 FROM hidden_people h WHERE h.user_id = ?1 AND h.hidden_id = p.user_id)) AS unread
+     FROM group_members m JOIN groups g ON g.id = m.group_id
+     WHERE m.user_id = ?1 AND m.status = 'active' AND g.status != 'closed'`,
+  ).bind(member.id).first();
+  const unread = Number(row?.unread ?? 0);
+  if (setting === 'everyone' || atLeast(member.role, 'admin')) return { use: true, start: true, unread };
+  return { use: Number(row?.groups ?? 0) > 0, start: false, unread };
 }
 
 /**
@@ -118,6 +129,7 @@ export async function groups(request, env, actor, parts) {
     if (rest.length === 1 && method === 'POST') return write(request, env, actor, group);
     if (ID.test(sub ?? '') && rest.length === 3 && method === 'POST') {
       if (deed === 'react') return react(request, env, actor, group, Number(sub));
+      if (deed === 'answered') return answered(request, env, actor, group, Number(sub));
       if (deed === 'remove') return removePost(env, actor, group, Number(sub));
       if (deed === 'report') return report(request, env, actor, group, Number(sub));
     }
@@ -202,8 +214,10 @@ async function mine(request, env, actor) {
     `SELECT g.id, g.name, g.about, g.lang, g.visibility, g.status, g.status_note, g.plan, g.pin, m.role,
             (SELECT 1 FROM group_reads r WHERE r.group_id = g.id AND r.user_id = ?1 AND r.day = ?2) AS read_today,
             (SELECT count(*) FROM group_members x WHERE x.group_id = g.id AND x.status = 'active') AS people,
-            (SELECT count(*) FROM group_posts p WHERE p.group_id = g.id AND p.removed_at IS NULL AND p.id > m.seen_post AND p.user_id != ?1 AND p.seen_by = 'all') AS unread,
-            l.id AS last_id, l.body AS last_body, l.created_at AS last_at, lu.name AS last_name, l.user_id = ?1 AS last_mine
+            (SELECT count(*) FROM group_posts p WHERE p.group_id = g.id AND p.removed_at IS NULL AND p.id > m.seen_post AND p.user_id != ?1 AND p.seen_by = 'all'
+               AND NOT EXISTS (SELECT 1 FROM hidden_people h WHERE h.user_id = ?1 AND h.hidden_id = p.user_id)) AS unread,
+            l.id AS last_id, l.body AS last_body, l.created_at AS last_at, l.user_id = ?1 AS last_mine,
+            CASE WHEN l.nameless = 1 AND l.user_id != ?1 AND m.role = 'member' THEN NULL ELSE lu.name END AS last_name
      FROM group_members m JOIN groups g ON g.id = m.group_id
      LEFT JOIN group_posts l ON l.id = (SELECT max(p.id) FROM group_posts p WHERE p.group_id = g.id AND p.removed_at IS NULL AND (p.seen_by = 'all' OR p.user_id = ?1))
      LEFT JOIN users lu ON lu.id = l.user_id
@@ -239,22 +253,25 @@ async function pinOf(env, actor, gid, held) {
   const saved = JSON.parse(held);
   if (saved.verse) return { kind: 'verse', verse: saved.verse };
   const row = await env.APP.prepare(
-    `SELECT p.id, p.body, p.created_at, p.book, p.chapter, p.verse, p.verse_to, p.translation, p.quote, u.id AS uid, u.name, u.avatar_url
+    `SELECT p.id, p.body, p.created_at, p.book, p.chapter, p.verse, p.verse_to, p.translation, p.quote, p.nameless, p.kind, u.id AS uid, u.name, u.avatar_url
      FROM group_posts p LEFT JOIN users u ON u.id = p.user_id
      WHERE p.id = ?1 AND p.group_id = ?2 AND p.removed_at IS NULL AND p.seen_by = 'all'
        AND NOT EXISTS (SELECT 1 FROM hidden_people h WHERE h.user_id = ?3 AND h.hidden_id = p.user_id)`,
   ).bind(saved.post, gid, actor.id).first();
   if (!row) return null;
   return {
-    kind: 'post', id: row.id, body: row.body, created_at: row.created_at,
-    by: row.uid ? { id: row.uid, name: row.name, avatar_url: row.avatar_url } : null,
+    kind: 'post', id: row.id, body: row.body, created_at: row.created_at, prayer: row.kind === 'prayer',
+    by: row.uid && !row.nameless ? { id: row.uid, name: row.name, avatar_url: row.avatar_url } : null,
     verse: row.book ? { book: row.book, chapter: row.chapter, verse: row.verse, to: row.verse_to, translation: row.translation, quote: row.quote } : null,
   };
 }
 
 /** A group's row as the app reads it: the plan parsed. */
 function shape(row) {
-  return { ...row, plan: row.plan ? JSON.parse(row.plan) : null };
+  const out = { ...row, plan: row.plan ? JSON.parse(row.plan) : null };
+  if ('prayer_private' in row) out.prayer_private = Boolean(row.prayer_private);
+  if ('prayer_nameless' in row) out.prayer_nameless = Boolean(row.prayer_nameless);
+  return out;
 }
 
 /** @param {Request} request @param {GroupsEnv} env @param {Member} actor */
@@ -275,8 +292,14 @@ async function start(request, env, actor) {
  * @param {Record<string, unknown>} data @param {boolean} creating
  */
 function details(data, creating) {
-  /** @type {{ name?: string, about?: string|null, lang?: string|null, plan?: string|null }} */
+  /** @type {{ name?: string, about?: string|null, lang?: string|null, plan?: string|null, prayer_private?: number, prayer_nameless?: number }} */
   const out = {};
+  // Whether a prayer request may be for the leader and helpers only, or go without a name.
+  for (const key of ['prayer_private', 'prayer_nameless']) {
+    if (data[key] === undefined) continue;
+    if (typeof data[key] !== 'boolean') throw new AppError('bad_request', `${key} is true or false`);
+    out[key] = data[key] ? 1 : 0;
+  }
   if (creating || data.name !== undefined) {
     const name = typeof data.name === 'string' ? data.name.normalize('NFC').replace(/\s+/g, ' ').trim() : '';
     if (!name) throw new AppError('bad_request', 'Give the group a name.');
@@ -404,7 +427,7 @@ async function change(request, env, actor, group) {
   mustBeActive(group);
   const fields = details(await bodyOf(request), false);
   const keys = Object.keys(fields);
-  if (!keys.length) throw new AppError('bad_request', 'Nothing to change: name, about, lang or plan.');
+  if (!keys.length) throw new AppError('bad_request', 'Nothing to change: name, about, lang, plan, prayer_private or prayer_nameless.');
   await env.APP.prepare(`UPDATE groups SET ${keys.map((k, i) => `${k} = ?${i + 2}`).join(', ')} WHERE id = ?1`).bind(group.id, ...keys.map((k) => fields[k])).run();
   return show(new Request('https://x/'), env, actor, await held(env, actor, group.id));
 }
@@ -546,15 +569,18 @@ async function posts(request, env, actor, group) {
   const before = url.searchParams.get('before');
   if (after !== null && !ID.test(after)) throw new AppError('bad_request', 'after is the number of the last message held');
   if (before !== null && !ID.test(before)) throw new AppError('bad_request', 'before is the number of the first message held');
+  const kind = url.searchParams.get('kind');
+  if (kind !== null && kind !== 'prayer') throw new AppError('bad_request', 'kind is prayer');
   const lead = leads(group) ? 1 : 0;
+  // Requests for the leaders only: theirs, their writer's, and the answers to them for their writer.
   const seen = `p.removed_at IS NULL AND (p.user_id IS NULL OR p.user_id = ?2 OR p.user_id NOT IN (SELECT hidden_id FROM hidden_people WHERE user_id = ?2))
-                AND (p.seen_by = 'all' OR p.user_id = ?2 OR ?3 = 1)`;
-  const where = after !== null ? 'p.id > ?4' : before !== null ? 'p.id < ?4' : '?4 = 0';
+                AND (p.seen_by = 'all' OR p.user_id = ?2 OR ?3 = 1 OR q.user_id = ?2)`;
+  const where = `${after !== null ? 'p.id > ?4' : before !== null ? 'p.id < ?4' : '?4 = 0'}${kind ? " AND p.kind = 'prayer'" : ''}`;
   const order = after !== null ? 'ASC' : 'DESC';
   const { results } = await env.APP.prepare(
     `SELECT p.id, p.parent_id, p.kind, p.created_at, p.body, p.book, p.chapter, p.verse, p.verse_to, p.translation, p.quote, p.seen_by, p.nameless, p.answered_at,
             p.user_id, u.name, u.avatar_url,
-            q.body AS parent_body, qu.name AS parent_name, q.removed_at AS parent_removed,
+            q.body AS parent_body, qu.name AS parent_name, q.removed_at AS parent_removed, q.nameless AS parent_nameless, q.user_id AS parent_user,
             (SELECT count(*) FROM group_reactions r WHERE r.post_id = p.id AND r.kind = 'love') AS loves,
             (SELECT count(*) FROM group_reactions r WHERE r.post_id = p.id AND r.kind = 'prayed') AS prayed,
             (SELECT group_concat(r.kind) FROM group_reactions r WHERE r.post_id = p.id AND r.user_id = ?2) AS mine_kinds
@@ -572,7 +598,11 @@ async function posts(request, env, actor, group) {
     return {
       id: p.id, kind: p.kind, created_at: p.created_at, body: p.body,
       verse: p.book ? { book: p.book, chapter: p.chapter, verse: p.verse, to: p.verse_to, translation: p.translation, quote: p.quote } : null,
-      parent: p.parent_id ? { id: p.parent_id, name: p.parent_name ?? null, body: p.parent_removed ? null : String(p.parent_body ?? '').slice(0, 140) } : null,
+      parent: p.parent_id ? {
+        id: p.parent_id,
+        name: p.parent_nameless && p.parent_user !== actor.id && !lead ? null : p.parent_name ?? null,
+        body: p.parent_removed ? null : String(p.parent_body ?? '').slice(0, 140),
+      } : null,
       seen_by: p.seen_by, nameless: Boolean(p.nameless), answered_at: p.answered_at,
       reactions: { love: Number(p.loves), prayed: Number(p.prayed) },
       reacted: { love: mineKinds.includes('love'), prayed: mineKinds.includes('prayed') },
@@ -602,20 +632,32 @@ async function write(request, env, actor, group) {
   const text = typeof data.body === 'string' ? data.body.normalize('NFC').trim() : '';
   if (!text) throw new AppError('bad_request', 'Write something first.');
   if (text.length > POST_MAX) throw new AppError('bad_request', `That is too long: at most ${POST_MAX} characters.`);
+  for (const key of ['prayer', 'private', 'nameless']) {
+    if (data[key] !== undefined && typeof data[key] !== 'boolean') throw new AppError('bad_request', `${key} is true or false`);
+  }
+  const prayer = data.prayer === true;
+  if ((data.private || data.nameless) && !prayer) throw new AppError('bad_request', 'Only a prayer request is for the leaders only, or without a name.');
+  if (data.private && !group.prayer_private) throw new AppError('forbidden', 'This group keeps no requests for the leaders only.');
+  if (data.nameless && !group.prayer_nameless) throw new AppError('forbidden', 'This group has no requests without a name.');
   let parent = null;
+  let seenBy = prayer && data.private ? 'leaders' : 'all';
   if (data.parent !== undefined) {
+    if (prayer) throw new AppError('bad_request', 'A prayer request is a message of its own, not an answer.');
     if (!Number.isInteger(data.parent)) throw new AppError('bad_request', 'parent is the number of the post answered');
-    const row = await env.APP.prepare('SELECT id FROM group_posts WHERE id = ?1 AND group_id = ?2 AND removed_at IS NULL').bind(data.parent, group.id).first();
-    if (!row) throw new AppError('not_found', 'The message answered is no longer there.');
-    // A reply quotes the message it answers, in the one conversation.
+    const row = await env.APP.prepare('SELECT id, seen_by, user_id FROM group_posts WHERE id = ?1 AND group_id = ?2 AND removed_at IS NULL').bind(data.parent, group.id).first();
+    if (!row || (row.seen_by !== 'all' && row.user_id !== actor.id && !leads(group))) throw new AppError('not_found', 'The message answered is no longer there.');
+    // A reply quotes the message it answers, in the one conversation; an
+    // answer to a request for the leaders only is for them (and its writer) too.
     parent = row.id;
+    if (row.seen_by === 'leaders') seenBy = 'leaders';
   }
   const verse = verseOf(data.verse);
   const row = /** @type {{ id: number }} */ (await env.APP.prepare(
-    `INSERT INTO group_posts (group_id, user_id, kind, parent_id, body, book, chapter, verse, verse_to, translation, quote)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) RETURNING id`,
-  ).bind(group.id, actor.id, parent ? 'reply' : 'thought', parent, text,
-    verse?.book ?? null, verse?.chapter ?? null, verse?.verse ?? null, verse?.to ?? null, verse?.translation ?? null, verse?.quote ?? null).first());
+    `INSERT INTO group_posts (group_id, user_id, kind, parent_id, body, book, chapter, verse, verse_to, translation, quote, seen_by, nameless)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13) RETURNING id`,
+  ).bind(group.id, actor.id, prayer ? 'prayer' : parent ? 'reply' : 'thought', parent, text,
+    verse?.book ?? null, verse?.chapter ?? null, verse?.verse ?? null, verse?.to ?? null, verse?.translation ?? null, verse?.quote ?? null,
+    seenBy, prayer && data.nameless ? 1 : 0).first());
   // What the member wrote they have read.
   await env.APP.prepare('UPDATE group_members SET seen_post = max(seen_post, ?3) WHERE group_id = ?1 AND user_id = ?2').bind(group.id, actor.id, row.id).run();
   return json({ id: row.id }, NO_STORE);
@@ -651,6 +693,20 @@ async function react(request, env, actor, group, pid) {
   await env.APP.prepare(on
     ? 'INSERT OR IGNORE INTO group_reactions (post_id, user_id, kind) VALUES (?1, ?2, ?3)'
     : 'DELETE FROM group_reactions WHERE post_id = ?1 AND user_id = ?2 AND kind = ?3').bind(pid, actor.id, kind).run();
+  return json({ ok: true }, NO_STORE);
+}
+
+/**
+ * A prayer request answered, or not after all: by the one who asked, or the leader or a helper.
+ * @param {Request} request @param {GroupsEnv} env @param {Member} actor @param {Held} group @param {number} pid
+ */
+async function answered(request, env, actor, group, pid) {
+  const post = await env.APP.prepare("SELECT id, user_id, kind FROM group_posts WHERE id = ?1 AND group_id = ?2 AND removed_at IS NULL").bind(pid, group.id).first();
+  if (!post || post.kind !== 'prayer') throw new AppError('not_found', 'That prayer request is no longer there.');
+  if (post.user_id !== actor.id && !leads(group)) throw new AppError('forbidden', 'Only the one who asked, the leader or a helper marks a request answered.');
+  const { answered: on } = await bodyOf(request);
+  if (typeof on !== 'boolean') throw new AppError('bad_request', 'answered is true or false');
+  await env.APP.prepare(`UPDATE group_posts SET answered_at = ${on ? 'unixepoch()' : 'NULL'} WHERE id = ?1`).bind(pid).run();
   return json({ ok: true }, NO_STORE);
 }
 

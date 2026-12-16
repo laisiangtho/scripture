@@ -83,6 +83,28 @@ person (their messages are left out for the one who hid them, in every group).
 A member writes at most 60 messages an hour. Unread is counted from the last
 message each member has seen.
 
+## Prayer requests
+
+A prayer request is a message of its own kind (from the box's +, or Ask for
+prayer in the group's info), drawn as a warm card: I'll pray / I prayed (the
+`prayed` reaction) with how many pray, and Answered, marked by the one who
+asked or the leader or a helper (`answered_at`), after which the card turns
+green. Where the group allows (its leader's or helpers' choice in the info's
+Prayer card):
+
+- **For the leaders only** (`seen_by = 'leaders'`; allowed by default): the
+  leader and helpers see it, and its writer; an answer to it stays with them.
+  It is never pinned.
+- **Without a name** (`nameless`; off by default): the others see "Someone in
+  the group", in the card and in any reply quoting it; the leader and helpers
+  see who.
+
+The info's Prayer card lists the requests still open and, folded, those
+answered (`GET /posts?kind=prayer`).
+
+The ribbon's Groups button carries a dot while messages wait in any group
+(`/api/me` → `groups.unread`), and the phone's More counts them.
+
 ## What a group reads
 
 A list of readings: each a chapter, chapters, or some verses of one chapter,
@@ -99,7 +121,7 @@ books with how much a day) still read as they did.
    the conversation with the reading beside it, reactions, answers, report
    and hide. **Built.**
 2. Prayer requests: I prayed, answered, for the leader and helpers only, and
-   without a name where the group allows.
+   without a name where the group allows. **Built.**
 3. Open and ask-to-join groups, Find a group, the Workspace's review of
    groups and its reports.
 4. Corrections to the texts, reviewed in the Workspace; never a change to the

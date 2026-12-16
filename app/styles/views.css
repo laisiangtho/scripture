@@ -3115,3 +3115,59 @@ body[data-phone] .grc-list-head .grc-bar-title, body[data-phone] .grc-list-head 
 .grc-stood { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; margin: 0 0 2px; color: var(--text-muted); font-size: 13px; }
 .grc-stood svg { width: 15px; height: 15px; color: var(--accent-2); flex: none; }
 .grc.is-narrow .grc-faces small { display: none; }
+/* Prayer requests: their own card in the conversation, warm; green once answered. */
+.grc { --pray: #c98b2b; --answered: var(--c-green, #2e9d55); }
+.grc-msg.is-prayer-msg { margin-top: 12px; margin-bottom: 4px; padding-inline-start: 40px; }
+.grc-msg.is-prayer-msg.is-mine { padding-inline-start: 0; padding-inline-end: 0; }
+.grc-prayer {
+  width: min(520px, 100%); box-sizing: border-box; padding: 12px 14px 8px; border-radius: 16px;
+  background: linear-gradient(165deg, color-mix(in srgb, var(--pray) 14%, var(--bg-secondary)), var(--bg-secondary) 70%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pray) 30%, var(--border));
+}
+.grc-prayer.is-answered {
+  background: linear-gradient(165deg, color-mix(in srgb, var(--answered) 14%, var(--bg-secondary)), var(--bg-secondary) 70%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--answered) 32%, var(--border));
+}
+.grc-prayer-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.grc-prayer-ic { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; flex: none; font-size: 15px; background: color-mix(in srgb, var(--pray) 22%, transparent); }
+.grc-prayer.is-answered .grc-prayer-ic { background: var(--answered); color: #fff; }
+.grc-prayer-ic svg { width: 15px; height: 15px; stroke-width: 2.5; }
+.grc-prayer-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.grc-prayer-who b { font: 650 12.5px var(--font-ui); letter-spacing: .03em; color: color-mix(in srgb, var(--pray) 75%, var(--text-normal)); }
+.grc-prayer.is-answered .grc-prayer-who b { color: var(--answered); }
+.grc-prayer-who small { color: var(--text-faint); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grc-ptag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 99px; background: var(--base-10, var(--bg-hover)); color: var(--text-muted); font: 600 11px var(--font-ui); }
+.grc-ptag svg { width: 11px; height: 11px; }
+.grc-prayer .grc-text { font-size: 15px; }
+.grc-answered { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; color: var(--answered); font: 600 12.5px var(--font-ui); }
+.grc-answered svg { width: 13px; height: 13px; stroke-width: 2.5; }
+.grc-prayer-foot { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--pray) 18%, var(--border)); }
+.grc-prayer-foot .spacer { flex: 1; }
+.grc-prayed { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 12px; border-radius: 99px; font: 600 13px var(--font-ui); color: var(--text-normal); background: var(--bg-primary); box-shadow: inset 0 0 0 1px var(--border); }
+.grc-prayed:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pray) 50%, var(--border)); }
+.grc-prayed.is-on { background: color-mix(in srgb, var(--pray) 22%, var(--bg-primary)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pray) 55%, transparent); }
+.grc-prayed-n { color: var(--text-muted); font-size: 12.5px; }
+.grc-link { padding: 4px 8px; border-radius: 8px; color: var(--text-muted); font: 550 12.5px var(--font-ui); }
+.grc-link:hover { color: var(--text-normal); background: var(--base-10, var(--bg-hover)); }
+.grc-pending.is-prayer { border-inline-start-color: var(--pray); background: color-mix(in srgb, var(--pray) 12%, var(--bg-secondary)); align-items: flex-start; }
+.grc-pending.is-prayer .grc-prayer-ic { width: 26px; height: 26px; font-size: 13px; }
+.grc-ptoggles { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.grc-ptoggles:empty { display: none; }
+.grc-ptoggle { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 6px; border-radius: 99px; background: var(--bg-primary); box-shadow: inset 0 0 0 1px var(--border); color: var(--text-muted); font: 550 12px var(--font-ui); }
+.grc-ptoggle-box { display: grid; place-items: center; width: 15px; height: 15px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--text-faint); }
+.grc-ptoggle[aria-pressed="true"] { color: var(--text-normal); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pray) 55%, transparent); }
+.grc-ptoggle[aria-pressed="true"] .grc-ptoggle-box { background: var(--pray); box-shadow: none; color: #fff; }
+.grc-ptoggle-box svg { width: 11px; height: 11px; stroke-width: 3; }
+.grc-prayer-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.grc-prayer-list button { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 6px 8px 6px 10px; border-radius: 8px; border-inline-start: 2px solid var(--pray); text-align: start; color: var(--text-normal); font-size: 13.5px; }
+.grc-prayer-list.is-answered button { border-inline-start-color: var(--answered); color: var(--text-muted); }
+.grc-prayer-list button:hover { background: var(--base-10, var(--bg-hover)); }
+.grc-prayer-list span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.grc-prayer-list small { color: var(--text-faint); font-size: 11.5px; }
+.grc-answered-list summary, .grc-allows summary { cursor: pointer; color: var(--text-muted); font: 600 12.5px var(--font-ui); padding: 4px 0; }
+.grc-allows[open] { display: flex; flex-direction: column; gap: 8px; }
+.grc-allow { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.grc-allow input { margin-top: 3px; accent-color: var(--accent); }
+.grc-allow span { display: flex; flex-direction: column; }
+.grc-allow b { font-size: 13.5px; font-weight: 600; }
+.grc-allow small { color: var(--text-faint); font-size: 12px; }

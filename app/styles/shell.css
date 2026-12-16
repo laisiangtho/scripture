@@ -1886,3 +1886,9 @@ body.has-drawer .scrim-mobile{opacity:1;pointer-events:auto}
 /* A command that cannot work on the text on screen (reading aloud with no voice for its language). */
 .rib.is-unready { color: var(--text-faint); }
 .rib.is-unready svg { opacity: .55; }
+/* Something waits behind a ribbon command (new messages in a group). */
+.rib.has-dot { position: relative; }
+.rib.has-dot::after {
+  content: ''; position: absolute; top: 6px; inset-inline-end: 6px; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 0 2px var(--bg-secondary);
+}

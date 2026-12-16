@@ -996,6 +996,9 @@ export function createChrome(root, ctx) {
    *   icon      a glyph for right now: a pause bar while it is playing
    *   title     what pressing it would do now, for the tooltip
    *   progress  0…1, drawn as a ring round the button
+   *   dot       something waits there (new messages in a group): a small dot
+   *
+   * An answer without `on` is lit when the page it opens is the one open.
    *
    * The richer answer exists because reading aloud is the one command whose
    * state is a process. A button that looks identical whether it is idle,
@@ -1003,7 +1006,9 @@ export function createChrome(root, ctx) {
    */
   function paintRibButton(button, command, said) {
     const state = said && typeof said === 'object' ? said : { on: Boolean(said) };
+    if (state.on === undefined) state.on = command.opens ? command.opens === openDocId : false;
     button.classList.toggle('is-active', Boolean(state.on));
+    button.classList.toggle('has-dot', Boolean(state.dot));
     // It cannot do its work here (reading aloud with no voice for the
     // language): dimmed, and the tooltip says why. Pressing it still says so.
     button.classList.toggle('is-unready', Boolean(state.unready));

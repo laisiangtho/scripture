@@ -586,7 +586,12 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     const doc = registry.getDoc('groups');
     const groups = ctx.account?.member?.groups;
     if (!doc || !(groups?.use || groups?.start)) return null;
-    return row({ glyph: doc.icon, title: doc.title, onclick: () => openFrom('more', () => workspace.openDoc('groups')) });
+    const unread = groups.unread ?? 0;
+    return row({
+      glyph: doc.icon, title: doc.title,
+      value: unread ? h('span', { class: 'wk-badge' }, unread > 99 ? '99+' : String(unread)) : '',
+      onclick: () => openFrom('more', () => workspace.openDoc('groups')),
+    });
   }
 
   /** Under the member, for admins and owners: the Workspace, with the Inbox's unread count. */
