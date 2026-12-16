@@ -2,8 +2,9 @@
  * Reading groups in the browser, against the site's own Worker code over an
  * in-memory database (test/d1.js): an owner starts a private group with a
  * plan, makes an invite link; a member joins by it, marks the day read and
- * shares a verse from the reading; replies, love, a report the leader acts
- * on, and the people's places. The page is the same on the desktop and on a
+ * shares a verse from the reading; replies, love, a report about the leader
+ * that reaches the site, the people's places, a prayer request, and the group
+ * opened to people who ask: listed by the site, found, asked and let in. The page is the same on the desktop and on a
  * phone; the phone reaches it from More.
  */
 import assert from 'node:assert/strict';
@@ -24,10 +25,15 @@ async function site(page) {
   const ids = {
     owner: await memberFor(env, 'google', { id: 'g-owner', name: 'Khen', email: 'owner@example.com', avatar: null }, null),
     cing: await memberFor(env, 'google', { id: 'g-cing', name: 'Cing Niang', email: 'cing@example.com', avatar: null }, null),
+    mang: await memberFor(env, 'google', { id: 'g-mang', name: 'Mang Pau', email: 'mang@example.com', avatar: null }, null),
   };
   env.APP.raw.exec(`UPDATE users SET role = 'owner' WHERE id = ${ids.owner}`);
   env.APP.raw.exec(`INSERT INTO settings (key, value) VALUES ('groups.enabled', '"chosen"')`);
-  const cookies = { owner: (await startSession(env, ids.owner)).split(';')[0], cing: (await startSession(env, ids.cing)).split(';')[0] };
+  const cookies = {
+    owner: (await startSession(env, ids.owner)).split(';')[0],
+    cing: (await startSession(env, ids.cing)).split(';')[0],
+    mang: (await startSession(env, ids.mang)).split(';')[0],
+  };
   const who = { now: 'owner' };
   await page.context().route(/\/api\//, async (route) => {
     const request = route.request();
@@ -200,11 +206,10 @@ test('reading groups: start, invite, join, read and talk', { skip: !(await avail
       if (!r.ok) throw new Error(await r.text());
     }, [gid, pid]);
     s.who.now = 'owner';
+    // A report about the leader goes to the site's team, not to the leader (the Workspace, below).
     await page.locator('.grc-head .grc-who').click();
-    await page.locator('.gr-report').waitFor();
-    assert.match(await page.locator('.gr-report').innerText(), /Testing reports/);
-    await page.locator('.gr-report .btn', { hasText: 'Keep it' }).click();
-    await page.waitForFunction(() => !document.querySelector('.gr-report'));
+    await page.locator('.grc-info .grc-person').first().waitFor();
+    assert.equal(await page.locator('.gr-report').count(), 0);
 
     // The people: Cing made a helper.
     await page.locator('.grc-person', { hasText: 'Cing Niang' }).locator('.grc-icon').click();
@@ -245,6 +250,56 @@ test('reading groups: start, invite, join, read and talk', { skip: !(await avail
     await page.locator('.grc-head .grc-who').click();
     await page.locator('.grc-answered-list summary', { hasText: '1 answered' }).waitFor();
     await shot(page, 'groups-prayer');
+  });
+
+  await t.test('opened to anyone who asks: the site lists it, someone finds it and is let in', async () => {
+    s.env.APP.raw.exec(`UPDATE settings SET value = '"everyone"' WHERE key = 'groups.enabled'`);
+    // The leader opens it to people who ask.
+    await page.locator('.grc-info .gr-seg button', { hasText: 'Asks to join' }).click();
+    await page.locator('.grc-info small.is-waiting').waitFor();
+
+    // The Workspace: it waits to be looked at; listed.
+    await page.evaluate(() => localStorage.setItem('laisiangtho:workspace:section', 'groups'));
+    await page.goto(app.origin);
+    await page.locator('.rib[data-command="workspace"]').click();
+    const row = page.locator('.wk-groups tr', { hasText: 'Family' });
+    await row.locator('.wk-tag.is-waiting').waitFor();
+    // The report about the leader, passed on to the site.
+    const passed = page.locator('.wk-greport', { hasText: 'Testing reports' });
+    assert.match(await passed.innerText(), /Leader/);
+    await shot(page, 'groups-workspace');
+    await row.locator('.wk-more-btn').click();
+    await page.locator('.popover.menu .menu-item[data-id="list"]').click();
+    await page.locator('.wk-groups tr', { hasText: 'Family' }).locator('.wk-tag.is-listed').waitFor();
+    await page.locator('.wk-greport .btn', { hasText: 'Keep it' }).click();
+    await page.waitForFunction(() => !document.querySelector('.wk-greport'));
+
+    // Someone in no group finds it, and asks.
+    s.who.now = 'mang';
+    await page.goto(app.origin);
+    await page.locator('.rib[data-command="groups"]').click();
+    await page.locator('.grc-none .btn', { hasText: 'Find a group' }).click();
+    const card = page.locator('.grc-found', { hasText: 'Family' });
+    await card.waitFor();
+    assert.match(await card.innerText(), /2 people · led by Khen/);
+    await shot(page, 'groups-find');
+    await card.locator('.btn.primary', { hasText: 'Ask to join' }).click();
+    await page.locator('.grc-found .btn', { hasText: 'Asked' }).waitFor();
+
+    // The leader sees who asks, and lets them in.
+    s.who.now = 'owner';
+    await page.goto(app.origin);
+    await page.locator('.rib[data-command="groups"]').click();
+    await page.locator('.grc-row', { hasText: 'Family' }).locator('.grc-chip.is-asking', { hasText: '1 asking to join' }).waitFor();
+    await page.locator('.grc-row', { hasText: 'Family' }).click();
+    await page.locator('.grc-head .grc-who').click();
+    await page.locator('.grc-info-card.is-asking', { hasText: 'Mang Pau' }).locator('.btn.primary', { hasText: 'Let in' }).click();
+    await page.locator('.grc-person', { hasText: 'Mang Pau' }).waitFor();
+
+    s.who.now = 'mang';
+    await page.goto(app.origin);
+    await page.locator('.rib[data-command="groups"]').click();
+    await page.locator('.grc-row', { hasText: 'Family' }).waitFor();
   });
 });
 

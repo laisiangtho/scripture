@@ -12,6 +12,9 @@
  *             read, answer (a member reads the answer in the app), note,
  *             mark, delete; a visitor is answered by email, if they left one
  *   Members   levels and suspension (worker/routes/members.js)
+ *   Groups    reading groups: open ones to list in Find a group, pausing one
+ *             with a reason, reports passed on (worker/routes/groupsreview.js);
+ *             there while reading groups are switched on
  *   Settings  the site's switches, owners only (worker/lib/settings.js)
  *   Tools     the command lines for the Run workflow (features/tools/page.js)
  *
@@ -32,13 +35,14 @@ import { openMenu } from '../../shell/menu.js';
 import { L, currentLocale, locales, when as dates } from '../../shell/i18n.js';
 import { saveText } from '../../services/transfer.js';
 import { toolsPane } from '../tools/page.js';
+import { groupArt } from '../groups/art.js';
 
 const MAY = new Set(['admin', 'owner']);
 const ROLES = ['member', 'admin', 'owner'];
 const STATES = ['new', 'read', 'replied', 'done'];
 /** The section open last, per device. */
 const KEY = 'laisiangtho:workspace:section';
-const SECTION_ICON = { overview: 'graph', inbox: 'mail', members: 'people', settings: 'settings', tools: 'wrench' };
+const SECTION_ICON = { overview: 'graph', inbox: 'mail', members: 'people', groups: 'book-open', settings: 'settings', tools: 'wrench' };
 /** The Inbox list's width, dragged, per device. */
 const LIST_KEY = 'laisiangtho:workspace:list-width';
 const LIST_WIDTH = { min: 280, normal: 360, max: 720 };
@@ -137,6 +141,7 @@ export default {
         { id: 'overview', group: null, label: L('ws.overview'), draw: drawOverview },
         { id: 'inbox', group: 'people', label: L('ws.inbox'), draw: drawInbox, count: () => account.member?.unread ?? 0 },
         { id: 'members', group: 'people', label: L('acct.members'), draw: drawMembers },
+        ...(account.member?.groups?.review ? [{ id: 'groups', group: 'people', label: L('doc.groups'), draw: drawGroups, count: groupsWaiting }] : []),
         ...(role === 'owner' ? [{ id: 'settings', group: 'site', label: L('acct.siteSettings'), draw: drawSettings }] : []),
         { id: 'tools', group: 'site', label: L('ws.tools'), draw: (el) => fill(el, h('div', { class: 'wk-plain wk-wide' }, toolsPane())) },
       ];
@@ -984,6 +989,119 @@ export default {
       }
 
       paintStates(null);
+      load();
+    }
+
+    // ------------------------------------------------------------ groups
+
+    /** Open groups to look at, and reports passed on. */
+    function groupsWaiting() {
+      const r = account.member?.groups?.review;
+      return r ? r.groups + r.reports : 0;
+    }
+
+    /**
+     * Reading groups as the site looks after them: reports passed on at the
+     * top, then every group, those waiting to be listed first.
+     */
+    function drawGroups(el, tools, end, foot) {
+      const groupsApi = account.groups;
+      let filter = 'all';
+      const filters = h('div', { class: 'wk-period wk-levels', role: 'group', 'aria-label': L('ws.groupsShow') });
+      fill(tools, filters);
+      fill(end);
+      const fresh = updated(end, () => load());
+      const reportsBox = h('section', { class: 'wk-greports', hidden: true });
+      const rows = h('tbody');
+      fill(el, h('div', { class: 'wk-table-wrap' }, reportsBox,
+        h('table', { class: 'wk-table wk-groups' },
+          h('thead', {}, h('tr', {}, ['name', 'leader', 'people', 'posts', 'active'].map((k) => h('th', { scope: 'col', class: `wk-col-g${k}` }, L(`ws.gcol.${k}`))),
+            h('th', { scope: 'col', class: 'wk-col-act', 'aria-label': L('ws.col.act') }))),
+          rows)));
+      let all = [];
+      const act = async (fn) => {
+        try { await fn(); } catch (err) { shell.notify(err.message, 'error'); }
+        load();
+      };
+      function paint() {
+        const counts = {
+          all: all.length,
+          waiting: all.filter((g) => g.waiting).length,
+          listed: all.filter((g) => g.listed_at).length,
+          paused: all.filter((g) => g.status === 'paused').length,
+        };
+        fill(filters, ['all', 'waiting', 'listed', 'paused'].map((k) => h('button', {
+          type: 'button', 'aria-pressed': String(k === filter), onclick: () => { filter = k; paint(); },
+        }, L(`ws.gfilter.${k}`), h('span', { class: 'wk-count' }, nf(counts[k])))));
+        const shown = all.filter((g) => filter === 'all' || (filter === 'waiting' ? g.waiting : filter === 'listed' ? g.listed_at : g.status === 'paused'));
+        fill(rows, shown.length ? shown.map(groupRow) : h('tr', {}, h('td', { colspan: '6', class: 'acct-note wk-empty' }, L('ws.noGroups'))));
+        say(foot, L('ws.groupsFoot', { n: counts.all, listed: nf(counts.listed), waiting: nf(counts.waiting) }));
+      }
+      function groupRow(g) {
+        const tags = [
+          g.waiting ? h('span', { class: 'wk-tag is-waiting' }, L('ws.gwaiting')) : null,
+          g.listed_at ? h('span', { class: 'wk-tag is-listed' }, L('ws.glisted')) : null,
+          g.status === 'paused' ? h('span', { class: 'wk-tag is-suspended', title: g.status_note ?? '' }, L('ws.gpaused')) : null,
+          g.reports ? h('span', { class: 'wk-tag is-suspended' }, L('ws.gnReports', { n: g.reports })) : null,
+        ];
+        const menu = [{ kind: 'head', title: g.name }];
+        if (g.visibility !== 'private') {
+          menu.push(g.listed_at
+            ? { id: 'unlist', title: L('ws.gunlist'), icon: 'eye', run: () => act(() => groupsApi.decide(g.id, { listed: false })) }
+            : { id: 'list', title: L('ws.glist'), icon: 'check', run: () => act(() => groupsApi.decide(g.id, { listed: true })) });
+          if (g.waiting) menu.push({ id: 'leave', title: L('ws.gleaveUnlisted'), icon: 'x', run: () => act(() => groupsApi.decide(g.id, { listed: false })) });
+        }
+        menu.push(g.status === 'paused'
+          ? { id: 'resume', title: L('ws.gresume'), icon: 'undo', run: () => act(() => groupsApi.decide(g.id, { status: 'active' })) }
+          : { id: 'pause', title: `${L('ws.gpause')}…`, icon: 'x', run: async () => {
+            const answer = await shell.form({
+              title: L('ws.gpauseTitle', { name: g.name }), lede: L('ws.gpauseLede'), confirm: L('ws.gpause'),
+              fields: [{ id: 'note', label: L('ws.gpauseWhy'), type: 'text' }],
+            });
+            if (!answer) return;
+            if (!answer.note?.trim()) { shell.notify(L('ws.gpauseWhyFirst'), 'error'); return; }
+            act(() => groupsApi.decide(g.id, { status: 'paused', note: answer.note.trim() }));
+          } });
+        const mark = h('span', { class: 'wk-gmark', 'aria-hidden': 'true' }, groupArt(g.name));
+        const line = [L(`ws.gvis.${g.visibility}`), g.status === 'paused' ? g.status_note : g.about].filter(Boolean).join(' · ');
+        return h('tr', { class: g.status === 'paused' ? 'is-suspended' : '', dataset: { group: g.id } },
+          h('td', { class: 'wk-col-name wk-col-gname' }, h('span', { class: 'wk-who' }, mark,
+            h('span', { class: 'wk-who-text' }, h('b', {}, g.name), h('span', { class: 'acct-sub wk-line' }, line)), ...tags)),
+          h('td', { class: 'wk-col-gleader' }, g.leader ?? '—'),
+          h('td', { class: 'wk-col-gpeople' }, nf(g.people)),
+          h('td', { class: 'wk-col-gposts' }, nf(g.posts)),
+          h('td', { class: 'wk-col-gactive', title: g.active_at ? dates.dateTime(g.active_at * 1000) : '' }, g.active_at ? dates.ago(g.active_at * 1000) : '—'),
+          h('td', { class: 'wk-col-act' }, h('button', {
+            class: 'wk-icon-btn wk-more-btn', type: 'button', 'aria-haspopup': 'menu', title: L('ws.groupMore', { name: g.name }), 'aria-label': L('ws.groupMore', { name: g.name }),
+            onclick: (e) => openMenu(e.currentTarget, menu),
+          }, icon('more'))));
+      }
+      function paintReports(reports) {
+        reportsBox.hidden = !reports.length;
+        fill(reportsBox, h('h2', {}, L('ws.passedTitle'), h('span', { class: 'wk-count' }, nf(reports.length))),
+          h('div', { class: 'wk-greport-list' }, reports.map((r) => h('article', { class: 'wk-greport' },
+            h('header', {}, h('b', {}, r.group_name), ' · ', r.writer ?? L('gr.someone'),
+              r.writer_role === 'leader' ? h('span', { class: 'wk-tag is-owner' }, L('gr.role.leader')) : null,
+              h('small', {}, dates.ago(r.created_at * 1000))),
+            h('p', { class: 'wk-greport-body', dir: 'auto' }, r.body),
+            h('p', { class: 'wk-greport-why' }, L('gr.nReports', { n: r.reports }), ': ', r.reasons.join(' · ')),
+            h('div', { class: 'wk-greport-acts' },
+              h('button', { type: 'button', class: 'btn small', onclick: () => act(() => groupsApi.settlePassed(r.post_id, 'keep')) }, L('gr.keep')),
+              h('button', { type: 'button', class: 'btn small danger', onclick: () => act(() => groupsApi.settlePassed(r.post_id, 'remove')) }, L('gr.removePost')))))));
+      }
+      async function load() {
+        let data;
+        let passed;
+        try {
+          [data, passed] = await Promise.all([groupsApi.review(), groupsApi.passedReports()]);
+        } catch (err) { fill(rows, h('tr', {}, h('td', { colspan: '6', class: 'acct-note' }, err.message))); return; }
+        all = data.groups;
+        fresh();
+        // The menu's count follows what was just seen.
+        if (account.member?.groups) { account.member.groups.review = data.waiting; badge(); }
+        paintReports(passed.reports);
+        paint();
+      }
       load();
     }
 

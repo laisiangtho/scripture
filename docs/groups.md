@@ -7,7 +7,7 @@ step.
 
 | Part | Where |
 |---|---|
-| Tables | `assets/db/migrations/0007_groups.sql`, `0008_group_chat.sql` (what each member has seen), `0009_group_pin.sql` (what is held at the top) |
+| Tables | `assets/db/migrations/0007_groups.sql`, `0008_group_chat.sql` (what each member has seen), `0009_group_pin.sql` (what is held at the top), `0010_group_review.sql` (when the site looked at a group) |
 | Routes | `worker/routes/groups.js` (`/api/groups…`, `/api/hidden…`) |
 | The plan as a rule | `app/core/groupplan.js` |
 | The page | `app/features/groups` (doc `groups`; on the website `/?g={code}` for an invite) |
@@ -105,6 +105,32 @@ answered (`GET /posts?kind=prayer`).
 The ribbon's Groups button carries a dot while messages wait in any group
 (`/api/me` → `groups.unread`), and the phone's More counts them.
 
+## Opening a group
+
+The leader chooses who may join, in the group's info: **Private** (an invite
+link), **Asks to join** (the leader or a helper lets each one in), or
+**Anyone can join**. An open or asking group works at once for the people in
+it, and shows in **Find a group** only once an owner or admin has looked at
+it: Workspace › Groups lists it as *To look at*, with List in Find a group,
+or Looked at: leave unlisted. Made private again, it leaves Find a group,
+and waits again if opened later.
+
+Find a group (the search button over the list) shows the listed groups, the
+most people first, searched by name and description: Join, or Ask to join
+(then Asked, which takes the asking back). Someone asking shows in the group's
+info for the leader and helpers (Let in, Not now) and as "N asking to join"
+in the list. In the site setting *chosen*, Find a group is for those already
+in a group; with *everyone*, for any member.
+
+**The site's part** (Workspace › Groups, owners and admins; worker/routes/
+groupsreview.js): every group but the closed ones, those to look at first;
+list or unlist; pause with a reason the group's people read (nothing can be
+posted or changed meanwhile), or let it go on; and **reports passed on**:
+those a leader or helper passes on (Pass on, beside Keep it and Remove), and
+every report about a leader's own message, which skips the group. Keep it, or
+Remove the post. The Workspace's menu counts what waits (`/api/me` →
+`groups.review`).
+
 ## What a group reads
 
 A list of readings: each a chapter, chapters, or some verses of one chapter,
@@ -123,7 +149,7 @@ books with how much a day) still read as they did.
 2. Prayer requests: I prayed, answered, for the leader and helpers only, and
    without a name where the group allows. **Built.**
 3. Open and ask-to-join groups, Find a group, the Workspace's review of
-   groups and its reports.
+   groups and its reports. **Built.**
 4. Corrections to the texts, reviewed in the Workspace; never a change to the
    text in the app: an accepted one goes to the translation's source for its
    next published update.
@@ -136,5 +162,5 @@ prayer visibility, reports passed on), so those steps add screens.
 ## Before the public stores
 
 Store review asks for a way to report and to block people where members see
-each other's posts: Report and Hide are in step 1. Open groups wait for the
+each other's posts: Report and Hide are in step 1. Open groups have the
 Workspace's reports (step 3).

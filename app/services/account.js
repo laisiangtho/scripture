@@ -300,6 +300,17 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
       seen: (id, upto) => send(`/api/groups/${id}/seen`, { upto }),
       write: (id, data) => send(`/api/groups/${id}/posts`, data),
       react: (id, pid, kind, on) => send(`/api/groups/${id}/posts/${pid}/react`, { kind, on }),
+      /** Groups listed in Find a group, matching `q` if given. */
+      find: (q) => call(`/api/groups/find${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+      listed: (id) => call(`/api/groups/open/${id}`),
+      /** Join an open group, or ask to join one that asks; `withdraw` takes the asking back. */
+      joinOpen: (id, withdraw = false) => send(`/api/groups/open/${id}`, withdraw ? { withdraw: true } : {}),
+      letIn: (id, uid, yes) => send(`/api/groups/${id}/asking/${uid}`, { let: yes }),
+      /** Owners and admins: the groups, deciding on one, and reports passed on. */
+      review: () => call('/api/groups/review'),
+      decide: (id, data) => send(`/api/groups/review/${id}`, data),
+      passedReports: () => call('/api/groups/review/reports'),
+      settlePassed: (pid, action) => send(`/api/groups/review/reports/${pid}`, { action }),
       /** The latest prayer requests the member may see. */
       prayers: (id) => call(`/api/groups/${id}/posts?kind=prayer`),
       answered: (id, pid, answered) => send(`/api/groups/${id}/posts/${pid}/answered`, { answered }),

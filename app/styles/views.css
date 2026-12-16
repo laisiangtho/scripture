@@ -3171,3 +3171,57 @@ body[data-phone] .grc-list-head .grc-bar-title, body[data-phone] .grc-list-head 
 .grc-allow span { display: flex; flex-direction: column; }
 .grc-allow b { font-size: 13.5px; font-weight: 600; }
 .grc-allow small { color: var(--text-faint); font-size: 12px; }
+/* Workspace › Groups: each group's mark, what waits on it, reports passed on. */
+.wk-gmark { display: block; width: 32px; height: 32px; border-radius: 10px; overflow: hidden; flex: none; }
+.wk-gmark .grc-art-letter { fill: #fff; font: 700 21px var(--font-ui); }
+.wk-tag.is-waiting { background: color-mix(in srgb, var(--c-yellow, #d9a400) 18%, transparent); color: var(--c-yellow, #b98a00); }
+.wk-tag.is-listed { background: color-mix(in srgb, var(--c-green, #2e9d55) 16%, transparent); color: var(--c-green, #2e9d55); }
+.wk-greports { margin: 16px 16px 8px; padding: 14px 16px; border-radius: 14px; background: color-mix(in srgb, var(--c-red, #e5484d) 6%, var(--bg-secondary)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-red, #e5484d) 25%, var(--border)); }
+.wk-greports[hidden] { display: none; }
+.wk-greports h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: var(--fs-ui-m); }
+.wk-greport-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 10px; }
+.wk-greport { padding: 12px; border-radius: 12px; background: var(--bg-primary); box-shadow: inset 0 0 0 1px var(--border); display: flex; flex-direction: column; gap: 6px; }
+.wk-greport header { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; color: var(--text-muted); }
+.wk-greport header b { color: var(--text-normal); }
+.wk-greport header small { margin-inline-start: auto; color: var(--text-faint); }
+.wk-greport-body { margin: 0; font-size: 14px; line-height: 1.5; white-space: pre-wrap; }
+.wk-greport-why { margin: 0; font-size: 12.5px; color: var(--text-muted); }
+.wk-greport-acts { display: flex; gap: 6px; justify-content: flex-end; }
+.wk-groups .wk-line { display: block; max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.wk-groups .wk-tag { display: inline-block; flex: none; padding: 3px 9px; border-radius: 99px; font: 600 12px var(--font-ui); background: var(--bg-hover); color: var(--text-muted); }
+.wk-groups .wk-tag.is-suspended { background: color-mix(in srgb, var(--c-red, #e5484d) 15%, transparent); color: var(--c-red, #e5484d); }
+.wk-groups .wk-tag.is-waiting { background: color-mix(in srgb, var(--c-yellow, #d9a400) 18%, transparent); color: var(--c-yellow, #b98a00); }
+.wk-groups .wk-tag.is-listed { background: color-mix(in srgb, var(--c-green, #2e9d55) 16%, transparent); color: var(--c-green, #2e9d55); }
+.wk-groups .wk-who { gap: 10px; flex-wrap: wrap; }
+.wk-greport .wk-tag { display: inline-block; padding: 2px 8px; border-radius: 99px; font: 600 11px var(--font-ui); }
+@container (max-width: 520px) {
+  .wk-groups tr { display: flex !important; align-items: center; }
+  .wk-groups td.wk-col-name { flex: 1; min-width: 0; }
+  .wk-groups td.wk-col-act { display: block; padding-inline-end: 10px; }
+}
+/* Find a group: open groups, where the conversation goes. */
+.grc-find { flex: 1; overflow-y: auto; padding: 32px 28px 40px; }
+.grc-find-head { max-width: 760px; margin: 0 auto 20px; }
+.grc-find-head h2 { margin: 0 0 4px; font-size: 26px; letter-spacing: -.01em; }
+.grc-find-head p { margin: 0 0 14px; color: var(--text-muted); }
+.grc-find-search { display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 12px; background: var(--bg-secondary); box-shadow: inset 0 0 0 1px var(--border); }
+.grc-find-search:focus-within { box-shadow: inset 0 0 0 1px var(--accent-line); }
+.grc-find-search svg { width: 16px; height: 16px; color: var(--text-faint); flex: none; }
+.groups .grc-find-search input { border: 0; background: transparent; padding: 10px 0; }
+.grc-find-cards { max-width: 760px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; align-items: start; }
+.grc-find-none { grid-column: 1 / -1; text-align: center; color: var(--text-muted); padding: 24px; }
+.grc-found { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: var(--bg-secondary); box-shadow: inset 0 0 0 1px var(--border); }
+.grc-found-head { display: flex; align-items: center; gap: 12px; }
+.grc-found-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.grc-found-name b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grc-found-name small { color: var(--text-muted); font-size: 12.5px; }
+.grc-found-about { margin: 0; color: var(--text-normal); font-size: 14px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.grc-found-foot { display: flex; align-items: center; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
+.grc-found-foot .grc-chip { margin: 0; }
+.grc-found-foot .spacer { flex: 1; }
+.grc-chip.is-quiet { background: var(--base-10, var(--bg-hover)); color: var(--text-muted); }
+.grc-chip.is-asking { background: color-mix(in srgb, var(--c-yellow, #d9a400) 18%, transparent); color: var(--c-yellow, #b98a00); }
+.grc-let { display: flex; gap: 6px; flex: none; }
+.grc-info-card.is-asking { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-yellow, #d9a400) 40%, var(--border)); }
+.grc-info-card small.is-waiting { color: var(--c-yellow, #b98a00); }
+.groups .grc-find-search input { flex: 1; min-width: 0; }

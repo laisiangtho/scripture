@@ -76,6 +76,8 @@ export default {
     let poller = null;
     let lister = null;
     let narrow = false;
+    /** Find a group is open where the conversation goes. */
+    let finding = false;
 
     // ---- the parts drawn on their own
     const root = h('div', { class: 'grc' });
@@ -190,7 +192,7 @@ export default {
       root.classList.toggle('is-narrow', narrow);
       const settings = state.get();
       root.classList.toggle('is-tight', !narrow && Boolean(side) && width < settings.groupsListWidth + settings.groupsSideWidth + CHAT_LEAST);
-      root.dataset.show = !open ? 'list' : side ? 'side' : 'conv';
+      root.dataset.show = finding ? 'conv' : !open ? 'list' : side ? 'side' : 'conv';
       root.dataset.side = side ?? '';
       sideEl.hidden = !side;
     }
@@ -216,7 +218,7 @@ export default {
       canStart = got.start;
       noteUnread();
       drawList();
-      if (!open) drawNoGroup();
+      if (!open && !finding) drawNoGroup();
     }
 
     function drawList() {
@@ -224,6 +226,7 @@ export default {
         h('h1', { class: 'grc-bar-title' }, L('doc.groups')),
         mine.length ? h('span', { class: 'grc-bar-n' }, String(mine.length)) : null,
         h('span', { class: 'spacer' }),
+        h('button', { type: 'button', class: 'grc-tool', 'aria-label': L('gr.find'), title: L('gr.find'), 'aria-pressed': String(finding), onclick: () => findGroups() }, icon('search')),
         canStart ? h('button', { type: 'button', class: 'grc-tool', 'aria-label': L('gr.newGroup'), title: L('gr.newGroup'), onclick: () => newGroup() }, icon('plus')) : null);
       const rows = mine.map((g) => {
         const at = g.plan ? planDay(g.plan, category, today()) : null;
@@ -236,11 +239,82 @@ export default {
           h('span', { class: 'grc-row-text' },
             h('span', { class: 'grc-row-top' }, h('b', {}, g.name), g.last ? h('small', {}, shortTime(g.last.at)) : null),
             h('span', { class: 'grc-row-last' }, g.last ? `${g.last.mine ? L('gr.you') : g.last.name ?? L('gr.someone')}: ${g.last.body}` : L('gr.noMessages')),
-            reading ? h('span', { class: `grc-chip${g.read ? ' is-read' : ''}`, title: g.read ? L('gr.readIt') : '' }, icon(g.read ? 'check' : 'book'), L('gr.todayIs', { passage: reading })) : null),
+            reading ? h('span', { class: `grc-chip${g.read ? ' is-read' : ''}`, title: g.read ? L('gr.readIt') : '' }, icon(g.read ? 'check' : 'book'), L('gr.todayIs', { passage: reading })) : null,
+            g.asking ? h('span', { class: 'grc-chip is-asking' }, icon('people'), L('gr.nAsking', { n: g.asking })) : null),
           g.unread ? h('span', { class: 'grc-unread' }, g.unread > 99 ? '99+' : String(g.unread)) : null);
       });
       fill(listEl, head, mine.length ? h('div', { class: 'grc-rows' }, rows)
-        : h('div', { class: 'grc-none' }, h('p', {}, L('gr.none')), h('p', { class: 'gr-faint' }, canStart ? L('gr.noneStart') : L('gr.noneAsk'))));
+        : h('div', { class: 'grc-none' }, h('p', {}, L('gr.none')), h('p', { class: 'gr-faint' }, canStart ? L('gr.noneStart') : L('gr.noneAsk')),
+          h('button', { type: 'button', class: 'btn small', onclick: () => findGroups() }, icon('search'), L('gr.find'))));
+    }
+
+    // ------------------------------------------------------------ Find a group
+
+    /**
+     * Groups anyone may join, or ask to: listed by the site's team. Drawn
+     * where the conversation goes; a group joined opens.
+     */
+    function findGroups(q = '') {
+      finding = true;
+      open = null; side = null;
+      clearInterval(poller);
+      const search = h('input', { type: 'search', class: 'grc-find-q', value: q, placeholder: L('gr.findPh'), 'aria-label': L('gr.findPh') });
+      const results = h('div', { class: 'grc-find-cards', 'aria-live': 'polite' });
+      const head = h('header', { class: 'grc-bar' },
+        narrow ? h('button', { type: 'button', class: 'grc-tool', 'aria-label': L('doc.groups'), onclick: () => { finding = false; drawList(); drawNoGroup(); } }, icon('chev-back')) : null,
+        h('b', { class: 'grc-bar-title' }, L('gr.find')),
+        h('span', { class: 'spacer' }),
+        narrow ? null : h('button', { type: 'button', class: 'grc-tool', 'aria-label': L('cmd.close'), title: L('cmd.close'), onclick: () => { finding = false; drawList(); drawNoGroup(); } }, icon('x')));
+      fill(convEl, head, h('div', { class: 'grc-find' },
+        h('div', { class: 'grc-find-head' }, h('h2', {}, L('gr.findTitle')), h('p', {}, L('gr.findLede')),
+          h('label', { class: 'grc-find-search' }, icon('search'), search)),
+        results));
+      drawList();
+      layout();
+      let timer = 0;
+      const load = async () => {
+        const got = await api.find(search.value.trim()).catch((err) => { fill(results, empty(err.message)); return null; });
+        if (!got) return;
+        fill(results, got.groups.length ? got.groups.map(foundCard) : h('div', { class: 'grc-find-none' }, h('p', {}, search.value.trim() ? L('gr.findNone') : L('gr.findEmpty'))));
+      };
+      search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 250); });
+      load();
+      if (!narrow) requestAnimationFrame(() => search.focus());
+    }
+
+    function foundCard(g) {
+      const at = g.plan ? planDay(g.plan, category, today()) : null;
+      const reading = at && !at.rest && !at.before && at.keys.length ? passageOf(at) : null;
+      const button = g.member
+        ? h('button', { type: 'button', class: 'btn small', onclick: () => { finding = false; openGroup(g.id); } }, L('gr.openGroup'))
+        : g.asked
+          ? h('button', { type: 'button', class: 'btn small', title: L('gr.takeBack'), onclick: async () => { if (await attempt(() => api.joinOpen(g.id, true))) { g.asked = false; card.replaceWith(foundCard(g)); } } }, icon('check'), L('gr.asked'))
+          : h('button', {
+            type: 'button', class: 'btn small primary',
+            onclick: async () => {
+              const done = await attempt(() => api.joinOpen(g.id));
+              if (!done) return;
+              if (done.status === 'active') {
+                finding = false;
+                await account.refresh();
+                await loadList();
+                openGroup(g.id);
+              } else {
+                g.asked = true;
+                card.replaceWith(foundCard(g));
+                shell.notify(L('gr.askedNote', { name: g.name }));
+              }
+            },
+          }, g.visibility === 'open' ? L('gr.join') : L('gr.askToJoin'));
+      const card = h('article', { class: 'grc-found', dataset: { group: g.id } },
+        h('div', { class: 'grc-found-head' }, mark(g.name),
+          h('span', { class: 'grc-found-name' }, h('b', {}, g.name),
+            h('small', {}, [L('gr.nPeople', { n: g.people }), g.leader ? L('gr.ledBy', { name: g.leader }) : null].filter(Boolean).join(' · ')))),
+        g.about ? h('p', { class: 'grc-found-about', dir: 'auto' }, g.about) : null,
+        h('div', { class: 'grc-found-foot' },
+          reading ? h('span', { class: 'grc-chip' }, icon('book'), L('gr.todayIs', { passage: reading })) : h('span', { class: 'grc-chip is-quiet' }, g.visibility === 'open' ? L('gr.vis.open') : L('gr.vis.ask')),
+          h('span', { class: 'spacer' }), button));
+      return card;
     }
 
     function drawNoGroup() {
@@ -315,11 +389,12 @@ export default {
     // ------------------------------------------------------------ a group
 
     async function openGroup(id, { quiet = false } = {}) {
+      finding = false;
       clearInterval(poller);
       const shown = await attempt(() => api.get(id, today(), weekDays()[0]));
       if (!shown) { open = null; drawNoGroup(); return; }
       const sameGroup = open?.id === id;
-      open = { id, group: shown.group, people: shown.people };
+      open = { id, group: shown.group, people: shown.people, asking: shown.asking ?? [] };
       if (!sameGroup) { side = null; replyTo = null; readingDay = null; chat = { posts: [], more: false }; }
       const got = await attempt(() => api.posts(id));
       if (!got) return;
@@ -1049,9 +1124,11 @@ export default {
         sideHead(L('gr.info')),
         h('div', { class: 'grc-info-top' }, mark(g.name, 'big'), h('b', {}, g.name),
           g.about ? h('p', {}, g.about) : null,
-          h('small', {}, L('gr.private'), ' · ', L('gr.nPeople', { n: open.people.length }))),
+          h('small', {}, L(`gr.vis.${g.visibility}`), ' · ', L('gr.nPeople', { n: open.people.length }))),
         readingCard,
+        open.asking?.length ? askingCard() : null,
         prayerCard(),
+        leads() ? joinCard() : null,
         leads() ? inviteCard() : null,
         h('div', { class: 'grc-info-card' }, h('span', { class: 'gr-label' }, L('gr.nPeople', { n: open.people.length })), people),
         h('div', { class: 'grc-info-acts' },
@@ -1060,6 +1137,54 @@ export default {
           h('button', { type: 'button', class: 'grc-act is-danger', onclick: () => leaveGroup() }, icon('logout'), L('gr.leave'))));
       fill(sideEl, box);
       if (leads() && g.reports) reportsInto(box);
+    }
+
+    /** Who waits to be let in: the leader and helpers let each one in, or not. */
+    function askingCard() {
+      return h('div', { class: 'grc-info-card is-asking' },
+        h('span', { class: 'gr-label' }, L('gr.nAsking', { n: open.asking.length })),
+        h('ul', { class: 'grc-people' }, open.asking.map((p) => h('li', { class: 'grc-person', dataset: { asking: p.id } },
+          avatar(p, 'acct-avatar small'),
+          h('span', {}, h('b', {}, p.name), h('small', {}, L('gr.askedWhen', { when: dates.ago(p.asked_at * 1000) }))),
+          h('span', { class: 'grc-let' },
+            h('button', { type: 'button', class: 'btn small', onclick: () => letIn(p, false) }, L('gr.notNow')),
+            h('button', { type: 'button', class: 'btn small primary', onclick: () => letIn(p, true) }, L('gr.letIn')))))));
+    }
+
+    async function letIn(p, yes) {
+      if (!await attempt(() => api.letIn(open.id, p.id, yes))) return;
+      if (yes) shell.notify(L('gr.letInDone', { name: p.name }));
+      const row = mine.find((g) => g.id === open.id);
+      if (row) { row.asking = Math.max(0, (row.asking ?? 1) - 1); drawList(); }
+      refreshGroup();
+    }
+
+    /**
+     * Who may join: private (by an invite link), open (anyone, from Find a
+     * group) or asking (the leader or a helper lets each one in). The leader
+     * chooses; an open group shows in Find a group once the site has looked.
+     */
+    function joinCard() {
+      const g = open.group;
+      const isLeader = g.role === 'leader';
+      const choose = async (visibility) => {
+        if (visibility === g.visibility) return;
+        const done = await attempt(() => api.change(open.id, { visibility }));
+        if (!done) return;
+        open.group = done.group;
+        drawInfo();
+      };
+      const note = g.visibility === 'private' ? L('gr.visNote.private')
+        : g.status === 'paused' ? L('gr.pausedNote')
+          : g.listed ? L('gr.visNote.listed') : L('gr.visNote.waiting');
+      return h('div', { class: 'grc-info-card' },
+        h('span', { class: 'gr-label' }, L('gr.whoJoins')),
+        isLeader
+          ? h('div', { class: 'gr-seg', role: 'group', 'aria-label': L('gr.whoJoins') }, ['private', 'ask', 'open'].map((v) => h('button', {
+            type: 'button', 'aria-pressed': String(g.visibility === v), onclick: () => choose(v),
+          }, L(`gr.vis.${v}`))))
+          : h('p', {}, L(`gr.vis.${g.visibility}`)),
+        h('small', { class: `gr-faint${g.visibility !== 'private' && !g.listed ? ' is-waiting' : ''}` }, note));
     }
 
     /** The requests still open, those answered, and (leading) what the group allows. */
@@ -1156,6 +1281,7 @@ export default {
             h('small', { class: 'gr-faint' }, L('gr.nReports', { n: r.reports }), ': ', r.reasons.join(' · ')),
             h('div', { class: 'gr-actions' },
               h('button', { type: 'button', class: 'btn small', onclick: async () => { if (await attempt(() => api.settle(open.id, r.post_id, 'keep'))) refreshGroup(); } }, L('gr.keep')),
+              h('button', { type: 'button', class: 'btn small', title: L('gr.passOnNote'), onclick: async () => { if (await attempt(() => api.settle(open.id, r.post_id, 'pass'))) { shell.notify(L('gr.passedOn')); refreshGroup(); } } }, L('gr.passOn')),
               h('button', { type: 'button', class: 'btn small danger', onclick: async () => { if (await attempt(() => api.settle(open.id, r.post_id, 'remove'))) { chat.posts = chat.posts.filter((q) => q.id !== r.post_id); convEl.querySelector(`.grc-msg[data-post="${r.post_id}"]`)?.remove(); refreshGroup(); } } }, L('gr.removePost')))));
         }
       }).catch((err) => card.append(h('p', { class: 'gr-faint' }, err.message)));
@@ -1167,6 +1293,7 @@ export default {
       if (!shown) return;
       open.group = shown.group;
       open.people = shown.people;
+      open.asking = shown.asking ?? [];
       drawTop();
       const head = convEl.querySelector('.grc-who small');
       if (head) head.textContent = `${L('gr.nPeople', { n: open.people.length })} · ${L(`gr.role.${open.group.role}`)}`;

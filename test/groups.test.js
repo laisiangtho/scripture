@@ -48,7 +48,7 @@ test('off by default: the site says so, and /api/me says they are not open', asy
 
 test('chosen: owners start groups; the people they invite take part, and nobody else', async () => {
   const { as, ids } = await site('chosen');
-  assert.deepEqual((await as('owner').get('/api/me')).body.member.groups, { use: true, start: true, unread: 0 });
+  assert.deepEqual((await as('owner').get('/api/me')).body.member.groups, { use: true, start: true, unread: 0, review: { groups: 0, reports: 0 } });
   assert.deepEqual((await as('ana').get('/api/me')).body.member.groups, { use: false, start: false, unread: 0 });
   assert.equal((await as('ana').post('/api/groups', { name: 'Mine' })).status, 403, 'a member does not start one');
 
@@ -341,4 +341,75 @@ test('prayer requests: for everyone, for the leaders only, or without a name, as
   assert.equal(prayers[0].reactions.prayed, 2);
   assert.ok(prayers[0].answered_at > 0);
   assert.equal((await as('ben').get(`/api/groups/${gid}/posts?kind=thought`)).status, 400);
+});
+
+test('open groups: listed once the site looked, joined, or asked and let in', async () => {
+  const { as, ids, gid } = await four();
+  // Only the leader opens it; open, it waits for the site's team, and is not found yet.
+  assert.equal((await as('ana').post(`/api/groups/${gid}`, { visibility: 'open' })).status, 403);
+  assert.equal((await as('owner').post(`/api/groups/${gid}`, { visibility: 'shared' })).status, 400);
+  assert.equal((await as('owner').post(`/api/groups/${gid}`, { visibility: 'ask', about: 'Psalms on Tuesdays' })).status, 200);
+  assert.deepEqual((await as('out').get('/api/groups/find')).body.groups, []);
+  assert.equal((await as('out').get(`/api/groups/open/${gid}`)).status, 404);
+  assert.deepEqual((await as('owner').get('/api/me')).body.member.groups.review, { groups: 1, reports: 0 });
+
+  // The site's team: only owners and admins.
+  assert.equal((await as('ana').get('/api/groups/review')).status, 403);
+  const listing = await as('owner').get('/api/groups/review');
+  assert.deepEqual(listing.body.groups.map((g) => [g.name, g.waiting, g.people, g.leader]), [['Tuesday', true, 4, 'Owner']]);
+  assert.equal((await as('owner').post(`/api/groups/review/${gid}`, { listed: true })).status, 200);
+  assert.deepEqual((await as('owner').get('/api/me')).body.member.groups.review, { groups: 0, reports: 0 });
+
+  // Found by name or description; asked to join, then let in.
+  const found = await as('out').get('/api/groups/find?q=psalm');
+  assert.deepEqual(found.body.groups.map((g) => [g.name, g.visibility, g.people, g.member, g.asked]), [['Tuesday', 'ask', 4, false, false]]);
+  assert.deepEqual((await as('out').get('/api/groups/find?q=100%')).body.groups, [], 'a % is a percent sign, not a wildcard');
+  assert.equal((await as('out').post(`/api/groups/open/${gid}`, {})).body.status, 'asked');
+  assert.equal((await as('out').get(`/api/groups/${gid}`)).status, 404, 'asked is not in');
+  assert.equal((await as('out').get('/api/groups/find')).body.groups[0].asked, true);
+  assert.equal((await as('ana').get('/api/groups')).body.groups[0].asking, 1, 'a helper sees who waits');
+  assert.equal((await as('ben').get('/api/groups')).body.groups[0].asking, 0);
+  const shown = await as('ana').get(`/api/groups/${gid}`);
+  assert.deepEqual(shown.body.asking.map((p) => p.name), ['Outsider']);
+  assert.equal(shown.body.group.listed, true);
+  assert.equal((await as('ben').post(`/api/groups/${gid}/asking/${ids.out}`, { let: true })).status, 403);
+  assert.equal((await as('ana').post(`/api/groups/${gid}/asking/${ids.out}`, { let: true })).status, 200);
+  assert.equal((await as('out').get(`/api/groups/${gid}`)).status, 200, 'let in');
+  assert.equal((await as('ana').post(`/api/groups/${gid}/asking/${ids.out}`, { let: true })).status, 404, 'no longer waiting');
+
+  // Open: anyone joins at once. Private again: gone from Find a group, and waits again when opened.
+  await as('owner').post(`/api/groups/${gid}`, { visibility: 'open' });
+  await as('out').post(`/api/groups/${gid}/leave`);
+  assert.equal((await as('out').post(`/api/groups/open/${gid}`, {})).body.status, 'active');
+  await as('owner').post(`/api/groups/${gid}`, { visibility: 'private' });
+  assert.equal((await as('out').get(`/api/groups/open/${gid}`)).status, 404);
+  assert.equal((await as('owner').post(`/api/groups/review/${gid}`, { listed: true })).status, 409, 'a private group is not listed');
+  await as('owner').post(`/api/groups/${gid}`, { visibility: 'open' });
+  assert.equal((await as('owner').get('/api/me')).body.member.groups.review.groups, 1);
+});
+
+test('the site looks after groups: pause with a reason, and reports passed on', async () => {
+  const { as, gid } = await four();
+  assert.equal((await as('owner').post(`/api/groups/review/${gid}`, { status: 'paused' })).status, 400, 'a reason is given');
+  assert.equal((await as('owner').post(`/api/groups/review/${gid}`, { status: 'paused', note: 'Looking into a report.' })).status, 200);
+  const paused = await as('ben').get(`/api/groups/${gid}`);
+  assert.deepEqual([paused.body.group.status, paused.body.group.status_note], ['paused', 'Looking into a report.']);
+  assert.equal((await as('ben').post(`/api/groups/${gid}/posts`, { body: 'Hello' })).status, 409);
+  await as('owner').post(`/api/groups/review/${gid}`, { status: 'active' });
+
+  // A report the helper passes on, and one about the leader, which goes straight to the site.
+  const bens = (await as('ben').post(`/api/groups/${gid}/posts`, { body: 'Something unkind.' })).body.id;
+  const leaders = (await as('owner').post(`/api/groups/${gid}/posts`, { body: 'Something odd.' })).body.id;
+  await as('cia').post(`/api/groups/${gid}/posts/${bens}/report`, { reason: 'Unkind' });
+  await as('cia').post(`/api/groups/${gid}/posts/${leaders}/report`, { reason: 'About the leader' });
+  assert.deepEqual((await as('ana').get(`/api/groups/${gid}/reports`)).body.reports.map((r) => r.post_id), [bens], 'the group sees only what it judges');
+  assert.equal((await as('ana').post(`/api/groups/${gid}/reports/${bens}`, { action: 'pass' })).status, 200);
+  assert.deepEqual((await as('ana').get(`/api/groups/${gid}/reports`)).body.reports, []);
+  const site = await as('owner').get('/api/groups/review/reports');
+  assert.deepEqual(site.body.reports.map((r) => [r.post_id, r.group_name, r.writer_role, r.reasons[0]]).sort(), [[bens, 'Tuesday', 'member', 'Unkind'], [leaders, 'Tuesday', 'leader', 'About the leader']].sort());
+  assert.equal((await as('ana').get('/api/groups/review/reports')).status, 403);
+  await as('owner').post(`/api/groups/review/reports/${leaders}`, { action: 'keep' });
+  await as('owner').post(`/api/groups/review/reports/${bens}`, { action: 'remove' });
+  assert.deepEqual((await as('owner').get('/api/groups/review/reports')).body.reports, []);
+  assert.equal((await as('cia').get(`/api/groups/${gid}/posts`)).body.posts.some((p) => p.id === bens), false, 'removed');
 });

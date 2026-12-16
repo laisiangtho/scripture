@@ -4,17 +4,23 @@
  *
  * Who may use them is the site's setting `groups.enabled`: off; chosen (owners
  * and admins start groups, and anyone they bring in by an invite link takes
- * part); everyone (any member starts and joins). This step has private groups
- * only: joined by an invite link. Open groups, prayer requests and reports
- * passed on to the site come in later steps; the tables already hold them.
+ * part); everyone (any member starts and joins). A group is private (joined
+ * by an invite link), open (listed in Find a group, anyone joins) or ask (listed;
+ * the leader or a helper lets each one in). An open or ask group is listed only
+ * once an owner or admin has looked at it (worker/routes/groupsreview.js).
  *
  *   GET  /api/groups                          the member's groups (?day=: whether each one's reading is read)
  *   POST /api/groups                          { name, about?, lang?, plan? }  start one
+ *   GET  /api/groups/find?q=                  groups listed in Find a group
+ *   GET  /api/groups/open/{id}                one of them
+ *   POST /api/groups/open/{id}                { withdraw? }  join it, ask to, or take the asking back
+ *   …    /api/groups/review…                  owners and admins (groupsreview.js)
  *   GET  /api/groups/join/{code}              what an invite link is for
  *   POST /api/groups/join/{code}              join by it
  *   GET  /api/groups/{id}                     the group: plan, pin, people, who has read (?day=),
  *                                             the days the member read (?from= to ?day=)
  *   POST /api/groups/{id}                     { name?, about?, lang?, plan? }   leader, helpers
+ *   POST /api/groups/{id}/asking/{uid}        { let }  let someone in who asked, or not: leader, helpers
  *   POST /api/groups/{id}/pin                 { pin: null | { post } | { verse } }  leader, helpers
  *   POST /api/groups/{id}/invite              { days }  a new link; the old one stops  leader, helpers
  *   POST /api/groups/{id}/read                { day, read }  the day's passage read
@@ -47,6 +53,7 @@ import { AppError } from '../lib/errors.js';
 import { body as bodyOf, json } from '../lib/http.js';
 import { atLeast } from '../lib/roles.js';
 import { getSetting } from '../lib/settings.js';
+import { review, waitingReview } from './groupsreview.js';
 
 export const NAME_MAX = 60;
 export const ABOUT_MAX = 500;
@@ -88,7 +95,9 @@ export async function groupAccess(env, member) {
      WHERE m.user_id = ?1 AND m.status = 'active' AND g.status != 'closed'`,
   ).bind(member.id).first();
   const unread = Number(row?.unread ?? 0);
-  if (setting === 'everyone' || atLeast(member.role, 'admin')) return { use: true, start: true, unread };
+  // Owners and admins: open groups to look at, and reports passed on to them.
+  if (atLeast(member.role, 'admin')) return { use: true, start: true, unread, review: await waitingReview(env) };
+  if (setting === 'everyone') return { use: true, start: true, unread };
   return { use: Number(row?.groups ?? 0) > 0, start: false, unread };
 }
 
@@ -102,6 +111,12 @@ export async function groups(request, env, actor, parts) {
   const { method } = request;
   if (parts.length === 1 && method === 'GET') return mine(request, env, actor);
   if (parts.length === 1 && method === 'POST') return start(request, env, actor);
+  if (parts[1] === 'find' && parts.length === 2 && method === 'GET') return find(request, env, actor);
+  if (parts[1] === 'open' && ID.test(parts[2] ?? '') && parts.length === 3) {
+    if (method === 'GET') return listedOne(env, actor, Number(parts[2]));
+    if (method === 'POST') return askToJoin(request, env, actor, Number(parts[2]));
+  }
+  if (parts[1] === 'review') return review(request, env, actor, parts.slice(2));
   if (parts[1] === 'join' && parts.length === 3 && CODE.test(parts[2])) {
     if (method === 'GET') return invited(env, actor, parts[2]);
     if (method === 'POST') return join(env, actor, parts[2]);
@@ -120,6 +135,7 @@ export async function groups(request, env, actor, parts) {
     if (what === 'seen') return seenUpto(request, env, actor, group);
     if (what === 'close') return close(env, group);
   }
+  if (what === 'asking' && ID.test(sub ?? '') && rest.length === 2 && method === 'POST') return letIn(request, env, actor, group, Number(sub));
   if (what === 'members' && ID.test(sub ?? '') && method === 'POST') {
     if (rest.length === 2) return setRole(request, env, actor, group, Number(sub));
     if (rest.length === 3 && deed === 'remove') return removeMember(env, actor, group, Number(sub));
@@ -214,6 +230,7 @@ async function mine(request, env, actor) {
     `SELECT g.id, g.name, g.about, g.lang, g.visibility, g.status, g.status_note, g.plan, g.pin, m.role,
             (SELECT 1 FROM group_reads r WHERE r.group_id = g.id AND r.user_id = ?1 AND r.day = ?2) AS read_today,
             (SELECT count(*) FROM group_members x WHERE x.group_id = g.id AND x.status = 'active') AS people,
+            CASE WHEN m.role = 'member' THEN 0 ELSE (SELECT count(*) FROM group_members a WHERE a.group_id = g.id AND a.status = 'asked') END AS asking,
             (SELECT count(*) FROM group_posts p WHERE p.group_id = g.id AND p.removed_at IS NULL AND p.id > m.seen_post AND p.user_id != ?1 AND p.seen_by = 'all'
                AND NOT EXISTS (SELECT 1 FROM hidden_people h WHERE h.user_id = ?1 AND h.hidden_id = p.user_id)) AS unread,
             l.id AS last_id, l.body AS last_body, l.created_at AS last_at, l.user_id = ?1 AS last_mine,
@@ -227,7 +244,7 @@ async function mine(request, env, actor) {
   const out = [];
   for (const { last_id: lid, last_body: body, last_at: at, last_name: name, last_mine: me, read_today: read, pin: held, ...row } of results) {
     out.push({
-      ...shape(row), unread: Number(row.unread),
+      ...shape(row), unread: Number(row.unread), asking: Number(row.asking),
       read: day ? Boolean(read) : null,
       pin: await pinOf(env, actor, row.id, held),
       last: lid ? { id: lid, body: String(body).slice(0, 140), at, name, mine: Boolean(me) } : null,
@@ -267,7 +284,7 @@ async function pinOf(env, actor, gid, held) {
 }
 
 /** A group's row as the app reads it: the plan parsed. */
-function shape(row) {
+export function shape(row) {
   const out = { ...row, plan: row.plan ? JSON.parse(row.plan) : null };
   if ('prayer_private' in row) out.prayer_private = Boolean(row.prayer_private);
   if ('prayer_nameless' in row) out.prayer_nameless = Boolean(row.prayer_nameless);
@@ -292,9 +309,13 @@ async function start(request, env, actor) {
  * @param {Record<string, unknown>} data @param {boolean} creating
  */
 function details(data, creating) {
-  /** @type {{ name?: string, about?: string|null, lang?: string|null, plan?: string|null, prayer_private?: number, prayer_nameless?: number }} */
+  /** @type {{ name?: string, about?: string|null, lang?: string|null, plan?: string|null, visibility?: string, prayer_private?: number, prayer_nameless?: number }} */
   const out = {};
   // Whether a prayer request may be for the leader and helpers only, or go without a name.
+  if (data.visibility !== undefined) {
+    if (!['private', 'open', 'ask'].includes(data.visibility)) throw new AppError('bad_request', 'visibility is private, open or ask');
+    out.visibility = data.visibility;
+  }
   for (const key of ['prayer_private', 'prayer_nameless']) {
     if (data[key] === undefined) continue;
     if (typeof data[key] !== 'boolean') throw new AppError('bad_request', `${key} is true or false`);
@@ -358,6 +379,80 @@ async function join(env, actor, code) {
   return json({ id: group.id }, NO_STORE);
 }
 
+/**
+ * The groups listed in Find a group: open or ask, looked at by the site's
+ * team, active; the most people first. `q` looks in names and descriptions.
+ * @param {Request} request @param {GroupsEnv} env @param {Member} actor
+ */
+async function find(request, env, actor) {
+  const access = await groupAccess(env, actor);
+  if (!access.use) throw new AppError('forbidden', 'Reading groups are open to chosen people for now.');
+  const q = (new URL(request.url).searchParams.get('q') ?? '').normalize('NFC').trim().slice(0, 60);
+  const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const { results } = await env.APP.prepare(
+    `${LISTED_SELECT}
+     WHERE g.listed_at IS NOT NULL AND g.visibility != 'private' AND g.status = 'active'
+       AND (?2 = '' OR g.name LIKE ?3 ESCAPE '\\' OR coalesce(g.about, '') LIKE ?3 ESCAPE '\\')
+     ORDER BY people DESC, g.listed_at DESC LIMIT 60`,
+  ).bind(actor.id, q, like).all();
+  return json({ groups: results.map(listedShape) }, NO_STORE);
+}
+
+const LISTED_SELECT = `SELECT g.id, g.name, g.about, g.lang, g.visibility, g.plan,
+            (SELECT count(*) FROM group_members x WHERE x.group_id = g.id AND x.status = 'active') AS people,
+            (SELECT u.name FROM group_members l JOIN users u ON u.id = l.user_id WHERE l.group_id = g.id AND l.role = 'leader') AS leader,
+            (SELECT m.status FROM group_members m WHERE m.group_id = g.id AND m.user_id = ?1) AS place
+     FROM groups g`;
+
+function listedShape({ place, ...row }) {
+  return { ...shape(row), people: Number(row.people), member: place === 'active', asked: place === 'asked' };
+}
+
+/** A group of Find a group, or not_found. @param {GroupsEnv} env @param {Member} actor @param {number} id */
+async function listedOne(env, actor, id) {
+  const access = await groupAccess(env, actor);
+  if (!access.use) throw new AppError('forbidden', 'Reading groups are open to chosen people for now.');
+  const row = await env.APP.prepare(`${LISTED_SELECT}
+     WHERE g.id = ?2 AND g.listed_at IS NOT NULL AND g.visibility != 'private' AND g.status = 'active'`).bind(actor.id, id).first();
+  if (!row) throw new AppError('not_found', 'That group is not open to join.');
+  return json({ group: listedShape(row) }, NO_STORE);
+}
+
+/**
+ * Join an open group; ask to join one that asks (the leader or a helper lets
+ * each one in); or take the asking back.
+ * @param {Request} request @param {GroupsEnv} env @param {Member} actor @param {number} id
+ */
+async function askToJoin(request, env, actor, id) {
+  const shown = await (await listedOne(env, actor, id)).json();
+  const group = shown.group;
+  const { withdraw } = await bodyOf(request);
+  if (withdraw === true) {
+    await env.APP.prepare("DELETE FROM group_members WHERE group_id = ?1 AND user_id = ?2 AND status = 'asked'").bind(id, actor.id).run();
+    return json({ id, status: null }, NO_STORE);
+  }
+  if (group.member) return json({ id, status: 'active' }, NO_STORE);
+  const status = group.visibility === 'open' ? 'active' : 'asked';
+  await env.APP.prepare(
+    "INSERT INTO group_members (group_id, user_id, role, status) VALUES (?1, ?2, 'member', ?3) ON CONFLICT (group_id, user_id) DO UPDATE SET status = ?3, joined_at = unixepoch()",
+  ).bind(id, actor.id, status).run();
+  return json({ id, status }, NO_STORE);
+}
+
+/** @param {Request} request @param {GroupsEnv} env @param {Member} actor @param {Held} group @param {number} uid */
+async function letIn(request, env, actor, group, uid) {
+  mustLead(group);
+  mustBeActive(group);
+  const { let: yes } = await bodyOf(request);
+  if (typeof yes !== 'boolean') throw new AppError('bad_request', 'let is true or false');
+  const row = await env.APP.prepare("SELECT 1 AS n FROM group_members WHERE group_id = ?1 AND user_id = ?2 AND status = 'asked'").bind(group.id, uid).first();
+  if (!row) throw new AppError('not_found', 'That person is not waiting to join.');
+  await env.APP.prepare(yes
+    ? "UPDATE group_members SET status = 'active', joined_at = unixepoch() WHERE group_id = ?1 AND user_id = ?2"
+    : 'DELETE FROM group_members WHERE group_id = ?1 AND user_id = ?2').bind(group.id, uid).run();
+  return json({ ok: true }, NO_STORE);
+}
+
 // ------------------------------------------------------------------ a group
 
 /**
@@ -366,7 +461,7 @@ async function join(env, actor, code) {
  */
 async function held(env, actor, id) {
   const row = await env.APP.prepare(
-    `SELECT g.id, g.name, g.about, g.lang, g.visibility, g.status, g.status_note, g.plan, g.pin, g.invite_code, g.invite_until, g.created_at, g.prayer_private, g.prayer_nameless, m.role, m.muted_until
+    `SELECT g.id, g.name, g.about, g.lang, g.visibility, g.status, g.status_note, g.plan, g.pin, g.invite_code, g.invite_until, g.created_at, g.prayer_private, g.prayer_nameless, g.listed_at, m.role, m.muted_until
      FROM groups g JOIN group_members m ON m.group_id = g.id AND m.user_id = ?2 AND m.status = 'active'
      WHERE g.id = ?1 AND g.status != 'closed'`,
   ).bind(id, actor.id).first();
@@ -406,7 +501,14 @@ async function show(request, env, actor, group) {
     ? await env.APP.prepare('SELECT day FROM group_reads WHERE group_id = ?1 AND user_id = ?2 AND day >= ?3 AND day <= ?4 ORDER BY day')
       .bind(group.id, actor.id, from, day).all()
     : { results: [] };
-  const { invite_code: code, invite_until: until, muted_until: muted, pin: held, ...rest } = group;
+  // Those waiting to be let in, for the leader and helpers.
+  const { results: asked } = leads(group)
+    ? await env.APP.prepare(
+      `SELECT u.id, u.name, u.avatar_url, m.joined_at AS asked_at FROM group_members m JOIN users u ON u.id = m.user_id
+       WHERE m.group_id = ?1 AND m.status = 'asked' ORDER BY m.joined_at`,
+    ).bind(group.id).all()
+    : { results: [] };
+  const { invite_code: code, invite_until: until, muted_until: muted, pin: held, listed_at: listed, ...rest } = group;
   return json({
     group: {
       ...shape(rest),
@@ -416,8 +518,10 @@ async function show(request, env, actor, group) {
       invite: leads(group) && code ? { code, until } : null,
       muted_until: muted && Number(muted) > Date.now() / 1000 ? muted : null,
       reports: open,
+      listed: Boolean(listed),
     },
     people,
+    asking: asked,
   }, NO_STORE);
 }
 
@@ -427,8 +531,11 @@ async function change(request, env, actor, group) {
   mustBeActive(group);
   const fields = details(await bodyOf(request), false);
   const keys = Object.keys(fields);
-  if (!keys.length) throw new AppError('bad_request', 'Nothing to change: name, about, lang, plan, prayer_private or prayer_nameless.');
-  await env.APP.prepare(`UPDATE groups SET ${keys.map((k, i) => `${k} = ?${i + 2}`).join(', ')} WHERE id = ?1`).bind(group.id, ...keys.map((k) => fields[k])).run();
+  if (!keys.length) throw new AppError('bad_request', 'Nothing to change: name, about, lang, plan, visibility, prayer_private or prayer_nameless.');
+  if (fields.visibility !== undefined && group.role !== 'leader') throw new AppError('forbidden', 'Only the leader chooses who may join.');
+  // Private again: out of Find a group; listed again only after another look.
+  const unlist = fields.visibility === 'private' ? ', listed_at = NULL, listed_by = NULL, reviewed_at = NULL' : '';
+  await env.APP.prepare(`UPDATE groups SET ${keys.map((k, i) => `${k} = ?${i + 2}`).join(', ')}${unlist} WHERE id = ?1`).bind(group.id, ...keys.map((k) => fields[k])).run();
   return show(new Request('https://x/'), env, actor, await held(env, actor, group.id));
 }
 
@@ -728,8 +835,11 @@ async function report(request, env, actor, group, pid) {
   const { reason } = await bodyOf(request);
   const text = typeof reason === 'string' ? reason.normalize('NFC').trim() : '';
   if (!text || text.length > REASON_MAX) throw new AppError('bad_request', `Say why, in at most ${REASON_MAX} characters.`);
-  await env.APP.prepare('INSERT INTO group_reports (group_id, post_id, user_id, reason) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (post_id, user_id) DO UPDATE SET reason = ?4, status = \'new\'')
-    .bind(group.id, pid, actor.id, text).run();
+  // A report about the leader goes to the site's team: the leader does not judge their own post.
+  const writer = await env.APP.prepare('SELECT role FROM group_members WHERE group_id = ?1 AND user_id = ?2').bind(group.id, post.user_id).first();
+  const status = writer?.role === 'leader' ? 'passed' : 'new';
+  await env.APP.prepare('INSERT INTO group_reports (group_id, post_id, user_id, reason, status) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (post_id, user_id) DO UPDATE SET reason = ?4, status = ?5')
+    .bind(group.id, pid, actor.id, text, status).run();
   return json({ ok: true }, NO_STORE);
 }
 
@@ -751,8 +861,13 @@ async function settle(request, env, actor, group, pid) {
   mustLead(group);
   await postIn(env, group, pid);
   const { action } = await bodyOf(request);
-  if (action !== 'remove' && action !== 'keep') throw new AppError('bad_request', 'action is remove or keep');
+  if (action !== 'remove' && action !== 'keep' && action !== 'pass') throw new AppError('bad_request', 'action is remove, keep or pass');
   if (action === 'remove') return removePost(env, actor, group, pid);
+  if (action === 'pass') {
+    // Too much for the group to judge: to the site's owners and admins.
+    await env.APP.prepare("UPDATE group_reports SET status = 'passed', handled_by = ?2, handled_at = unixepoch() WHERE post_id = ?1 AND status = 'new'").bind(pid, actor.id).run();
+    return json({ ok: true }, NO_STORE);
+  }
   await env.APP.prepare("UPDATE group_reports SET status = 'done', handled_by = ?2, handled_at = unixepoch() WHERE post_id = ?1 AND status = 'new'").bind(pid, actor.id).run();
   return json({ ok: true }, NO_STORE);
 }
