@@ -33,7 +33,7 @@ import { pushConfigured, sendPush } from '../lib/webpush.js';
 const NO_STORE = { headers: { 'cache-control': 'no-store' } };
 const ID = /^[1-9]\d{0,9}$/;
 const PAGE = 40;
-export const KINDS = ['reply', 'prayed', 'asked', 'let_in', 'correction', 'listed', 'paused'];
+export const KINDS = ['reply', 'prayed', 'asked', 'let_in', 'invited', 'correction', 'listed', 'paused'];
 /** Until a member says otherwise: everything in the list, pushed where allowed; no reminder. */
 const PREFS = Object.freeze({ kinds: Object.fromEntries(KINDS.map((k) => [k, true])), push: true, reminder: { on: false, hour: 7, zone: 'UTC' } });
 /** A subscription that failed this many times running is forgotten. */
@@ -213,7 +213,7 @@ async function one(env, n) {
     .bind(n.actor_id ?? 0, n.group_id ?? 0).first();
   const key = n.kind === 'correction' ? `correction.${n.data?.status}` : n.kind;
   const vars = { name: names?.actor ?? '', group: names?.grp ?? '', n: count, body: String(n.data?.body ?? ''), ref: String(n.data?.ref ?? ''), note: String(n.data?.note ?? '') };
-  const url = n.kind === 'correction' ? '/?doc=account' : n.group_id ? `/?doc=groups&group=${n.group_id}${n.post_id ? `&post=${n.post_id}` : ''}` : '/?doc=notifications';
+  const url = n.kind === 'correction' ? '/?doc=account' : n.kind === 'invited' ? '/?doc=groups' : n.group_id ? `/?doc=groups&group=${n.group_id}${n.post_id ? `&post=${n.post_id}` : ''}` : '/?doc=notifications';
   await pushTo(env, n.user_id, (lang) => ({ ...pushText(lang, key, vars), tag: `${n.kind}-${n.post_id ?? n.group_id ?? ''}`, url }));
 }
 

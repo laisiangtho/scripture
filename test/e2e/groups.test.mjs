@@ -267,7 +267,7 @@ test('reading groups: start, invite, join, read and talk', { skip: !(await avail
     // What to be told: each kind; this site sends no pushes (no keys here), and says so.
     await page.locator('.nt-bar .grc-tool[aria-label="What to be told"]').click();
     await page.locator('.nt-kinds input[type="checkbox"]').first().waitFor();
-    assert.equal(await page.locator('.nt-kinds input[type="checkbox"]').count(), 7);
+    assert.equal(await page.locator('.nt-kinds input[type="checkbox"]').count(), 8);
     assert.match(await page.locator('.nt-device').innerText(), /keeps notifications here/);
     await page.waitForFunction(() => !document.querySelector('.rib[data-command="notifications"].has-dot'));
     await told.click();
@@ -351,6 +351,44 @@ test('reading groups: start, invite, join, read and talk', { skip: !(await avail
     await page.goto(app.origin);
     await page.locator('.rib[data-command="groups"]').click();
     await page.locator('.grc-row', { hasText: 'Family' }).waitFor();
+  });
+
+  await t.test('a leader invites people they know, by name and the group in common; asked, they say yes', async () => {
+    s.who.now = 'owner';
+    const choir = (await s.env.APP.raw.prepare("INSERT INTO groups (created_by, name) VALUES (?, 'Choir') RETURNING id").get(s.ids.owner)).id;
+    s.env.APP.raw.exec(`INSERT INTO group_members (group_id, user_id, role) VALUES (${choir}, ${s.ids.owner}, 'leader')`);
+    await page.goto(`${app.origin}/?doc=groups`);
+    await page.locator('.grc-row', { hasText: 'Choir' }).click();
+    await page.locator('.grc-head .grc-who').click();
+    await page.locator('.grc-invite-people').click();
+    const dialog = page.locator('.grc-dialog.grc-people');
+    const cing = dialog.locator('.grc-people-list li', { hasText: 'Cing Niang' });
+    await cing.waitFor();
+    assert.match(await cing.innerText(), /In Family/);
+    assert.equal(/@/.test(await dialog.innerText()), false, 'no email addresses');
+    await shot(page, 'groups-invite-people');
+    await cing.locator('.btn', { hasText: 'Invite' }).click();
+    await cing.locator('.btn', { hasText: 'Invited' }).waitFor();
+    // By email: saved, and said that this site sends no email yet.
+    await dialog.locator('.gr-seg button', { hasText: 'By email' }).click();
+    await dialog.locator('.grc-people-mail').fill('someone@example.org');
+    await dialog.locator('.btn.primary', { hasText: 'Send' }).click();
+    await dialog.locator('.gr-result.is-warn', { hasText: /Invite to s•+@example\.org saved\. This site does not send email yet/ }).waitFor();
+    await shot(page, 'groups-invite-email');
+    await dialog.locator('.btn', { hasText: 'Done' }).click();
+    await page.locator('.grc-sent li.is-pending', { hasText: 'Cing Niang' }).waitFor();
+    assert.equal(await page.locator('.grc-sent li.is-pending').count(), 2);
+
+    // Cing finds it above her groups, and joins.
+    s.who.now = 'cing';
+    await page.goto(`${app.origin}/?doc=groups`);
+    const asked = page.locator('.grc-asked-card', { hasText: 'Choir' });
+    await asked.waitFor();
+    assert.match(await asked.innerText(), /Khen invites you/);
+    await shot(page, 'groups-invited');
+    await asked.locator('.btn.primary', { hasText: 'Join' }).click();
+    await page.locator('.grc-head .grc-who b', { hasText: 'Choir' }).waitFor();
+    assert.equal(await page.locator('.grc-asked-card').count(), 0);
   });
 });
 

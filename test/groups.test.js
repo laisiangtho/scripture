@@ -48,8 +48,8 @@ test('off by default: the site says so, and /api/me says they are not open', asy
 
 test('chosen: owners start groups; the people they invite take part, and nobody else', async () => {
   const { as, ids } = await site('chosen');
-  assert.deepEqual((await as('owner').get('/api/me')).body.member.groups, { use: true, start: true, unread: 0, review: { groups: 0, reports: 0 } });
-  assert.deepEqual((await as('ana').get('/api/me')).body.member.groups, { use: false, start: false, unread: 0 });
+  assert.deepEqual((await as('owner').get('/api/me')).body.member.groups, { use: true, start: true, unread: 0, invites: 0, review: { groups: 0, reports: 0 } });
+  assert.deepEqual((await as('ana').get('/api/me')).body.member.groups, { use: false, start: false, unread: 0, invites: 0 });
   assert.equal((await as('ana').post('/api/groups', { name: 'Mine' })).status, 403, 'a member does not start one');
 
   assert.equal((await as('owner').post('/api/groups', { name: '  ' })).status, 400);
@@ -69,7 +69,7 @@ test('chosen: owners start groups; the people they invite take part, and nobody 
   assert.deepEqual([preview.body.group.name, preview.body.group.people, preview.body.group.leader, preview.body.group.member], ['Family', 1, 'Owner', false]);
   assert.equal((await as('ana').post(`/api/groups/join/${code}`)).status, 200);
   await as('ben').post(`/api/groups/join/${code}`);
-  assert.deepEqual((await as('ana').get('/api/me')).body.member.groups, { use: true, start: false, unread: 0 }, 'in a group, they take part');
+  assert.deepEqual((await as('ana').get('/api/me')).body.member.groups, { use: true, start: false, unread: 0, invites: 0 }, 'in a group, they take part');
   await as('owner').post(`/api/groups/${gid}/posts`, { body: 'Welcome both.' });
   assert.equal((await as('ana').get('/api/me')).body.member.groups.unread, 1, 'what waits, across groups');
   assert.equal((await as('owner').get('/api/me')).body.member.groups.unread, 0, 'not their own');

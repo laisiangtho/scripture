@@ -7,7 +7,7 @@ step.
 
 | Part | Where |
 |---|---|
-| Tables | `assets/db/migrations/0007_groups.sql`, `0008_group_chat.sql` (what each member has seen), `0009_group_pin.sql` (what is held at the top), `0010_group_review.sql` (when the site looked at a group) |
+| Tables | `assets/db/migrations/0007_groups.sql`, `0008_group_chat.sql` (what each member has seen), `0009_group_pin.sql` (what is held at the top), `0010_group_review.sql` (when the site looked at a group), `0014_group_invites.sql` (people invited in) |
 | Routes | `worker/routes/groups.js` (`/api/groups…`, `/api/hidden…`) |
 | The plan as a rule | `app/core/groupplan.js` |
 | The page | `app/features/groups` (doc `groups`; on the website `/?g={code}` for an invite) |
@@ -70,8 +70,33 @@ group's info the leader or a helper:
 - **Copy** the link.
 
 Anyone with a code types it in Find a group (**Have a code from a group?**),
-in any case, with or without the dash; it opens the invite. Links made before
-codes were short keep working until they run out; they show no code.
+in any case, with or without the dash; it opens the invite. **New code**
+beside it makes another (the code and link shared before stop). A link made
+before codes were short shows **Get a code** instead.
+
+**Invite people** (`worker/routes/groupinvites.js`, table `group_invites`,
+migration `0014_group_invites.sql`) asks people in by name, never by showing
+anyone's email address:
+
+- **People you know**: those the leader or helper already shares another
+  group with, searched by name, each with the groups in common ("In Youth ·
+  Choir"), which tells two people of one name apart. Nobody else on the site
+  is listed or can be picked.
+- **By email**: an address typed whole. The answer is the same whether it
+  belongs to a member or not ("sent to l•••@gmail.com"). The email's link,
+  `/?gi=<token>`, is the invite: whoever signs in with it (any provider, and
+  even with sign-ups closed) is the one asked. A member with that address
+  also finds it in Groups. Without email on the site, the invite is kept and
+  reaches only an account with that address; the leader is told so.
+- Nobody joins without saying yes: the invite waits above their groups (and
+  as a notification, kind `invited`) with **Join the group** and **No
+  thanks**, for 14 days. The leader sees each invite as waiting, joined, no
+  thanks or ran out, names for people picked and hidden addresses for email,
+  and takes a waiting one back.
+- At most 40 invites a day from one person, 15 of them by email. Someone who
+  hid the inviter does not see their invites.
+
+In `chosen` mode, someone with an invite waiting may open Groups to answer it.
 
 Each part has a slim bar across its top, the studio's band. The list and
 what is beside the chat are widened or narrowed by their edges, and keep the

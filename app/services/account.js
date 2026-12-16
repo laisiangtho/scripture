@@ -202,9 +202,9 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
     /** @param {(member: Member | null) => void} fn */
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     /** Where a page navigation starts a sign-in, coming back to `returnTo`. */
-    signInUrl(provider, returnTo = '/', { invite = null } = {}) {
+    signInUrl(provider, returnTo = '/', { invite = null, groupInvite = null } = {}) {
       if (!providers.includes(provider)) throw new AccountError('not_offered', `This site does not offer ${provider} sign-in`, 0);
-      return url(`/api/auth/${provider}/start?return=${encodeURIComponent(returnTo)}${invite ? `&invite=${encodeURIComponent(invite)}` : ''}`);
+      return url(`/api/auth/${provider}/start?return=${encodeURIComponent(returnTo)}${invite ? `&invite=${encodeURIComponent(invite)}` : ''}${groupInvite ? `&ginvite=${encodeURIComponent(groupInvite)}` : ''}`);
     },
     /** From a test account signed in as, back to one's own (worker/routes/auth.js). */
     async goBack() {
@@ -405,6 +405,16 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
       reports: (id) => call(`/api/groups/${id}/reports`),
       settle: (id, pid, action) => send(`/api/groups/${id}/reports/${pid}`, { action }),
       invited: (code) => call(`/api/groups/join/${encodeURIComponent(code)}`),
+      /** Inviting people in, and answering (worker/routes/groupinvites.js). */
+      known: (id, q = '') => call(`/api/groups/${id}/people/known${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+      sentInvites: (id) => call(`/api/groups/${id}/people/invites`),
+      invitePeople: (id, users) => send(`/api/groups/${id}/people/invite`, { users }),
+      inviteEmail: (id, email) => send(`/api/groups/${id}/people/invite`, { email }),
+      withdrawInvite: (id, iid) => send(`/api/groups/${id}/people/invites/${iid}/withdraw`, {}),
+      myInvites: () => call('/api/groups/invites'),
+      answerInvite: (iid, join) => send(`/api/groups/invites/${iid}`, { join }),
+      linkInvite: (token) => call(`/api/groups/invites/link/${encodeURIComponent(token)}`),
+      answerLink: (token, join) => send(`/api/groups/invites/link/${encodeURIComponent(token)}`, { join }),
       join: (code) => send(`/api/groups/join/${encodeURIComponent(code)}`),
       hide: (uid, hide) => send(`/api/hidden/${uid}`, { hide }),
       hidden: () => call('/api/hidden'),

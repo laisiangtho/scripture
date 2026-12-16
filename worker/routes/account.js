@@ -16,6 +16,7 @@
  */
 import { forgetInCorrections } from './corrections.js';
 import { forgetInGroups } from './groups.js';
+import { forgetInGroupInvites } from './groupinvites.js';
 import { forgetInNotifications } from './notifications.js';
 import { AppError } from '../lib/errors.js';
 import { body, json } from '../lib/http.js';
@@ -66,6 +67,7 @@ export async function eraseMember(db, id) {
   const inGroups = await forgetInGroups(db, id);
   await db.batch([
     ...inGroups,
+    ...forgetInGroupInvites(db, id),
     ...forgetInCorrections(db, id),
     ...forgetInNotifications(db, id),
     db.prepare('UPDATE role_grants SET granted_by = NULL WHERE granted_by = ?1').bind(id),

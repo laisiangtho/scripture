@@ -3346,3 +3346,43 @@ body { --test-c: var(--c-orange, #e8590c); }
 .grc-code.is-old > span { font-size: 13.5px; color: var(--text-muted); line-height: 1.45; }
 .grc-code.is-old .btn { display: inline-flex; align-items: center; gap: 6px; }
 .grc-code.is-old .btn svg { width: 15px; height: 15px; }
+
+/* Inviting people into a group, and being invited (features/groups). */
+.grc-invite-people { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.grc-invite-people svg { width: 16px; height: 16px; }
+.grc-code-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; align-self: stretch; }
+.grc-code-again { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 8px; color: var(--accent-2); font: 600 12px var(--font-ui); }
+.grc-code-again:hover { background: color-mix(in srgb, var(--accent-2) 12%, transparent); }
+.grc-code-again svg { width: 13px; height: 13px; }
+.grc-code-again:disabled { opacity: .5; }
+.grc-sent ul { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.grc-sent li { display: flex; align-items: center; gap: 8px; min-height: 30px; font-size: 13.5px; }
+.grc-sent li > span { display: inline-flex; align-items: center; gap: 8px; min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grc-sent-mail svg { width: 15px; height: 15px; color: var(--text-muted); flex: none; }
+.grc-sent em { font-style: normal; font-size: 12px; color: var(--text-muted); }
+.grc-sent li.is-joined em { color: var(--c-green, #2e9d55); }
+.grc-sent li.is-declined em, .grc-sent li.is-expired em { color: var(--text-faint, var(--text-muted)); }
+.grc-sent-x { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; color: var(--text-muted); flex: none; }
+.grc-sent-x:hover { background: var(--bg-hover); color: var(--text); }
+.grc-sent-x svg { width: 14px; height: 14px; }
+
+.grc-dialog.grc-people { width: min(480px, 100%); min-height: min(520px, calc(100% - 32px)); }
+.grc-people-body { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
+.grc-people-body > .gr-faint, .grc-people-form > .gr-faint { margin: 0; font-size: 13px; }
+.grc-people-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; overflow-y: auto; max-height: 340px; }
+.grc-people-list li { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-top: 1px solid var(--border); }
+.grc-people-list li:first-child { border-top: 0; }
+.grc-people-who { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.grc-people-who small { color: var(--text-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grc-people-none { padding: 16px 4px; border: 0 !important; }
+.grc-people-form { display: flex; flex-direction: column; gap: 10px; }
+.grc-people-mail { flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-primary); color: var(--text); font: 15px var(--font-ui); }
+.grc-people-form .btn { display: inline-flex; align-items: center; gap: 6px; }
+.grc-people-form .btn svg { width: 15px; height: 15px; }
+.gr-result.is-warn { color: var(--c-orange, #d9480f); }
+
+.grc-asked { display: flex; flex-direction: column; gap: 8px; padding: 10px 10px 4px; }
+.grc-asked-card { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border-radius: 14px; background: var(--accent-fade); border: 1px solid color-mix(in srgb, var(--accent-2) 25%, transparent); }
+.grc-asked-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.grc-asked-text small { color: var(--text-muted); font-size: 12.5px; }
+.grc-asked-acts { display: flex; gap: 6px; margin-top: 8px; }

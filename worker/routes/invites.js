@@ -9,6 +9,7 @@
  * member it holds yours (routes/auth.js, callback).
  */
 import { AppError } from '../lib/errors.js';
+import { maskEmail } from '../lib/email.js';
 import { json } from '../lib/http.js';
 import { atLeast } from '../lib/roles.js';
 import { currentMember } from '../lib/session.js';
@@ -43,12 +44,6 @@ export async function invites(request, env, parts) {
     return json({ ok: true }, NO_STORE);
   }
   throw new AppError('not_found', `No API route for ${request.method} /api/${parts.join('/')}`);
-}
-
-/** "k••••@gmail.com": enough to know which address it went to. @param {string} email */
-function maskEmail(email) {
-  const [name, domain] = email.split('@');
-  return `${name.slice(0, 1)}${'•'.repeat(Math.max(2, Math.min(6, name.length - 1)))}@${domain}`;
 }
 
 /**

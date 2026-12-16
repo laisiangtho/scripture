@@ -34,6 +34,7 @@ import { messageCounts } from './messages.js';
 import { waitingCorrections } from './corrections.js';
 import { unreadNotifications } from './notifications.js';
 import { openInvite, useInvite } from './invites.js';
+import { inviteLinkOpen } from './groupinvites.js';
 import { SignInError } from '../lib/signinerror.js';
 import { groupAccess } from './groups.js';
 
@@ -164,7 +165,10 @@ async function start(request, env, provider) {
   // An invite the sign-in answers (routes/invites.js): checked again when it comes back.
   const inviteCode = url.searchParams.get('invite');
   const invite = inviteCode && /^[A-Za-z0-9_-]{16,40}$/.test(inviteCode) ? inviteCode : null;
-  const saved = base64url(new TextEncoder().encode(JSON.stringify({ state, verifier, provider, back, invite })));
+  // A group's emailed invite (routes/groupinvites.js): it may make a new member with sign-ups closed.
+  const groupCode = url.searchParams.get('ginvite');
+  const ginvite = groupCode && /^[A-Za-z0-9_-]{24,64}$/.test(groupCode) ? groupCode : null;
+  const saved = base64url(new TextEncoder().encode(JSON.stringify({ state, verifier, provider, back, invite, ginvite })));
   if (provider === 'apple') {
     const target = new URL(APPLE.authorize);
     for (const [key, value] of Object.entries({
@@ -221,7 +225,8 @@ async function callback(request, env, provider) {
   if (signedIn?.acting_from) throw new SignInError('test_account', `member ${signedIn.id} is signed in as, by ${signedIn.acting_from}`);
   const fresh = provider === 'apple' && (await getSetting(env, 'signin.apple')) === 'existing' ? false : true;
   const invited = saved.invite ? await openInvite(env, saved.invite) : null;
-  const userId = await memberFor(env, provider, profile, signedIn?.id ?? null, fresh, invited?.user_id ?? null);
+  const groupInvite = !invited && saved.ginvite ? await inviteLinkOpen(env, saved.ginvite) : false;
+  const userId = await memberFor(env, provider, profile, signedIn?.id ?? null, fresh, invited?.user_id ?? null, groupInvite);
   if (invited) await useInvite(env, invited, userId);
   const session = await startSession(env, userId);
   return redirect(saved.back, [session, setCookie(STATE_COOKIE, '', 0)]);
@@ -278,9 +283,10 @@ async function signOut(request, env) {
  * @param {boolean} [fresh]  Whether a provider account not seen before may be
  *   taken in (linked or a new member); false for Apple on existing accounts only.
  * @param {number | null} [invited]  The member an invite made ahead, signing in through it.
+ * @param {boolean} [asked]  Signing in through a group's emailed invite: a new member even with sign-ups closed.
  * @returns {Promise<number>}
  */
-export async function memberFor(env, provider, profile, signedIn, fresh = true, invited = null) {
+export async function memberFor(env, provider, profile, signedIn, fresh = true, invited = null, asked = false) {
   const db = env.APP;
   const known = /** @type {{ user_id: number, status: string } | null} */ (
     await db.prepare('SELECT i.user_id, u.status FROM identities i JOIN users u ON u.id = i.user_id WHERE i.provider = ?1 AND i.provider_user_id = ?2').bind(provider, profile.id).first()
@@ -304,7 +310,7 @@ export async function memberFor(env, provider, profile, signedIn, fresh = true, 
     }
   }
   if (userId === null) {
-    if ((await getSetting(env, 'signup.open')) !== 'on') throw new SignInError('signups_closed', 'new accounts are paused (signup.open)');
+    if (!asked && (await getSetting(env, 'signup.open')) !== 'on') throw new SignInError('signups_closed', 'new accounts are paused (signup.open)');
     const row = /** @type {{ id: number }} */ (
       await db.prepare('INSERT INTO users (name, email, avatar_url) VALUES (?1, ?2, ?3) RETURNING id').bind(profile.name, profile.email, profile.avatar).first()
     );

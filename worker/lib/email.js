@@ -45,3 +45,9 @@ export async function sendEmail(env, message) {
 export function escapeHtml(text) {
   return String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
+
+/** "k••••@gmail.com": enough to know which address it went to. @param {string} email */
+export function maskEmail(email) {
+  const [name, domain] = email.split('@');
+  return `${name.slice(0, 1)}${'•'.repeat(Math.max(2, Math.min(6, name.length - 1)))}@${domain}`;
+}

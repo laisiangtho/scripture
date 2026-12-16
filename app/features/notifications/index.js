@@ -24,8 +24,8 @@ import { L, currentLocale, when as dates } from '../../shell/i18n.js';
 
 /** How often the unread count is asked for while the window is in front. */
 const COUNT_MS = 90 * 1000;
-const KINDS = ['reply', 'prayed', 'asked', 'let_in', 'correction', 'listed', 'paused'];
-const KIND_ICON = { reply: 'undo', prayed: 'heart', asked: 'people', let_in: 'check', correction: 'edit', listed: 'search', paused: 'alert' };
+const KINDS = ['reply', 'prayed', 'asked', 'let_in', 'invited', 'correction', 'listed', 'paused'];
+const KIND_ICON = { reply: 'undo', prayed: 'heart', asked: 'people', let_in: 'check', invited: 'mail', correction: 'edit', listed: 'search', paused: 'alert' };
 
 export default {
   id: 'notifications',
@@ -93,6 +93,7 @@ export default {
 
     function open(n) {
       if (n.kind === 'correction') { shell.openDoc('account'); return; }
+      if (n.kind === 'invited') { shell.openDoc('groups'); return; }
       if (n.group && ctx.provided.groups) ctx.provided.groups.open(n.group.id, { post: n.kind === 'asked' || n.kind === 'let_in' || n.kind === 'listed' || n.kind === 'paused' ? null : n.post_id });
     }
 
@@ -157,6 +158,7 @@ export default {
         prayed: L('nt.prayed', { name, n: n.count, group }),
         asked: L('nt.asked', { name, group }),
         let_in: L('nt.letIn', { group }),
+        invited: L('nt.invited', { name, group }),
         correction: L(n.data.status === 'accepted' ? 'nt.correctionAccepted' : 'nt.correctionDeclined', { ref: n.data.book ? `${shell.workspace.refLabel(n.data.book, n.data.chapter, n.data.verse, null)} (${n.data.translation})` : '' }),
         listed: L('nt.listed', { group }),
         paused: L('nt.paused', { group }),

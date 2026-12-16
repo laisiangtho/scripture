@@ -41,6 +41,7 @@
  *   POST /api/groups/{id}/posts/{pid}/report  { reason }
  *   GET  /api/groups/{id}/reports             leader, helpers: what is reported and open
  *   POST /api/groups/{id}/reports/{pid}       { action: remove | keep }  leader, helpers: a reported post
+ *   …    /api/groups/invites…, /api/groups/{id}/people…   inviting people in (groupinvites.js)
  *   GET  /api/hidden                          the people the member hid
  *   POST /api/hidden/{uid}                    { hide }  that person's posts left out, in every group
  *
@@ -55,6 +56,7 @@ import { atLeast } from '../lib/roles.js';
 import { getSetting } from '../lib/settings.js';
 import { review, waitingReview } from './groupsreview.js';
 import { notify } from './notifications.js';
+import { answers, people, waitingFor } from './groupinvites.js';
 
 export const NAME_MAX = 60;
 export const ABOUT_MAX = 500;
@@ -96,10 +98,13 @@ export async function groupAccess(env, member) {
      WHERE m.user_id = ?1 AND m.status = 'active' AND g.status != 'closed'`,
   ).bind(member.id).first();
   const unread = Number(row?.unread ?? 0);
+  // Groups that invited the member and wait for an answer (routes/groupinvites.js).
+  const invites = await waitingFor(env, member.id);
   // Owners and admins: open groups to look at, and reports passed on to them.
-  if (atLeast(member.role, 'admin')) return { use: true, start: true, unread, review: await waitingReview(env) };
-  if (setting === 'everyone') return { use: true, start: true, unread };
-  return { use: Number(row?.groups ?? 0) > 0, start: false, unread };
+  if (atLeast(member.role, 'admin')) return { use: true, start: true, unread, invites, review: await waitingReview(env) };
+  if (setting === 'everyone') return { use: true, start: true, unread, invites };
+  // Chosen people: in a group, or asked into one.
+  return { use: Number(row?.groups ?? 0) > 0 || invites > 0, start: false, unread, invites };
 }
 
 /**
@@ -118,6 +123,7 @@ export async function groups(request, env, actor, parts) {
     if (method === 'POST') return askToJoin(request, env, actor, Number(parts[2]));
   }
   if (parts[1] === 'review') return review(request, env, actor, parts.slice(2));
+  if (parts[1] === 'invites') return answers(request, env, actor, parts.slice(2));
   if (parts[1] === 'join' && parts.length === 3 && CODE.test(parts[2])) {
     if (method === 'GET') return invited(env, actor, parts[2]);
     if (method === 'POST') return join(env, actor, parts[2]);
@@ -136,6 +142,7 @@ export async function groups(request, env, actor, parts) {
     if (what === 'seen') return seenUpto(request, env, actor, group);
     if (what === 'close') return close(env, group);
   }
+  if (what === 'people') return people(request, env, actor, group, rest.slice(1));
   if (what === 'asking' && ID.test(sub ?? '') && rest.length === 2 && method === 'POST') return letIn(request, env, actor, group, Number(sub));
   if (what === 'members' && ID.test(sub ?? '') && method === 'POST') {
     if (rest.length === 2) return setRole(request, env, actor, group, Number(sub));

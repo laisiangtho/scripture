@@ -130,6 +130,10 @@ export default {
     // The website's /?g={code}, and back from signing in (?doc=groups).
     const query = !account.app ? new URLSearchParams(window.location.search) : new URLSearchParams();
     if (INVITE_CODE.test(query.get('g') ?? '')) invite = query.get('g');
+    /** An invite that came by email (/?gi=<token>), being looked at. */
+    let linkInvite = /^[A-Za-z0-9_-]{24,64}$/.test(query.get('gi') ?? '') ? query.get('gi') : null;
+    /** Groups that invited the member and wait for an answer. */
+    let asked = [];
     /** A group to open when the page comes, and where in it: from a notification, or another feature. */
     let wanted = null;
     if (/^[1-9]\d{0,9}$/.test(query.get('group') ?? '')) {
@@ -177,13 +181,15 @@ export default {
         // A dot while messages wait in any of the member's groups.
         state: () => {
           const waiting = member()?.groups?.unread ?? 0;
+          const invites = member()?.groups?.invites ?? 0;
+          if (invites) return { dot: true, title: L('gr.nInvites', { n: invites }) };
           return waiting ? { dot: true, title: L('gr.nUnread', { n: waiting }) } : {};
         },
         run: () => shell.openDoc('groups'),
       });
       registry.verseAction({ id: 'groups.share', title: L('gr.shareVerse'), icon: 'people', when: () => may(), run: (here) => share(here) });
       shell.refreshCommands();
-      if (invite || wanted || query.get('doc') === 'groups') shell.whenReady(() => shell.openDoc('groups'));
+      if (invite || linkInvite || wanted || query.get('doc') === 'groups') shell.whenReady(() => shell.openDoc('groups'));
     }
     account.onChange(register);
     register();
@@ -200,6 +206,7 @@ export default {
       if (!member()) { fill(root, signIn()); return; }
       if (!root.contains(listEl)) fill(root, ...parts);
       if (invite) { showInvite(invite); return; }
+      if (linkInvite) { showLinkInvite(linkInvite); return; }
       if (!may()) { fill(convEl, empty(L('gr.notOpen'))); drawList(); layout(); return; }
       await loadList();
       if (wanted) await goWanted();
@@ -224,11 +231,12 @@ export default {
     }
 
     function signIn() {
-      const back = invite ? `/?g=${invite}` : '/?doc=groups';
+      const back = invite ? `/?g=${invite}` : linkInvite ? `/?gi=${linkInvite}` : '/?doc=groups';
       return h('div', { class: 'gr-signin signin-card' },
         h('h1', {}, L('doc.groups')),
-        h('p', {}, invite ? L('gr.signInToJoin') : L('gr.signIn')),
-        providerLinks(account, { back, L }));
+        h('p', {}, invite || linkInvite ? L('gr.signInToJoin') : L('gr.signIn')),
+        // An emailed invite lets someone new in even while sign-ups are closed.
+        providerLinks(account, { back, L, groupInvite: linkInvite }));
     }
 
     function empty(text) {
@@ -242,6 +250,8 @@ export default {
       if (!got) return;
       mine = got.groups;
       canStart = got.start;
+      asked = (member()?.groups?.invites ?? 0) > 0 || asked.length ? ((await attempt(() => api.myInvites()))?.invites ?? asked) : [];
+      noteInvites();
       noteUnread();
       drawList();
       if (!open && !finding) drawNoGroup();
@@ -269,9 +279,35 @@ export default {
             g.asking ? h('span', { class: 'grc-chip is-asking' }, icon('people'), L('gr.nAsking', { n: g.asking })) : null),
           g.unread ? h('span', { class: 'grc-unread' }, g.unread > 99 ? '99+' : String(g.unread)) : null);
       });
-      fill(listEl, head, mine.length ? h('div', { class: 'grc-rows' }, rows)
+      const invites = asked.length ? h('div', { class: 'grc-asked' }, asked.map((i) => askedCard(i))) : null;
+      fill(listEl, head, invites, mine.length ? h('div', { class: 'grc-rows' }, rows)
         : h('div', { class: 'grc-none' }, h('p', {}, L('gr.none')), h('p', { class: 'gr-faint' }, canStart ? L('gr.noneStart') : L('gr.noneAsk')),
           h('button', { type: 'button', class: 'btn small', onclick: () => findGroups() }, icon('search'), L('gr.codeOrFind'))));
+    }
+
+    /** A group that invited the member: who asks, Join or No thanks. */
+    function askedCard(i, { big = false } = {}) {
+      const join = h('button', { type: 'button', class: 'btn small primary' }, L('gr.join'));
+      const no = h('button', { type: 'button', class: 'btn small' }, L('gr.noThanks'));
+      const answer = async (yes) => {
+        join.disabled = no.disabled = true;
+        const done = await attempt(() => api.answerInvite(i.id, yes));
+        join.disabled = no.disabled = false;
+        if (!done) return;
+        asked = asked.filter((x) => x.id !== i.id);
+        await account.refresh();
+        await loadList();
+        if (yes && done.id) openGroup(done.id);
+      };
+      join.addEventListener('click', () => answer(true));
+      no.addEventListener('click', () => answer(false));
+      return h('div', { class: `grc-asked-card${big ? ' is-big' : ''}`, dataset: { invite: i.id } },
+        mark(i.group.name),
+        h('span', { class: 'grc-asked-text' },
+          h('b', {}, i.group.name),
+          h('small', {}, i.by ? L('gr.invitesYou', { name: i.by.name }) : L('gr.invitedYou')),
+          big && i.group.about ? h('span', { class: 'gr-about' }, i.group.about) : null,
+          h('span', { class: 'grc-asked-acts' }, join, no)));
     }
 
     // ------------------------------------------------------------ Find a group
@@ -483,6 +519,14 @@ export default {
     }
 
     /** What waits across the groups, for the ribbon's dot and the phone's More. */
+    /** The count of invites, kept with what the list shows. */
+    function noteInvites() {
+      const groups = member()?.groups;
+      if (!groups || groups.invites === asked.length) return;
+      groups.invites = asked.length;
+      shell.refreshCommands();
+    }
+
     function noteUnread() {
       const groups = member()?.groups;
       if (!groups) return;
@@ -1312,18 +1356,32 @@ export default {
         drawInfo();
       });
       if (!link || !live) {
-        return h('div', { class: 'grc-info-card' },
+        return h('div', { class: 'grc-info-card grc-invite' },
           h('span', { class: 'gr-label' }, L('gr.invite')),
+          h('button', { type: 'button', class: 'btn primary grc-invite-people', onclick: () => invitePeople() }, icon('people'), L('gr.invitePeopleDo')),
+          sentInvites(),
           h('p', { class: 'gr-faint' }, L('gr.noLink')),
           h('small', { class: 'gr-faint' }, L('gr.linkNote', { days: INVITE_DAYS })),
           make);
       }
       const code = shownCode(live.code);
+      const again = h('button', { type: 'button', class: 'grc-code-again', title: L('gr.newCode'), 'aria-label': L('gr.newCode') }, icon('refresh'), h('span', {}, L('gr.newCode')));
+      again.addEventListener('click', async () => {
+        if (!await shell.confirm({ title: L('gr.newCodeTitle'), body: L('gr.newCodeBody'), confirm: L('gr.newCode') })) return;
+        again.disabled = true;
+        const got = await attempt(() => api.invite(open.id, INVITE_DAYS));
+        again.disabled = false;
+        if (!got) return;
+        g.invite = got.invite;
+        drawInfo();
+      });
       return h('div', { class: 'grc-info-card grc-invite' },
         h('span', { class: 'gr-label' }, L('gr.invite')),
+        h('button', { type: 'button', class: 'btn primary grc-invite-people', onclick: () => invitePeople() }, icon('people'), L('gr.invitePeopleDo')),
+        sentInvites(),
         // A short code, to read out or write up. A link made before codes were
         // short has none: a new link brings one (and the old link stops).
-        code ? h('div', { class: 'grc-code' }, h('small', {}, L('gr.joinCode')), h('b', { class: 'grc-code-text' }, code))
+        code ? h('div', { class: 'grc-code' }, h('span', { class: 'grc-code-top' }, h('small', {}, L('gr.joinCode')), again), h('b', { class: 'grc-code-text' }, code))
           : h('div', { class: 'grc-code is-old' }, h('small', {}, L('gr.joinCode')), h('span', {}, L('gr.noCodeYet')), codeButton()),
         h('div', { class: 'grc-invite-acts' },
           h('button', { type: 'button', class: 'btn small primary', onclick: () => shareInvite(g.name, link, code) }, icon('share'), L('gr.share')),
@@ -1331,6 +1389,105 @@ export default {
           h('button', { type: 'button', class: 'btn small', onclick: () => copyText(link, L('gr.copied')) }, icon('copy'), L('gr.copy'))),
         h('small', { class: 'gr-faint' }, L('gr.linkUntil', { date: dates.date(live.until * 1000) })),
         make);
+    }
+
+    /**
+     * The invites sent from this group and their answers, filled in once
+     * asked: waiting ones can be taken back. Addresses show partly hidden.
+     */
+    function sentInvites() {
+      const box = h('div', { class: 'grc-sent', hidden: true });
+      const gid = open.id;
+      api.sentInvites(gid).then(({ invites }) => {
+        if (open?.id !== gid || !invites.length) return;
+        box.hidden = false;
+        fill(box, h('small', { class: 'gr-faint' }, L('gr.sentTitle')), h('ul', {}, invites.map((i) => {
+          const who = i.who.email ? h('span', { class: 'grc-sent-mail' }, icon('mail'), i.who.email) : h('span', {}, avatar({ name: i.who.name, avatar_url: i.who.avatar_url }, 'acct-avatar small'), i.who.name);
+          const take = i.status === 'pending' || i.status === 'expired'
+            ? h('button', { type: 'button', class: 'grc-sent-x', title: L('gr.takeBackInvite'), 'aria-label': L('gr.takeBackInvite'), onclick: async () => {
+              if (await attempt(() => api.withdrawInvite(gid, i.id))) drawInfo();
+            } }, icon('x'))
+            : null;
+          return h('li', { class: `is-${i.status}` }, who, h('em', {}, L(`gr.sent.${i.status}`)), take);
+        })));
+      }).catch(() => {});
+      return box;
+    }
+
+    /**
+     * Inviting people in: those the leader already shares a group with,
+     * found by name and told apart by the groups in common; or an email
+     * address typed whole. Nobody's address is shown, and nobody joins
+     * without saying yes.
+     */
+    function invitePeople() {
+      const gid = open.id;
+      const name = open.group.name;
+      let tab = 'known';
+      const tabs = h('div', { class: 'gr-seg', role: 'tablist' });
+      const body = h('div', { class: 'grc-people-body' });
+      const close = h('button', { type: 'button', class: 'btn' }, L('gr.done'));
+      const d = dialog('grc-people', L('gr.invitePeopleDo'),
+        h('header', { class: 'grc-dialog-head' }, h('h2', {}, L('gr.inviteTo', { name }))),
+        tabs, body, h('div', { class: 'gr-actions' }, close));
+      close.addEventListener('click', () => { d.close(); drawInfo(); });
+      const paint = () => {
+        fill(tabs, [['known', L('gr.peopleKnown')], ['email', L('gr.byEmail')]].map(([id, label]) => h('button', {
+          type: 'button', role: 'tab', 'aria-selected': String(tab === id), 'aria-pressed': String(tab === id),
+          onclick: () => { tab = id; paint(); },
+        }, label)));
+        if (tab === 'known') known(); else byEmail();
+      };
+      function known() {
+        const q = h('input', { type: 'search', class: 'grc-people-q', placeholder: L('gr.peopleSearch'), 'aria-label': L('gr.peopleSearch') });
+        const list = h('ul', { class: 'grc-people-list', 'aria-live': 'polite' });
+        fill(body, h('p', { class: 'gr-faint' }, L('gr.peopleKnownNote')), h('label', { class: 'grc-find-search' }, icon('search'), q), list);
+        let timer = 0;
+        const load = async () => {
+          const got = await attempt(() => api.known(gid, q.value.trim()));
+          if (!got) return;
+          if (!got.people.length) { fill(list, h('li', { class: 'grc-people-none gr-faint' }, q.value.trim() ? L('gr.peopleNone') : L('gr.peopleNoneYet'))); return; }
+          fill(list, got.people.map((p) => {
+            const go = h('button', { type: 'button', class: 'btn small', disabled: p.invited }, p.invited ? L('gr.invitedShort') : L('gr.inviteOne'));
+            go.addEventListener('click', async () => {
+              go.disabled = true;
+              const done = await attempt(() => api.invitePeople(gid, [p.id]));
+              if (!done) { go.disabled = false; return; }
+              go.textContent = L('gr.invitedShort');
+            });
+            return h('li', {},
+              avatar(p, 'acct-avatar small'),
+              h('span', { class: 'grc-people-who' }, h('b', {}, p.name), h('small', {}, L('gr.inTogether', { groups: p.together.join(' · ') }))),
+              go);
+          }));
+        };
+        q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 250); });
+        load();
+        q.focus();
+      }
+      function byEmail() {
+        const field = h('input', { type: 'email', class: 'grc-people-mail', placeholder: 'name@example.com', autocomplete: 'off', 'aria-label': L('invite.email') });
+        const send = h('button', { type: 'submit', class: 'btn primary' }, icon('mail'), L('gr.sendInvite'));
+        const said = h('p', { class: 'gr-result', role: 'status' });
+        const form = h('form', { class: 'grc-people-form' },
+          h('p', { class: 'gr-faint' }, L('gr.byEmailNote')),
+          h('span', { class: 'grc-code-row' }, field, send), said);
+        form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const email = field.value.trim();
+          if (!email) return;
+          send.disabled = true;
+          const got = await attempt(() => api.inviteEmail(gid, email));
+          send.disabled = false;
+          if (!got) return;
+          field.value = '';
+          said.textContent = got.problem ? `${L('gr.inviteSaved', { email: got.sent })} ${got.problem}` : L('gr.inviteSent', { email: got.sent });
+          said.classList.toggle('is-warn', Boolean(got.problem));
+        });
+        fill(body, form);
+        field.focus();
+      }
+      paint();
     }
 
     /** A new link, at once, for the short code it brings; the old link stops. */
@@ -1738,6 +1895,49 @@ export default {
       } catch (err) {
         fill(box, h('h1', {}, L('doc.groups')), h('p', {}, err.message),
           h('button', { type: 'button', class: 'btn', onclick: () => { invite = null; if (!account.app) history.replaceState(null, '', '/'); start(); } }, L('gr.myGroups')));
+      }
+    }
+
+    /** An invite that came by email: the group, who asks, Join or No thanks. */
+    async function showLinkInvite(token) {
+      fill(root, h('div', { class: 'grc-join' }, h('p', { class: 'gr-faint' }, L('gr.loading'))));
+      const box = root.firstChild;
+      const done = async () => {
+        linkInvite = null;
+        if (!account.app) history.replaceState(null, '', '/?doc=groups');
+        await account.refresh();
+        fill(root, ...parts);
+      };
+      try {
+        const { invite: i } = await api.linkInvite(token);
+        if (i.group.member || i.state !== 'pending') {
+          fill(box, mark(i.group.name, 'big'), h('h1', {}, i.group.name),
+            h('p', {}, i.group.member ? L('gr.inAlready') : i.state === 'expired' ? L('gr.inviteRanOut') : L('gr.inviteAnswered')),
+            h('button', { type: 'button', class: 'btn primary', onclick: async () => { await done(); if (i.group.member) { await loadList(); openGroup(i.group.id); } else start(); } },
+              i.group.member ? L('gr.openGroup') : L('gr.myGroups')));
+          return;
+        }
+        const join = h('button', { type: 'button', class: 'btn primary' }, L('gr.join'));
+        const no = h('button', { type: 'button', class: 'btn' }, L('gr.noThanks'));
+        const answer = async (yes) => {
+          join.disabled = no.disabled = true;
+          const got = await attempt(() => api.answerLink(token, yes));
+          join.disabled = no.disabled = false;
+          if (!got) return;
+          await done();
+          await loadList();
+          if (yes && got.id) openGroup(got.id); else start();
+        };
+        join.addEventListener('click', () => answer(true));
+        no.addEventListener('click', () => answer(false));
+        fill(box, mark(i.group.name, 'big'), h('h1', {}, i.group.name),
+          h('p', { class: 'gr-faint' }, [L('gr.nPeople', { n: i.group.people }), i.by ? L('gr.invitesYou', { name: i.by.name }) : null].filter(Boolean).join(' · ')),
+          i.group.about ? h('p', { class: 'gr-about' }, i.group.about) : null,
+          h('div', { class: 'gr-actions' }, no, join),
+          h('p', { class: 'gr-faint' }, L('gr.joinNote')));
+      } catch (err) {
+        fill(box, h('h1', {}, L('doc.groups')), h('p', {}, err.message),
+          h('button', { type: 'button', class: 'btn', onclick: async () => { await done(); start(); } }, L('gr.myGroups')));
       }
     }
 
