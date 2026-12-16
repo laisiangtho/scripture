@@ -191,9 +191,32 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
     /** @param {(member: Member | null) => void} fn */
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     /** Where a page navigation starts a sign-in, coming back to `returnTo`. */
-    signInUrl(provider, returnTo = '/') {
+    signInUrl(provider, returnTo = '/', { invite = null } = {}) {
       if (!providers.includes(provider)) throw new AccountError('not_offered', `This site does not offer ${provider} sign-in`, 0);
-      return url(`/api/auth/${provider}/start?return=${encodeURIComponent(returnTo)}`);
+      return url(`/api/auth/${provider}/start?return=${encodeURIComponent(returnTo)}${invite ? `&invite=${encodeURIComponent(invite)}` : ''}`);
+    },
+    /** From a test account signed in as, back to one's own (worker/routes/auth.js). */
+    async goBack() {
+      await call('/api/auth/back', { method: 'POST' });
+      return refresh();
+    },
+    /** An invite: what it is, before signing in; taken, once signed in (worker/routes/invites.js). */
+    invite: {
+      show: (code) => call(`/api/invites/${encodeURIComponent(code)}`, {}, { anonymous: true }),
+      accept: (code) => send(`/api/invites/${encodeURIComponent(code)}/accept`, {}),
+    },
+    /** Test accounts and invites, for admins and owners (worker/routes/members.js). */
+    testing: {
+      add: (name, role) => send('/api/members/test', { name, ...(role ? { role } : {}) }),
+      removeAll: () => send('/api/members/test/remove', {}),
+      async signInAs(id) {
+        await send(`/api/members/${id}/act`, {});
+        return refresh();
+      },
+      invites: () => call('/api/members/invites'),
+      invite: (data) => send('/api/members/invites', data),
+      send: (id) => send(`/api/members/invites/${id}/send`, {}),
+      revoke: (id) => send(`/api/members/invites/${id}/revoke`, {}),
     },
     async signOut() {
       await call('/api/auth/signout', { method: 'POST' });

@@ -122,7 +122,7 @@ test('every new message marked read at once, by an admin only; the others left a
   const after = await (await call(env, '/api/inbox?status=all', { headers: { cookie: adminCookie } })).json();
   assert.deepEqual(after.counts, { new: 0, read: 2, replied: 0, done: 1 });
   const members = await (await call(env, '/api/members', { headers: { cookie: adminCookie } })).json();
-  assert.deepEqual(members.counts, { all: 2, owner: 1, admin: 0, member: 1, suspended: 0 }, 'the members list counts everyone by level');
+  assert.deepEqual(members.counts, { all: 2, owner: 1, admin: 0, member: 1, suspended: 0, test: 0 }, 'the members list counts everyone by level');
 });
 
 test('the lists come a page at a time: as many as asked, the next below the last shown, none twice', async () => {

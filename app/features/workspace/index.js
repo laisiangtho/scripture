@@ -108,8 +108,9 @@ export default {
         mount(el) {
           page = el;
           paint();
-          // Signed out, or no longer an admin, since the page was opened.
-          const off = account.onChange(() => (may() ? badge() : fill(el)));
+          // Signed out, or no longer an admin, since the page was opened;
+          // drawn again on coming back (a test account signed in as, and back).
+          const off = account.onChange(() => (may() ? (el.querySelector('.wk-only') ? paint() : badge()) : fill(el, h('p', { class: 'acct-note wk-only' }, L('ws.staffOnly')))));
           return () => { off(); shut?.(); stopLive?.(); clearInterval(ticker); page = null; toggle = null; };
         },
         // On a phone the menu's button stands at the top, opposite Back,
@@ -1206,10 +1207,25 @@ export default {
       fill(end);
       const fresh = updated(end, () => load());
       settingSwitch(end, 'signup.open', ['ws.signupsOpen', 'ws.signupsClosed']);
+      /** Whether this site makes test people and signs in as them (beta). */
+      let testing = false;
+      /** Whether the site sends email (worker/lib/email.js). */
+      let emails = false;
+      let testCount = 0;
+      const people = h('button', { type: 'button', class: 'btn small wk-people-btn', 'aria-haspopup': 'menu' }, icon('plus'), L('test.add'));
+      people.addEventListener('click', () => openMenu(people, [
+        { id: 'invite', title: `${L('invite.make')}…`, sub: L('invite.makeSub'), icon: 'mail', run: () => inviteSomeone() },
+        ...(testing ? [
+          { id: 'test', title: `${L('test.make')}…`, sub: L('test.makeSub'), icon: 'user', run: () => makeTestPerson() },
+          ...(testCount ? [{ kind: 'sep' }, { id: 'remove-tests', title: `${L('test.removeAll')}…`, icon: 'trash', run: () => removeTests() }] : []),
+        ] : []),
+      ]));
+      end.prepend(people);
+      const invitesEl = h('div', { class: 'wk-invites', hidden: true });
       const rows = h('tbody');
       const more = pager(() => load(true));
       const head = (key) => h('th', { scope: 'col', class: `wk-col-${key}`, title: key === 'apps' ? L('ws.col.appsHint') : null }, L(`ws.col.${key}`));
-      fill(el, h('div', { class: 'wk-table-wrap' },
+      fill(el, invitesEl, h('div', { class: 'wk-table-wrap' },
         h('table', { class: 'wk-table' },
           h('thead', {}, h('tr', {}, head('name'), head('level'), head('signin'), head('apps'), head('joined'), head('seen'), h('th', { scope: 'col', class: 'wk-col-act', 'aria-label': L('ws.col.act') }))),
           rows),
@@ -1219,9 +1235,10 @@ export default {
       let next = null;
       const query = () => ({
         q: search.value.trim(),
-        ...(level === 'suspended' ? { status: 'suspended' } : level === 'all' ? {} : { role: level, status: 'active' }),
+        ...(level === 'suspended' ? { status: 'suspended' } : level === 'test' ? { test: 1 } : level === 'all' ? {} : { role: level, status: 'active' }),
       });
-      const paintLevels = (counts) => fill(levels, ['all', 'owner', 'admin', 'member', 'suspended'].map((k) => h('button', {
+      // Test accounts are counted apart, and their filter is there only when there are some.
+      const paintLevels = (counts) => fill(levels, ['all', 'owner', 'admin', 'member', 'suspended', ...(counts?.test || level === 'test' ? ['test'] : [])].map((k) => h('button', {
         type: 'button', 'aria-pressed': String(k === level), onclick: () => { level = k; load(); },
       }, L(`ws.level.${k}`), counts ? h('span', { class: 'wk-count' }, nf(counts[k] ?? 0)) : null)));
       async function load(older = false) {
@@ -1229,10 +1246,13 @@ export default {
         try {
           data = await account.members({ ...query(), ...(older && next ? { before: next } : {}), limit: pageSize(rows, 'tr') });
         } catch (err) { if (older) throw err; fill(rows, h('tr', {}, h('td', { colspan: '7', class: 'acct-note' }, err.message))); more.set(0, 0, false); return; }
+        testing = data.testing === true;
+        testCount = data.counts?.test ?? 0;
         paintLevels(data.counts);
+        if (!older) loadInvites();
         fresh();
         if (data.counts) say(foot, L('ws.membersFoot', { n: nf(data.counts.all), owners: nf(data.counts.owner), admins: nf(data.counts.admin), suspended: nf(data.counts.suspended) }));
-        const made = data.members.map((m) => memberRow(m, actor, () => load()));
+        const made = data.members.map((m) => memberRow(m, actor, () => load(), { testing }));
         if (older) rows.append(...made);
         else fill(rows, made.length ? made : h('tr', {}, h('td', { colspan: '7', class: 'acct-note wk-empty' }, L('acct.noMembers'))));
         next = data.next;
@@ -1240,6 +1260,103 @@ export default {
       }
       paintLevels(null);
       load();
+
+      /** The invites not yet taken, above the list: copy, send again, take back. */
+      async function loadInvites() {
+        let data;
+        try { data = await account.testing.invites(); } catch { invitesEl.hidden = true; return; }
+        emails = data.email === true;
+        invitesEl.hidden = !data.invites.length;
+        if (!data.invites.length) { fill(invitesEl); return; }
+        const origin = window.location.origin;
+        fill(invitesEl,
+          h('div', { class: 'wk-invites-head' }, icon('mail'), h('b', {}, L('invite.waiting', { n: nf(data.invites.length) }))),
+          h('ul', { class: 'wk-invite-list' }, data.invites.map((i) => {
+            const link = `${origin}/?invite=${i.code}`;
+            const expired = Number(i.expires_at) * 1000 < Date.now();
+            const state = expired ? L('invite.expiredShort')
+              : i.emailed_at ? L('invite.emailedWhen', { when: dates.ago(i.emailed_at * 1000) })
+                : L('invite.madeWhen', { when: dates.ago(i.created_at * 1000) });
+            const menu = [
+              { kind: 'head', title: i.email },
+              { id: 'copy', title: L('invite.copy'), icon: 'copy', run: () => copyLink(link) },
+              ...(emails && !expired ? [{ id: 'send', title: L(i.emailed_at ? 'invite.sendAgain' : 'invite.send'), icon: 'mail', run: async () => {
+                try { await account.testing.send(i.id); shell.notify(L('invite.sent', { email: i.email })); } catch (err) { shell.notify(err.message, 'error'); }
+                loadInvites();
+              } }] : []),
+              { kind: 'sep' },
+              { id: 'revoke', title: `${L('invite.revoke')}…`, icon: 'x', run: async () => {
+                if (!await shell.confirm({ title: L('invite.revokeTitle', { email: i.email }), body: L('invite.revokeBody'), confirm: L('invite.revoke'), danger: true })) return;
+                try { await account.testing.revoke(i.id); } catch (err) { shell.notify(err.message, 'error'); }
+                load();
+              } },
+            ];
+            return h('li', { class: `wk-invite${expired ? ' is-expired' : ''}` },
+              h('span', { class: 'wk-invite-text' },
+                h('b', {}, i.email),
+                h('span', { class: 'acct-sub' }, [L(`acct.role.${i.role}`), i.test ? L('test.tag') : null, state].filter(Boolean).join(' · '))),
+              h('button', {
+                type: 'button', class: 'wk-icon-btn wk-more-btn', 'aria-haspopup': 'menu', title: L('invite.more'), 'aria-label': L('invite.more'),
+                onclick: (e) => openMenu(e.currentTarget, menu),
+              }, icon('more')));
+          })));
+      }
+
+      async function copyLink(link) {
+        try { await navigator.clipboard.writeText(link); shell.notify(L('invite.copied')); } catch { shell.notify(link); }
+      }
+
+      async function inviteSomeone() {
+        const answers = await shell.form({
+          title: L('invite.make'),
+          lede: L(emails ? 'invite.lede' : 'invite.ledeNoEmail'),
+          confirm: L(emails ? 'invite.makeSend' : 'invite.makeLink'),
+          fields: [
+            { id: 'email', label: L('invite.email'), placeholder: 'name@example.com' },
+            ...(actor.role === 'owner' ? [{ id: 'role', label: L('acct.level'), type: 'choice', value: 'member',
+              options: ['member', 'admin'].map((r) => ({ id: r, label: L(`acct.role.${r}`) })) }] : []),
+            { id: 'kind', label: L('test.kind'), hint: L('test.kindHint'), type: 'choice', value: 'real',
+              options: [{ id: 'real', label: L('test.real') }, { id: 'test', label: L('test.tag') }] },
+          ],
+        });
+        if (!answers) return;
+        try {
+          const made = await account.testing.invite({ email: String(answers.email ?? '').trim(), role: answers.role ?? 'member', test: answers.kind === 'test', send: emails });
+          if (made.invite.emailed) shell.notify(L('invite.sent', { email: made.invite.email }));
+          else {
+            await copyLink(made.invite.link);
+            if (made.problem) shell.notify(L('invite.notSent', { why: made.problem }), 'error');
+          }
+        } catch (err) { shell.notify(err.message, 'error'); return; }
+        load();
+      }
+
+      async function makeTestPerson() {
+        const answers = await shell.form({
+          title: L('test.make'),
+          lede: L('test.makeLede'),
+          confirm: L('test.makeDo'),
+          fields: [
+            { id: 'name', label: L('test.name'), placeholder: L('test.namePh') },
+            ...(actor.role === 'owner' ? [{ id: 'role', label: L('acct.level'), type: 'choice', value: 'member',
+              options: ['member', 'admin'].map((r) => ({ id: r, label: L(`acct.role.${r}`) })) }] : []),
+          ],
+        });
+        if (!answers) return;
+        try { await account.testing.add(String(answers.name ?? '').trim(), answers.role); } catch (err) { shell.notify(err.message, 'error'); return; }
+        level = 'test';
+        load();
+      }
+
+      async function removeTests() {
+        if (!await shell.confirm({ title: L('test.removeAllTitle', { n: nf(testCount) }), body: L('test.removeAllBody'), confirm: L('test.removeAll'), danger: true })) return;
+        try {
+          const done = await account.testing.removeAll();
+          shell.notify(L('test.removed', { n: nf(done.removed) }));
+        } catch (err) { shell.notify(err.message, 'error'); }
+        if (level === 'test') level = 'all';
+        load();
+      }
     }
 
     /**
@@ -1297,7 +1414,7 @@ export default {
       };
     }
 
-    function memberRow(m, actor, reload) {
+    function memberRow(m, actor, reload, { testing = false } = {}) {
       const self = m.id === actor.id;
       const act = async (change) => {
         try { await account.changeMember(m.id, change); } catch (err) { shell.notify(err.message, 'error'); }
@@ -1314,6 +1431,7 @@ export default {
       // to press the wrong one. It still asks before it acts.
       const rows = [];
       if (m.email) rows.push({ id: 'mail', title: L('ws.mailTo'), sub: m.email, icon: 'mail', run: () => { window.location.href = `mailto:${m.email}`; } });
+      for (const deed of testDeeds(m, actor, act, { testing, self })) rows.push(deed);
       if (!self && (actor.role === 'owner' || m.role === 'member')) {
         rows.push(m.status === 'suspended'
           ? { id: 'reinstate', title: L('acct.reinstate'), icon: 'undo', run: () => act({ status: 'active' }) }
@@ -1344,6 +1462,10 @@ export default {
         appNames || null,
       ].filter(Boolean).join(' · ');
       const tag = m.status === 'suspended' ? 'suspended' : m.role === 'member' ? null : m.role;
+      const marks = [
+        m.test ? h('span', { class: 'wk-flag is-test' }, L('test.tag')) : null,
+        m.invited ? h('span', { class: 'wk-flag is-invited', title: L('invite.until', { when: dates.date(m.invited.until * 1000) }) }, L('invite.tag')) : null,
+      ];
       const row = h('tr', { class: m.status === 'suspended' ? 'is-suspended' : '', dataset: { member: m.id } },
         h('td', { class: 'wk-col-name' }, h('span', { class: 'wk-who' },
           h('span', { class: `wk-face${now ? ' is-now' : ''}` }, avatar(m, 'acct-avatar small')),
@@ -1352,9 +1474,10 @@ export default {
             m.email ? h('span', { class: 'acct-sub wk-mail' }, m.email) : null,
             line ? h('span', { class: 'acct-sub wk-line' }, line) : null),
           tag ? h('span', { class: `wk-tag is-${tag}` }, tag === 'suspended' ? L('ws.level.suspended') : L(`acct.role.${tag}`)) : null,
+          ...marks,
           h('button', {
             class: 'wk-open', type: 'button', 'aria-label': L('ws.memberOpen', { name: m.name }),
-            onclick: () => openMember(m, actor, act, { seen, now, signin, appNames, self }),
+            onclick: () => openMember(m, actor, act, { seen, now, signin, appNames, self, testing }),
           }, icon('chev')))),
         h('td', { class: 'wk-col-level' }, level, m.status === 'suspended' ? h('span', { class: 'wk-suspended' }, L('acct.suspended')) : null),
         h('td', { class: 'wk-col-signin' }, signin),
@@ -1377,7 +1500,30 @@ export default {
      * what can be done. A sheet on a phone; under the member's line
      * elsewhere, where a narrow window draws the list.
      */
-    function openMember(m, actor, act, { seen, now, signin, appNames, self }) {
+    /**
+     * What test accounts add to a member's menu: marking test or real (an
+     * owner never is one), and, on beta, signing in as a test account.
+     * @returns {{ id: string, title: string, sub?: string, icon: string, run: () => void }[]}
+     */
+    function testDeeds(m, actor, act, { testing, self }) {
+      const deeds = [];
+      if (testing && m.test && !self && m.status !== 'suspended') {
+        deeds.push({ id: 'act', title: L('test.signInAs', { name: m.name }), sub: L('test.signInAsSub'), icon: 'user', run: async () => {
+          try {
+            await account.testing.signInAs(m.id);
+            shell.notify(L('test.nowAs', { name: m.name }));
+          } catch (err) { shell.notify(err.message, 'error'); }
+        } });
+      }
+      if (!self && m.role !== 'owner') {
+        deeds.push(m.test
+          ? { id: 'real', title: L('test.markReal'), icon: 'check', run: () => act({ test: false }) }
+          : { id: 'test', title: L('test.markTest'), sub: L('test.markTestSub'), icon: 'wrench', run: () => act({ test: true }) });
+      }
+      return deeds;
+    }
+
+    function openMember(m, actor, act, { seen, now, signin, appNames, self, testing = false }) {
       const phone = shell.phone?.on === true;
       let done = () => {};
       const run = (fn) => () => { done(); fn(); };
@@ -1391,6 +1537,7 @@ export default {
       const fact = (label, value) => [h('dt', {}, label), h('dd', {}, value || '—')];
       const deeds = [];
       if (m.email) deeds.push(h('button', { type: 'button', class: 'wk-deed', onclick: run(() => { window.location.href = `mailto:${m.email}`; }) }, icon('mail'), L('ws.mailTo')));
+      for (const d of testDeeds(m, actor, act, { testing, self })) deeds.push(h('button', { type: 'button', class: 'wk-deed', onclick: run(d.run) }, icon(d.icon), d.title));
       if (!self && (actor.role === 'owner' || m.role === 'member')) {
         deeds.push(m.status === 'suspended'
           ? h('button', { type: 'button', class: 'wk-deed', onclick: run(() => act({ status: 'active' })) }, icon('undo'), L('acct.reinstate'))
@@ -1404,7 +1551,7 @@ export default {
           h('span', { class: `wk-face${now ? ' is-now' : ''}` }, avatar(m, 'acct-avatar')),
           // On a phone the sheet's title is the name already.
           h('span', { class: 'wk-who-text' }, phone ? null : h('b', {}, m.name), m.email ? h('span', { class: 'acct-sub' }, m.email) : null,
-            h('span', { class: 'acct-sub' }, L(`acct.role.${m.role}`), m.status === 'suspended' ? ` · ${L('acct.suspended')}` : ''))),
+            h('span', { class: 'acct-sub' }, L(`acct.role.${m.role}`), m.test ? ` · ${L('test.tag')}` : '', m.status === 'suspended' ? ` · ${L('acct.suspended')}` : ''))),
         h('div', { class: 'wk-member-label' }, L('acct.level')),
         levels,
         h('dl', { class: 'wk-member-facts' },

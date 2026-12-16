@@ -152,6 +152,7 @@ export default {
       if (!counting() || !account.available) return false;
       const set = account.usage;
       if (set.counting === 'off') return false;
+      if (account.member?.test || account.member?.acting) return false; // testing is not reading
       return !(set.staff !== 'counted' && ['admin', 'owner'].includes(account.member?.role));
     };
     const pulses = () => sends() && account.usage.live !== 'off';

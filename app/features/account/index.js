@@ -46,6 +46,9 @@ const FAILURES = {
   signups_closed: 'acct.failClosed',
   suspended: 'acct.failSuspended',
   not_configured: 'acct.failNotConfigured',
+  invite_unknown: 'invite.unknown',
+  invite_used: 'invite.used',
+  invite_expired: 'invite.expired',
 };
 
 /** The app in the stores (README.md links the same). */
@@ -101,6 +104,119 @@ export default {
       });
       shell.whenReady(() => shell.openDoc('link'));
     }
+
+    // The website's `?invite=<code>`: an invite to the site, by email or a
+    // link (worker/routes/invites.js). Read once and taken off the address;
+    // its page says who asks, and takes it by signing in, or at once for
+    // someone signed in already.
+    const inviteQuery = new URLSearchParams(window.location.search);
+    const inviteCode = account.app ? '' : (inviteQuery.get('invite') ?? '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+    let inviteEl = null;
+    /** What the site said of the invite, once asked; `taken` once taken here. */
+    let inviteSeen = null;
+    if (inviteCode) {
+      inviteQuery.delete('invite');
+      window.history.replaceState(window.history.state, '', `${window.location.pathname}${inviteQuery.size ? `?${inviteQuery}` : ''}${window.location.hash}`);
+      registry.doc({
+        id: 'invite',
+        title: L('doc.invite'),
+        icon: 'mail',
+        mount(el) {
+          inviteEl = el;
+          paintInvite();
+          const off = account.onChange(() => paintInvite());
+          return () => { off(); inviteEl = null; };
+        },
+      });
+      account.invite.show(inviteCode)
+        .then((answer) => { inviteSeen = answer.invite; })
+        .catch((err) => { inviteSeen = { state: err.status === 404 ? 'unknown' : 'error', why: err.message }; })
+        .finally(() => paintInvite());
+      shell.whenReady(() => shell.openDoc('invite'));
+    }
+
+    /** The invite page: who asks, at which level; signing in, or taking it. */
+    function paintInvite() {
+      if (!inviteEl) return;
+      const card = h('div', { class: 'link-card invite-card' });
+      fill(inviteEl, h('section', { class: 'doc account link' }, h('h1', {}, L('doc.invite')), card));
+      const seen = inviteSeen;
+      const head = (lead, done = false) => [
+        h('div', { class: `link-mark${done ? ' is-done' : ''}`, 'aria-hidden': 'true' }, icon(done ? 'check' : 'mail')),
+        h('h2', {}, L('invite.title')),
+        h('p', { class: 'link-lead' }, lead),
+      ];
+      if (!seen) { fill(card, head(L('invite.checking'))); return; }
+      if (seen.state === 'taken') {
+        fill(card, head(L('invite.welcome', { name: account.member?.name ?? '' }), true),
+          h('button', { type: 'button', class: 'btn primary', onclick: () => shell.openDoc('account') }, L('doc.account')));
+        return;
+      }
+      if (seen.state !== 'open') {
+        const why = { used: 'invite.used', expired: 'invite.expired', unknown: 'invite.unknown' }[seen.state];
+        fill(card, head(why ? L(why) : L('acct.cannotReach', { why: seen.why ?? '' })));
+        return;
+      }
+      const lead = L(seen.role === 'admin' ? 'invite.asksAdmin' : 'invite.asks', { name: seen.by ?? L('app.name') });
+      const member = account.member;
+      if (!member) {
+        fill(card, head(lead),
+          h('p', { class: 'acct-note' }, L('invite.sentTo', { email: seen.email })),
+          account.providers.length
+            ? providerLinks(account, { back: '/?doc=account', L, invite: inviteCode })
+            : h('p', { class: 'acct-note' }, L('acct.noneOffered')),
+          h('p', { class: 'acct-note' }, L('invite.anyAccount')));
+        return;
+      }
+      const result = h('p', { class: 'link-result', role: 'alert' });
+      const take = h('button', { type: 'button', class: 'btn primary' }, L('invite.take', { name: member.name }));
+      take.addEventListener('click', async () => {
+        take.disabled = true;
+        try {
+          await account.invite.accept(inviteCode);
+          inviteSeen = { ...seen, state: 'taken' };
+          await account.refresh();
+          paintInvite();
+        } catch (err) {
+          take.disabled = false;
+          result.textContent = err.message;
+        }
+      });
+      fill(card, head(lead), h('p', { class: 'acct-note' }, L('invite.signedIn', { name: member.name })), take, result);
+    }
+
+    // Signed in as a test account (worker/routes/members.js, act): a band
+    // that says so, with the way back to one's own account.
+    let actingBand = null;
+    const paintActing = () => {
+      const acting = account.member?.acting ?? null;
+      if (!acting) { actingBand?.remove(); actingBand = null; return; }
+      const back = h('button', { type: 'button', class: 'acting-back' }, L('test.backTo', { name: acting.name }));
+      back.addEventListener('click', async () => {
+        back.disabled = true;
+        try {
+          await account.goBack();
+          shell.notify(L('test.backDone', { name: account.member?.name ?? acting.name }));
+        } catch (err) {
+          back.disabled = false;
+          shell.notify(err.message, 'error');
+        }
+      });
+      const band = h('div', { class: 'acting-band', role: 'status' },
+        h('span', { class: 'acting-dot', 'aria-hidden': 'true' }),
+        h('span', {}, L('test.actingAs', { name: account.member.name })),
+        back);
+      if (actingBand) actingBand.replaceWith(band); else document.body.append(band);
+      actingBand = band;
+    };
+    // The member changes in place (a test account signed in as, and back):
+    // the ribbon's mark and the commands follow at once.
+    let lastId = null;
+    account.onChange((member) => {
+      paintActing();
+      const id = member?.id ?? null;
+      if (id !== lastId) { lastId = id; shell.whenReady(() => shell.refreshCommands()); }
+    });
 
     // What the site sent back: `?doc=account` reopens the page after a
     // sign-in, `?account=<code>` says why one did not end in a member. Both

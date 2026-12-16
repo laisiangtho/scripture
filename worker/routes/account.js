@@ -51,8 +51,18 @@ async function deleteAccount(request, env) {
     const owners = /** @type {{ n: number }} */ (await db.prepare("SELECT count(*) AS n FROM users WHERE role = 'owner' AND status = 'active'").first());
     if (Number(owners.n) <= 1) throw new AppError('conflict', 'The only owner cannot be deleted. Make another member owner first.');
   }
-  const id = member.id;
-  // What they leave in reading groups; a group they led passes on (routes/groups.js).
+  await eraseMember(db, member.id);
+  // Every session went with the account; the browser's cookie goes too.
+  return json({ ok: true }, { headers: { 'set-cookie': setCookie(SESSION_COOKIE, '', 0), 'cache-control': 'no-store' } });
+}
+
+/**
+ * Everything of a member, gone, in one batch: what they leave in reading
+ * groups passes on (routes/groups.js), corrections stay without a name, the
+ * rest is deleted. Deleting an account, and removing test accounts.
+ * @param {D1Database} db @param {number} id
+ */
+export async function eraseMember(db, id) {
   const inGroups = await forgetInGroups(db, id);
   await db.batch([
     ...inGroups,
@@ -64,12 +74,15 @@ async function deleteAccount(request, env) {
     db.prepare('DELETE FROM messages WHERE user_id = ?1').bind(id),
     db.prepare('UPDATE messages SET handled_by = NULL WHERE handled_by = ?1').bind(id),
     db.prepare('UPDATE messages SET answered_by = NULL WHERE answered_by = ?1').bind(id),
+    db.prepare('UPDATE sessions SET acting_from = NULL WHERE acting_from = ?1').bind(id),
     db.prepare('DELETE FROM sessions WHERE user_id = ?1').bind(id),
     // A code approved minutes ago still names the account.
     db.prepare('DELETE FROM device_links WHERE user_id = ?1').bind(id),
+    db.prepare('UPDATE invites SET created_by = NULL WHERE created_by = ?1').bind(id),
+    db.prepare('UPDATE invites SET used_by = NULL WHERE used_by = ?1').bind(id),
+    db.prepare('DELETE FROM invites WHERE user_id = ?1').bind(id),
+    db.prepare('DELETE FROM test_signins WHERE by_user = ?1 OR as_user = ?1').bind(id),
     db.prepare('DELETE FROM identities WHERE user_id = ?1').bind(id),
     db.prepare('DELETE FROM users WHERE id = ?1').bind(id),
   ]);
-  // Every session went with the account; the browser's cookie goes too.
-  return json({ ok: true }, { headers: { 'set-cookie': setCookie(SESSION_COOKIE, '', 0), 'cache-control': 'no-store' } });
 }

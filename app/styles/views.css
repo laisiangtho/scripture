@@ -3275,3 +3275,40 @@ body[data-phone] .grc-list-head .grc-bar-title, body[data-phone] .grc-list-head 
 .nt-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 48px 16px; color: var(--text-muted); }
 .nt-empty p { margin: 0; max-width: 32rem; }
 .nt-more { display: block; margin: 12px auto 0; }
+
+/* ---------------------------------------------- test accounts and invites */
+/* Marks beside a member's name, at every width (features/workspace, members). */
+.wk-flag { display: inline-block; flex: none; margin-inline-start: 6px; padding: 2px 8px; border-radius: 99px; font: 600 11.5px/1.5 var(--font-ui); letter-spacing: .01em; }
+.wk-flag.is-test { background: color-mix(in srgb, var(--c-orange, #e8590c) 15%, transparent); color: var(--c-orange, #d9480f); }
+.wk-flag.is-invited { background: color-mix(in srgb, var(--c-blue, #3b82f6) 14%, transparent); color: var(--c-blue, #3b82f6); }
+.wk-people-btn { display: inline-flex; align-items: center; gap: 6px; }
+.wk-people-btn svg { width: 15px; height: 15px; }
+
+.wk-invites { margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-secondary); }
+.wk-invites-head { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 13.5px; color: var(--text-muted); }
+.wk-invites-head svg { width: 16px; height: 16px; color: var(--accent-2); }
+.wk-invites-head b { color: var(--text); font-weight: 650; }
+.wk-invite-list { list-style: none; margin: 0; padding: 0; }
+.wk-invite { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--border); }
+.wk-invite:first-child { border-top: 0; }
+.wk-invite-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.wk-invite-text b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wk-invite.is-expired .wk-invite-text { opacity: .6; }
+
+/* Signed in as a test account: the way back, always in reach (features/account). */
+.acting-band {
+  position: fixed; z-index: 900; left: 50%; bottom: calc(40px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 24px);
+  padding: 6px 6px 6px 14px; border-radius: 99px;
+  background: color-mix(in srgb, var(--c-orange, #e8590c) 92%, black); color: #fff;
+  font: 600 13px var(--font-ui); box-shadow: 0 6px 24px rgb(0 0 0 / .22);
+}
+.acting-band > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acting-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #fff; animation: acting-pulse 2s ease-in-out infinite; }
+@keyframes acting-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .acting-dot { animation: none; } }
+.acting-back { flex: none; padding: 6px 12px; border: 0; border-radius: 99px; background: rgb(255 255 255 / .2); color: inherit; font: inherit; cursor: pointer; }
+.acting-back:hover { background: rgb(255 255 255 / .32); }
+.acting-back:disabled { opacity: .6; cursor: default; }
+body[data-phone] .acting-band { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+.wk-only { padding: 28px 24px; }

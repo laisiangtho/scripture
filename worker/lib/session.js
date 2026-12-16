@@ -13,6 +13,10 @@
  */
 
 export const SESSION_COOKIE = '__Host-ls_session';
+/** The session to go back to, while an owner or admin is signed in as a test account. */
+export const BACK_COOKIE = '__Host-ls_back';
+/** How long signing in as a test account lasts. */
+export const ACTING_SECONDS = 12 * 3600;
 export const SESSION_DAYS = 30;
 export const DEVICE_SESSION_DAYS = 365;
 
@@ -23,6 +27,8 @@ export const DEVICE_SESSION_DAYS = 365;
  * @property {string | null} email
  * @property {string | null} avatar_url
  * @property {'member' | 'admin' | 'owner'} role
+ * @property {boolean} [test]  a test account (docs/accounts.md, Test accounts)
+ * @property {number | null} [acting_from]  this session was started as a test account by that member
  */
 
 /** @param {number} [bytes] */
@@ -81,7 +87,7 @@ export async function currentMember(request, env) {
   const token = sessionToken(request);
   if (!token) return null;
   const row = await env.APP.prepare(
-    `SELECT u.id, u.name, u.email, u.avatar_url, u.role, u.seen_at FROM sessions s JOIN users u ON u.id = s.user_id
+    `SELECT u.id, u.name, u.email, u.avatar_url, u.role, u.test, u.seen_at, s.acting_from FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.id_hash = ?1 AND s.expires_at > unixepoch() AND u.status = 'active'`,
   ).bind(await sha256hex(token)).first();
   if (!row) return null;
@@ -91,8 +97,9 @@ export async function currentMember(request, env) {
   if (!row.seen_at || Number(row.seen_at) < Date.now() / 1000 - SEEN_EVERY) {
     await env.APP.prepare('UPDATE users SET seen_at = unixepoch() WHERE id = ?1').bind(row.id).run();
   }
-  const { seen_at: _seen, ...member } = row;
-  return /** @type {Member} */ (member);
+  const { seen_at: _seen, test, acting_from: acting, ...member } = row;
+  // A test account; a session an owner or admin started as one (who, to go back to).
+  return /** @type {Member} */ ({ ...member, test: Boolean(test), acting_from: acting ?? null });
 }
 
 /**
@@ -136,4 +143,18 @@ export async function endSession(request, env) {
   const token = sessionToken(request);
   if (token) await env.APP.prepare('DELETE FROM sessions WHERE id_hash = ?1').bind(await sha256hex(token)).run();
   return setCookie(SESSION_COOKIE, '', 0);
+}
+
+/**
+ * Starts a session as a test account for an owner or admin; returns the
+ * token. The caller keeps the session to go back to.
+ * @param {{ APP: D1Database }} env @param {number} asUser @param {number} byUser
+ */
+export async function startActingSession(env, asUser, byUser) {
+  const token = randomToken();
+  await env.APP.batch([
+    env.APP.prepare('INSERT INTO sessions (id_hash, user_id, expires_at, acting_from) VALUES (?1, ?2, unixepoch() + ?3, ?4)').bind(await sha256hex(token), asUser, ACTING_SECONDS, byUser),
+    env.APP.prepare('INSERT INTO test_signins (by_user, as_user) VALUES (?1, ?2)').bind(byUser, asUser),
+  ]);
+  return token;
 }

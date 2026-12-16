@@ -34,6 +34,7 @@ import { account } from './routes/account.js';
 import { auth, me, providersOffered } from './routes/auth.js';
 import { devices, link } from './routes/link.js';
 import { corrections } from './routes/corrections.js';
+import { invites } from './routes/invites.js';
 import { notifications, remind } from './routes/notifications.js';
 import { groups, hidden } from './routes/groups.js';
 import { members } from './routes/members.js';
@@ -114,6 +115,7 @@ async function api(request, env, parts) {
   if (head === 'me' && parts.length === 1 && request.method === 'GET') return me(request, env);
   if (head === 'auth') return auth(request, env, parts);
   if (head === 'link') return link(request, env, parts);
+  if (head === 'invites') return invites(request, env, parts);
   if (head === 'devices') return devices(request, env, parts);
   if (head === 'account') return account(request, env, parts);
   if (head === 'messages') return messages(request, env, parts);

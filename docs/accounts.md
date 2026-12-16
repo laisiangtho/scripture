@@ -6,7 +6,7 @@ in one D1 database, `laisiangtho-app`, which beta and live share.
 
 | Part | Where |
 |---|---|
-| Tables | `assets/db/migrations/` (members, sign-in identities, sessions, app links, role history, settings) |
+| Tables | `assets/db/migrations/` (members, sign-in identities, sessions, app links, role history, settings; `0013_test_accounts.sql`: test accounts, invites) |
 | Sign-in | `worker/routes/auth.js`, `worker/lib/apple.js` |
 | Sessions | `worker/lib/session.js`: a `__Host-` cookie on the site, a bearer token in the app; stored only as SHA-256 hashes |
 | Linking the app | `worker/routes/link.js` |
@@ -116,7 +116,61 @@ Members' own notes, bookmarks and highlights, once they are kept here, are
 private in content: admins see how many there are and when they were written,
 never what they say.
 
+## Test accounts
+
+Seeing the site as a member or an admin sees it needs accounts of those
+levels, without asking real people. Owners and admins mark any account but an
+owner's as a **test** account (Workspace › Members, a member's menu), and
+mark it real again; an owner is never a test account and a test account never
+an owner.
+
+On beta (`ENV_NAME` `beta` or `local`), **Add › Add a test person** makes one
+that signs in only through the one who made it: a member (an admin, made by an
+owner), with no email and no provider. **Sign in as** (a test account's menu)
+starts a session as it for twelve hours at most; the session it came from is
+kept in a second cookie, `__Host-ls_back`, and the orange band at the foot of
+the window goes back to it (`POST /api/auth/back`). From one test account to
+another, the way back stays the first. Live does neither: beta and live share
+one database, and live is where real people are.
+
+Signed in as a test account, the one who started it is still the one who
+decides in Members (the server checks them, not the test account), and every
+switch is kept (`test_signins`).
+
+Test accounts are kept out of counting use (the app does not send), a group a
+test account leads is never in Find a group, and the Members list counts them
+apart (the **Test** filter). **Add › Remove all test accounts** erases them
+and all they made, as deleting an account does, from one's own account only.
+
+## Invites
+
+**Add › Invite someone** takes an email address and a level (member; admin,
+from an owner), and whether the account is a test one. It makes the member
+ahead, named after the address, and an invite link,
+`https://<site>/?invite=<code>`, that works once, for seven days. Where the
+site sends email (below) the link is emailed; elsewhere it is copied, to send
+by hand. Invites not yet taken stand above the list: copy the link, email it
+again, or take it back (the member it made goes too, if never signed in).
+
+The link opens the invite's page: who invites, at which level, and the
+address it went to, partly hidden. Signed out, every sign-in on it carries the
+invite, so the provider account becomes that member whatever its own email
+address, even with sign-ups closed. Signed in already, **Accept** gives the
+invite's level to the account signed in (only ever higher), and the member it
+made goes.
+
 ## One-time setup
+
+### Email
+
+Invites go out through Cloudflare Email Service: the `EMAIL` binding
+(`[[env.beta.send_email]]`, `[[env.live.send_email]]` in `wrangler.toml`) from
+`EMAIL_FROM` (`noreply@laisiangtho.com`, a var there). The domain is
+onboarded once: Cloudflare dashboard → **Compute → Email Service → Email
+Sending → Onboard Domain**, `laisiangtho.com`; Cloudflare adds the DNS
+records it needs. Email Sending is in beta, on Workers Paid.
+Until the domain is onboarded, an invite says why the email did not go and
+copies the link instead.
 
 ### The database
 
@@ -207,6 +261,12 @@ from any branch but `master`.
 | `GET /api/devices`, `POST /api/devices/{id}/remove` | a member |
 | `POST /api/account/delete` `{ confirm }` | a member: their own account, confirmed with its email (`DELETE` without one) |
 | `GET /api/members`, `POST /api/members/{id}` | admins and owners |
+| `POST /api/members/test` `{ name, role? }`, `POST /api/members/{id}/act` | admins and owners, on beta: a test person; signing in as one |
+| `POST /api/members/test/remove` | admins and owners, from their own account: every test account |
+| `GET`/`POST /api/members/invites`, `POST /api/members/invites/{id}/send`, `POST /api/members/invites/{id}/revoke` | admins and owners (an admin invites members only) |
+| `GET /api/invites/{code}`, `POST /api/invites/{code}/accept` | anyone: an invite; a member signed in: taking it |
+| `GET /api/auth/{provider}/start?invite={code}` | a sign-in that takes an invite |
+| `POST /api/auth/back` | a test account signed in as: back to the one who did |
 | `GET`/`POST /api/settings` | owners |
 | `POST /api/messages` `{ kind, body, reply_to?, lang }` | anyone: the contact form |
 | `GET /api/messages`, `POST /api/messages/seen` | a member: their own messages and the answers |

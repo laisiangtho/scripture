@@ -392,12 +392,15 @@ async function find(request, env, actor) {
   const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const { results } = await env.APP.prepare(
     `${LISTED_SELECT}
-     WHERE g.listed_at IS NOT NULL AND g.visibility != 'private' AND g.status = 'active'
+     WHERE g.listed_at IS NOT NULL AND g.visibility != 'private' AND g.status = 'active' AND ${NOT_TEST}
        AND (?2 = '' OR g.name LIKE ?3 ESCAPE '\\' OR coalesce(g.about, '') LIKE ?3 ESCAPE '\\')
      ORDER BY people DESC, g.listed_at DESC LIMIT 60`,
   ).bind(actor.id, q, like).all();
   return json({ groups: results.map(listedShape) }, NO_STORE);
 }
+
+/** A group led by a test account is never in Find a group. */
+const NOT_TEST = `NOT EXISTS (SELECT 1 FROM group_members tl JOIN users tu ON tu.id = tl.user_id WHERE tl.group_id = g.id AND tl.role = 'leader' AND tu.test = 1)`;
 
 const LISTED_SELECT = `SELECT g.id, g.name, g.about, g.lang, g.visibility, g.plan,
             (SELECT count(*) FROM group_members x WHERE x.group_id = g.id AND x.status = 'active') AS people,
@@ -414,7 +417,7 @@ async function listedOne(env, actor, id) {
   const access = await groupAccess(env, actor);
   if (!access.use) throw new AppError('forbidden', 'Reading groups are open to chosen people for now.');
   const row = await env.APP.prepare(`${LISTED_SELECT}
-     WHERE g.id = ?2 AND g.listed_at IS NOT NULL AND g.visibility != 'private' AND g.status = 'active'`).bind(actor.id, id).first();
+     WHERE g.id = ?2 AND g.listed_at IS NOT NULL AND g.visibility != 'private' AND g.status = 'active' AND ${NOT_TEST}`).bind(actor.id, id).first();
   if (!row) throw new AppError('not_found', 'That group is not open to join.');
   return json({ group: listedShape(row) }, NO_STORE);
 }

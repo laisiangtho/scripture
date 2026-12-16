@@ -50,10 +50,10 @@ export function mark(provider) {
 
 /**
  * @param {object} account  services/account.js
- * @param {{ back: string, L: (key: string, vars?: object) => string, which?: (provider: string) => boolean }} options
- *        `back`: where the website comes back to after the sign-in.
+ * @param {{ back: string, L: (key: string, vars?: object) => string, which?: (provider: string) => boolean, invite?: string | null }} options
+ *        `back`: where the website comes back to after the sign-in; `invite`: an invite's code the sign-in takes (worker/routes/invites.js).
  */
-export function providerLinks(account, { back, L, which = () => true }) {
+export function providerLinks(account, { back, L, which = () => true, invite = null }) {
   const list = providerOrder(account.providers.filter(which));
   const label = (p) => L('acct.continueWith', { name: PROVIDER_NAMES[p] ?? p });
   return h('div', { class: 'signin-providers', hidden: !list.length }, list.map((p) => {
@@ -65,6 +65,6 @@ export function providerLinks(account, { back, L, which = () => true }) {
         linkApp(p);
       } }, inside);
     }
-    return h('a', { class: cls, href: account.signInUrl(p, back), rel: 'nofollow' }, inside);
+    return h('a', { class: cls, href: account.signInUrl(p, back, { invite }), rel: 'nofollow' }, inside);
   }));
 }
