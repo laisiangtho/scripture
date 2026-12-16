@@ -20,11 +20,13 @@
 import { checkPlan, checkReading, planDay, readingDates } from '../../core/groupplan.js';
 import { dayNumber, localDate, parseChapterKey, PLANS } from '../../core/plans.js';
 import { avatar } from '../../shell/avatar.js';
+import { wireResizer } from '../../shell/dragdrop.js';
 import { fill, h } from '../../shell/dom.js';
 import { icon } from '../../shell/icons.js';
 import { L, when as dates } from '../../shell/i18n.js';
 import { openMenu } from '../../shell/menu.js';
 import { providerLinks } from '../../shell/signin.js';
+import { groupArt } from './art.js';
 
 /** How long a new invite link works, in days. */
 const INVITE_DAYS = 7;
@@ -36,8 +38,11 @@ const LIST_MS = 30 * 1000;
 const RUN_SECONDS = 5 * 60;
 /** Below this width one part shows at a time: the list, the chat, or what is opened from it. */
 const NARROW = 760;
-/** Below this width, with something open beside the chat, the list makes room. */
-const ROOMY = 1120;
+/** The least the conversation keeps when the list and what is beside it are both wide. */
+const CHAT_LEAST = 440;
+/** How wide the list and what is beside the chat may be dragged. */
+const LIST_WIDTH = Object.freeze({ min: 240, max: 440 });
+const SIDE_WIDTH = Object.freeze({ min: 300, max: 600 });
 const INVITE_CODE = /^[A-Za-z0-9]{8,32}$/;
 const REACTIONS = Object.freeze([['love', '♥'], ['prayed', '🙏']]);
 
@@ -75,7 +80,11 @@ export default {
     const listEl = h('aside', { class: 'grc-list', 'aria-label': L('doc.groups') });
     const convEl = h('section', { class: 'grc-conv' });
     const sideEl = h('aside', { class: 'grc-side' });
-    root.append(listEl, convEl, sideEl);
+    // The list and what is beside the chat are as wide as they were last left.
+    const listGrip = grip('left', 'groupsListWidth', '--grc-list', LIST_WIDTH);
+    const sideGrip = grip('right', 'groupsSideWidth', '--grc-side', SIDE_WIDTH);
+    const parts = [listEl, listGrip, convEl, sideGrip, sideEl];
+    root.append(...parts);
     let width = 0;
     const sized = new ResizeObserver(([entry]) => {
       if (!entry.contentRect.width) return;
@@ -85,6 +94,28 @@ export default {
       layout();
     });
     sized.observe(root);
+
+    /** A handle on a part's edge, dragged to make it wider or narrower; kept in the settings. */
+    function grip(edge, key, variable, range) {
+      let live = 0;
+      const handle = h('div', { class: 'resizer', role: 'separator', 'aria-orientation': 'vertical' });
+      // Read as the drag starts (before the drag's own listener): the settings load after this page is set up.
+      handle.addEventListener('pointerdown', () => { live = state.get()[key]; });
+      wireResizer(handle, {
+        side: edge, min: range.min, max: range.max,
+        width: () => live,
+        onMove: (px) => { live = px; root.style.setProperty(variable, `${px}px`); layout(); },
+        onEnd: (px) => state.set({ [key]: px }),
+      });
+      return h('div', { class: `grc-grip is-${edge}` }, handle);
+    }
+
+    /** The widths the list and the side were last left at. */
+    function widths() {
+      const settings = state.get();
+      root.style.setProperty('--grc-list', `${settings.groupsListWidth}px`);
+      root.style.setProperty('--grc-side', `${settings.groupsSideWidth}px`);
+    }
 
     const member = () => account.member;
     const may = () => Boolean(member()?.groups?.use || member()?.groups?.start);
@@ -105,9 +136,11 @@ export default {
         mount(el) {
           page = el;
           fill(el, h('section', { class: 'doc doc-full groups' }, root));
+          widths();
           start();
           const off = account.onChange(() => start());
-          return () => { off(); stop(); page = null; };
+          const offWidths = state.subscribe(widths);
+          return () => { off(); offWidths(); stop(); page = null; };
         },
       });
       registry.command({ id: 'groups', title: L('doc.groups'), icon: 'people', ribbon: true, opens: 'groups', run: () => shell.openDoc('groups') });
@@ -128,7 +161,7 @@ export default {
       if (!page) return;
       stop();
       if (!member()) { fill(root, signIn()); return; }
-      if (!root.contains(listEl)) fill(root, listEl, convEl, sideEl);
+      if (!root.contains(listEl)) fill(root, ...parts);
       if (invite) { showInvite(invite); return; }
       if (!may()) { fill(convEl, empty(L('gr.notOpen'))); drawList(); layout(); return; }
       await loadList();
@@ -145,7 +178,8 @@ export default {
     /** Which parts show: all of them on a wide page, one at a time on a narrow one. */
     function layout() {
       root.classList.toggle('is-narrow', narrow);
-      root.classList.toggle('is-tight', !narrow && Boolean(side) && width < ROOMY);
+      const settings = state.get();
+      root.classList.toggle('is-tight', !narrow && Boolean(side) && width < settings.groupsListWidth + settings.groupsSideWidth + CHAT_LEAST);
       root.dataset.show = !open ? 'list' : side ? 'side' : 'conv';
       root.dataset.side = side ?? '';
       sideEl.hidden = !side;
@@ -175,9 +209,11 @@ export default {
     }
 
     function drawList() {
-      const head = h('header', { class: 'grc-list-head' },
-        h('h1', {}, L('doc.groups')),
-        canStart ? h('button', { type: 'button', class: 'btn primary small', onclick: () => newGroup() }, icon('plus'), L('gr.new')) : null);
+      const head = h('header', { class: 'grc-bar grc-list-head' },
+        h('h1', { class: 'grc-bar-title' }, L('doc.groups')),
+        mine.length ? h('span', { class: 'grc-bar-n' }, String(mine.length)) : null,
+        h('span', { class: 'spacer' }),
+        canStart ? h('button', { type: 'button', class: 'grc-tool', 'aria-label': L('gr.newGroup'), title: L('gr.newGroup'), onclick: () => newGroup() }, icon('plus')) : null);
       const rows = mine.map((g) => {
         const at = g.plan ? planDay(g.plan, category, today()) : null;
         const reading = at && !at.rest && !at.before && at.keys.length ? passageOf(at) : null;
@@ -204,8 +240,8 @@ export default {
       layout();
     }
 
-    function mark(name, big = false) {
-      return h('span', { class: `grc-mark${big ? ' is-big' : ''}`, 'aria-hidden': 'true' }, String(name).trim().slice(0, 1).toLocaleUpperCase() || '·');
+    function mark(name, size = '') {
+      return h('span', { class: `grc-mark${size ? ` is-${size}` : ''}`, 'aria-hidden': 'true' }, groupArt(name));
     }
 
     function shortTime(at) {
@@ -268,12 +304,14 @@ export default {
 
     function drawConv() {
       const g = open.group;
-      const head = h('header', { class: 'grc-head' },
-        narrow ? h('button', { type: 'button', class: 'grc-icon', 'aria-label': L('doc.groups'), onclick: () => { open = null; side = null; clearInterval(poller); drawList(); drawNoGroup(); } }, icon('chev-back')) : null,
+      const head = h('header', { class: 'grc-bar grc-head' },
+        narrow ? h('button', { type: 'button', class: 'grc-tool', 'aria-label': L('doc.groups'), onclick: () => { open = null; side = null; clearInterval(poller); drawList(); drawNoGroup(); } }, icon('chev-back')) : null,
         h('button', { type: 'button', class: 'grc-who', onclick: () => toggleSide('info') },
-          mark(g.name),
-          h('span', {}, h('b', {}, g.name), h('small', {}, L('gr.nPeople', { n: open.people.length }), ' · ', L(`gr.role.${g.role}`)))),
-        h('button', { type: 'button', class: 'grc-icon', 'aria-label': L('gr.info'), title: L('gr.info'), onclick: () => toggleSide('info') }, icon('info')));
+          mark(g.name, 'small'),
+          h('b', {}, g.name),
+          h('small', {}, L('gr.nPeople', { n: open.people.length }), ' · ', L(`gr.role.${g.role}`))),
+        h('span', { class: 'spacer' }),
+        h('button', { type: 'button', class: 'grc-tool', 'aria-label': L('gr.info'), title: L('gr.info'), 'aria-pressed': String(side === 'info'), onclick: () => toggleSide('info') }, icon('info')));
       const msgs = h('div', { class: 'grc-msgs', role: 'log', 'aria-live': 'polite' });
       if (chat.more) msgs.append(olderButton());
       let before = null;
@@ -293,7 +331,7 @@ export default {
         cards.push(h('button', { type: 'button', class: 'grc-card', onclick: () => readingsEditor() },
           h('span', { class: 'grc-card-ic' }, icon('book')), h('b', {}, L('gr.chooseReading')), h('small', {}, L('gr.chooseReadingNote'))));
       }
-      return h('div', { class: 'grc-welcome' }, mark(g.name, true), h('b', {}, L('gr.ready', { name: g.name })), h('p', {}, L('gr.readyNote')),
+      return h('div', { class: 'grc-welcome' }, mark(g.name, 'big'), h('b', {}, L('gr.ready', { name: g.name })), h('p', {}, L('gr.readyNote')),
         h('div', { class: 'grc-cards' }, leads() ? cards : []));
     }
 
@@ -593,6 +631,7 @@ export default {
       side = side === what && !force ? null : what;
       drawSide();
       layout();
+      convEl.querySelector('.grc-head .grc-tool[aria-pressed]')?.setAttribute('aria-pressed', String(side === 'info'));
       // The people, the plan and the reports as they are now, drawn again when they come.
       if (side === 'info') refreshGroup();
     }
@@ -604,9 +643,12 @@ export default {
     }
 
     function sideHead(title, sub) {
-      return h('header', { class: 'grc-side-head' },
-        h('span', {}, sub ? h('small', {}, sub) : null, h('b', {}, title)),
-        h('button', { type: 'button', class: 'grc-icon', 'aria-label': L('cmd.close'), title: L('cmd.close'), onclick: () => toggleSide(side) }, icon(narrow ? 'chev-back' : 'x')));
+      return h('header', { class: 'grc-bar grc-side-head' },
+        narrow ? h('button', { type: 'button', class: 'grc-tool', 'aria-label': L('cmd.close'), onclick: () => toggleSide(side) }, icon('chev-back')) : null,
+        h('b', { class: 'grc-bar-title' }, title),
+        sub ? h('small', { class: 'grc-bar-sub' }, sub) : null,
+        h('span', { class: 'spacer' }),
+        narrow ? null : h('button', { type: 'button', class: 'grc-tool', 'aria-label': L('cmd.close'), title: L('cmd.close'), onclick: () => toggleSide(side) }, icon('x')));
     }
 
     // ---- the reading
@@ -703,7 +745,7 @@ export default {
       const people = h('ul', { class: 'grc-people' }, open.people.map((p) => personRow(p)));
       const box = h('div', { class: 'grc-info' },
         sideHead(L('gr.info')),
-        h('div', { class: 'grc-info-top' }, mark(g.name, true), h('b', {}, g.name),
+        h('div', { class: 'grc-info-top' }, mark(g.name, 'big'), h('b', {}, g.name),
           g.about ? h('p', {}, g.about) : null,
           h('small', {}, L('gr.private'), ' · ', L('gr.nPeople', { n: open.people.length }))),
         readingCard,
@@ -1048,11 +1090,11 @@ export default {
           invite = null;
           if (!account.app) history.replaceState(null, '', '/');
           await account.refresh();
-          fill(root, listEl, convEl, sideEl);
+          fill(root, ...parts);
           await loadList();
           openGroup(done.id);
         });
-        fill(box, mark(group.name, true), h('h1', {}, group.name),
+        fill(box, mark(group.name, 'big'), h('h1', {}, group.name),
           h('p', { class: 'gr-faint' }, [L('gr.nPeople', { n: group.people }), group.leader ? L('gr.ledBy', { name: group.leader }) : null].filter(Boolean).join(' · ')),
           group.about ? h('p', { class: 'gr-about' }, group.about) : null, join, h('p', { class: 'gr-faint' }, L('gr.joinNote')));
       } catch (err) {

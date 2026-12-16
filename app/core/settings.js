@@ -127,6 +127,9 @@ export const defaultSettings = Object.freeze({
   rightSidebar: false,
   leftWidth: 264,
   rightWidth: 300,
+  /** Reading groups: the list of groups, and what opens beside a conversation. */
+  groupsListWidth: 300,
+  groupsSideWidth: 400,
   /** Reading typography. */
   readingSize: READING.size.default,
   readingLeading: READING.leading.default,
@@ -351,6 +354,7 @@ export function parseSettings(raw, { source, category }) {
     ribbon: flag('ribbon'), statusBar: flag('statusBar'),
     leftSidebar: flag('leftSidebar'), rightSidebar: flag('rightSidebar'),
     leftWidth: width('leftWidth', 180, 520), rightWidth: width('rightWidth', 200, 560),
+    groupsListWidth: width('groupsListWidth', 240, 440), groupsSideWidth: width('groupsSideWidth', 300, 600),
     readingSize: clamp(raw.readingSize, READING.size, defaultSettings.readingSize),
     readingLeading: clamp(raw.readingLeading, READING.leading, defaultSettings.readingLeading),
     readingMeasure: clamp(raw.readingMeasure, READING.measure, defaultSettings.readingMeasure),

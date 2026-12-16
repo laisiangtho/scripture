@@ -10,6 +10,7 @@ import worker from '../worker/index.js';
 import { memberFor } from '../worker/routes/auth.js';
 import { startSession } from '../worker/lib/session.js';
 import { checkPlan, planDay, planEnd } from '../app/core/groupplan.js';
+import { artOf } from '../app/features/groups/art.js';
 import { d1 } from './d1.js';
 
 const SITE = 'https://beta.laisiangtho.com';
@@ -237,4 +238,19 @@ test('a group plan: checked, and the day worked out with rest days', () => {
   const ready = { kind: 'ready', id: 'psalms30', start: '2026-12-20' };
   assert.deepEqual(planDay(ready, category, '2026-12-20').keys, ['19.1', '19.2', '19.3', '19.4', '19.5']);
   assert.equal(planDay(ready, category, '2027-01-19').finished, true);
+});
+
+test("a group's mark is drawn from its name alone", () => {
+  assert.deepEqual(artOf('Family'), artOf('  family '), 'the same name, however written, the same picture');
+  assert.equal(artOf('Family').letter, 'F');
+  assert.equal(artOf('မိသားစု').letter, 'မိ', 'a Burmese letter keeps its vowel mark');
+  assert.equal(artOf('').letter, '·');
+  const names = ['Family', 'Tuesday group', 'Youth', 'Sunday school', 'Mothers', 'Choir', 'Zomi fellowship', 'Pastors'];
+  const looks = new Set(names.map((n) => { const a = artOf(n); return `${a.hue}/${a.motif}`; }));
+  assert.equal(looks.size, names.length, 'different names look different');
+  for (const n of names) {
+    const a = artOf(n);
+    assert.ok(a.hue >= 0 && a.hue < 360 && a.hue2 >= 0 && a.hue2 < 360);
+    assert.ok(['sun', 'hills', 'light', 'rays', 'water'].includes(a.motif));
+  }
 });

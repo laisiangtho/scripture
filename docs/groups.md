@@ -49,6 +49,15 @@ A conversation, as people know it from their phones:
   group's info (what we read, the invite link, the people, name, close, leave).
   On a narrow screen one of the three shows at a time.
 
+Each part has a slim bar across its top, the studio's band. The list and
+what is beside the chat are widened or narrowed by their edges, and keep the
+width they were left at (settings `groupsListWidth`, `groupsSideWidth`).
+With both open and too little room left for the chat, the list makes way.
+
+A group's mark is a picture drawn from its name (`features/groups/art.js`):
+two colours and one of five motifs, the first letter on top. The same name
+always draws the same picture, and nothing is stored.
+
 A message may answer another (it quotes it) and may carry a passage (the
 words quoted, the translation named): from the box's +, or from a verse's own
 menu in the reading (Share with a group). Two reactions: love and prayed.

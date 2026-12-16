@@ -51,6 +51,7 @@ test('reading groups: start, invite, join, read and talk', { skip: !(await avail
   const toast = () => page.evaluate(() => document.querySelectorAll('.toast').forEach((el) => el.remove()));
 
   let code;
+  let listWidth;
   await t.test('an owner starts a group, chooses what it reads, and makes an invite link', async () => {
     const button = page.locator('.rib[data-command="groups"]');
     await button.waitFor();
@@ -75,6 +76,21 @@ test('reading groups: start, invite, join, read and talk', { skip: !(await avail
     await page.waitForFunction(() => !document.querySelector('.grc-veil'));
     await page.locator('.grc-banner .grc-banner-text').waitFor();
     assert.match(await page.locator('.grc-banner').innerText(), /Day 1 of 150/);
+
+    // Each group's mark is a picture drawn from its name.
+    assert.equal(await page.locator('.grc-row .grc-mark svg.grc-art').count(), 1);
+    assert.equal(await page.locator('.grc-row .grc-art-letter').textContent(), 'F');
+
+    // The list is widened by its edge, and stays as wide.
+    const before = (await page.locator('.grc-list').boundingBox()).width;
+    const edge = await page.locator('.grc-grip.is-left .resizer').boundingBox();
+    await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(edge.x + edge.width / 2 + 60, edge.y + edge.height / 2, { steps: 4 });
+    await page.mouse.up();
+    const after = (await page.locator('.grc-list').boundingBox()).width;
+    assert.ok(Math.abs(after - before - 60) <= 2, `widened by the drag (${before} → ${after})`);
+    listWidth = after;
 
     await page.locator('.grc-head .grc-who').click();
     await page.locator('.grc-info .btn', { hasText: 'Make an invite link' }).click();
@@ -122,6 +138,7 @@ test('reading groups: start, invite, join, read and talk', { skip: !(await avail
     await page.locator('.rib[data-command="groups"]').click();
     const row = page.locator('.grc-row', { hasText: 'Family' });
     assert.match(await row.locator('.grc-unread').innerText(), /^1$/);
+    assert.ok(Math.abs((await page.locator('.grc-list').boundingBox()).width - listWidth) <= 2, 'the list as wide as it was left');
     assert.match(await row.innerText(), /Cing Niang: The LORD is my shepherd/);
     await row.click();
     const theirs = page.locator('.grc-msg:not(.is-mine)').first();
@@ -192,8 +209,8 @@ test('reading groups on a phone: from More, one part at a time', { skip: !(await
   await page.locator('.grc-side .grc-passage').waitFor();
   assert.equal(await page.locator('.grc-conv').isVisible(), false, 'the reading takes the screen');
   await shot(page, 'groups-phone-read');
-  await page.locator('.grc-side-head .grc-icon').tap();
+  await page.locator('.grc-side-head .grc-tool').tap();
   await page.locator('.grc-conv').waitFor();
-  await page.locator('.grc-head .grc-icon').first().tap();
+  await page.locator('.grc-head .grc-tool').first().tap();
   await page.locator('.grc-list .grc-row').waitFor();
 });
