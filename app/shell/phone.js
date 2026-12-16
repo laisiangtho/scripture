@@ -69,7 +69,7 @@ const MORE_GROUPS = [
   { id: 'app', items: ['settings', 'contact', 'about'] },
 ];
 /** What More leaves out: its own tabs, and pages that are about a keyboard. */
-const NOT_IN_MORE = new Set(['library', 'shortcuts', 'account', 'workspace', 'groups', ...STUDY_DOCS]);
+const NOT_IN_MORE = new Set(['library', 'shortcuts', 'account', 'workspace', 'groups', 'notifications', ...STUDY_DOCS]);
 /** Panes that come up over the reading as a sheet, when asked for by name. */
 const SHEET_PANES = new Set(['study', 'reference', 'guide', 'notes', 'links', 'outline']);
 
@@ -552,7 +552,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     fill(screen,
       h('h1', { class: 'ph-big' }, L('mob.more')),
       h('div', { class: 'ph-cols' },
-        ...(accountOn() && !ctx.account.member ? [accountRow()] : section('', [accountRow(), groupsRow(), workspaceRow()].filter(Boolean))),
+        ...(accountOn() && !ctx.account.member ? [accountRow()] : section('', [accountRow(), notificationsRow(), groupsRow(), workspaceRow()].filter(Boolean))),
         ...sorted(MORE_GROUPS, [...(guide ? [['guide', paneRow(guide)]] : []), ...docs.map((doc) => [doc.id, docRow(doc)])], 'mob.m')));
   }
 
@@ -582,6 +582,18 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   }
 
   /** Under the member, while reading groups are open to them (features/groups). */
+  /** Under the member: Notifications, with how many are unread. */
+  function notificationsRow() {
+    const doc = registry.getDoc('notifications');
+    if (!doc || !ctx.account?.member) return null;
+    const unread = ctx.account.member.notifications ?? 0;
+    return row({
+      glyph: doc.icon, title: doc.title,
+      value: unread ? h('span', { class: 'wk-badge' }, unread > 99 ? '99+' : String(unread)) : '',
+      onclick: () => openFrom('more', () => workspace.openDoc('notifications')),
+    });
+  }
+
   function groupsRow() {
     const doc = registry.getDoc('groups');
     const groups = ctx.account?.member?.groups;

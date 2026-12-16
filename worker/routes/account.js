@@ -16,6 +16,7 @@
  */
 import { forgetInCorrections } from './corrections.js';
 import { forgetInGroups } from './groups.js';
+import { forgetInNotifications } from './notifications.js';
 import { AppError } from '../lib/errors.js';
 import { body, json } from '../lib/http.js';
 import { SESSION_COOKIE, currentMember, setCookie } from '../lib/session.js';
@@ -56,6 +57,7 @@ async function deleteAccount(request, env) {
   await db.batch([
     ...inGroups,
     ...forgetInCorrections(db, id),
+    ...forgetInNotifications(db, id),
     db.prepare('UPDATE role_grants SET granted_by = NULL WHERE granted_by = ?1').bind(id),
     db.prepare('DELETE FROM role_grants WHERE user_id = ?1').bind(id),
     db.prepare('UPDATE settings SET updated_by = NULL WHERE updated_by = ?1').bind(id),

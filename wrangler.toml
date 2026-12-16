@@ -123,6 +123,11 @@ simple = { limit = 300, period = 60 }
 binding = "USAGE"
 dataset = "laisiangtho_live"
 
+# The reading reminder once an hour (worker/index.js, scheduled); beta works
+# out no totals, the database being live's too.
+[env.beta.triggers]
+crons = ["37 * * * *"]
+
 [[env.beta.d1_databases]]
 binding = "APP"
 database_name = "laisiangtho-app"

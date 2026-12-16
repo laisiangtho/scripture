@@ -54,6 +54,7 @@ import { body as bodyOf, json } from '../lib/http.js';
 import { atLeast } from '../lib/roles.js';
 import { getSetting } from '../lib/settings.js';
 import { review, waitingReview } from './groupsreview.js';
+import { notify } from './notifications.js';
 
 export const NAME_MAX = 60;
 export const ABOUT_MAX = 500;
@@ -436,6 +437,10 @@ async function askToJoin(request, env, actor, id) {
   await env.APP.prepare(
     "INSERT INTO group_members (group_id, user_id, role, status) VALUES (?1, ?2, 'member', ?3) ON CONFLICT (group_id, user_id) DO UPDATE SET status = ?3, joined_at = unixepoch()",
   ).bind(id, actor.id, status).run();
+  if (status === 'asked') {
+    const { results: leading } = await env.APP.prepare("SELECT user_id FROM group_members WHERE group_id = ?1 AND status = 'active' AND role != 'member'").bind(id).all();
+    await notify(env, leading.map((l) => ({ user_id: Number(l.user_id), kind: 'asked', group_id: id, actor_id: actor.id })));
+  }
   return json({ id, status }, NO_STORE);
 }
 
@@ -450,6 +455,7 @@ async function letIn(request, env, actor, group, uid) {
   await env.APP.prepare(yes
     ? "UPDATE group_members SET status = 'active', joined_at = unixepoch() WHERE group_id = ?1 AND user_id = ?2"
     : 'DELETE FROM group_members WHERE group_id = ?1 AND user_id = ?2').bind(group.id, uid).run();
+  if (yes) await notify(env, [{ user_id: uid, kind: 'let_in', group_id: group.id, actor_id: actor.id }]);
   return json({ ok: true }, NO_STORE);
 }
 
@@ -747,11 +753,14 @@ async function write(request, env, actor, group) {
   if (data.private && !group.prayer_private) throw new AppError('forbidden', 'This group keeps no requests for the leaders only.');
   if (data.nameless && !group.prayer_nameless) throw new AppError('forbidden', 'This group has no requests without a name.');
   let parent = null;
+  /** Whose message this answers, to tell them. */
+  let answered = null;
   let seenBy = prayer && data.private ? 'leaders' : 'all';
   if (data.parent !== undefined) {
     if (prayer) throw new AppError('bad_request', 'A prayer request is a message of its own, not an answer.');
     if (!Number.isInteger(data.parent)) throw new AppError('bad_request', 'parent is the number of the post answered');
     const row = await env.APP.prepare('SELECT id, seen_by, user_id FROM group_posts WHERE id = ?1 AND group_id = ?2 AND removed_at IS NULL').bind(data.parent, group.id).first();
+    answered = row ? Number(row.user_id) : null;
     if (!row || (row.seen_by !== 'all' && row.user_id !== actor.id && !leads(group))) throw new AppError('not_found', 'The message answered is no longer there.');
     // A reply quotes the message it answers, in the one conversation; an
     // answer to a request for the leaders only is for them (and its writer) too.
@@ -767,6 +776,7 @@ async function write(request, env, actor, group) {
     seenBy, prayer && data.nameless ? 1 : 0).first());
   // What the member wrote they have read.
   await env.APP.prepare('UPDATE group_members SET seen_post = max(seen_post, ?3) WHERE group_id = ?1 AND user_id = ?2').bind(group.id, actor.id, row.id).run();
+  if (answered) await notify(env, [{ user_id: answered, kind: 'reply', group_id: group.id, post_id: row.id, actor_id: actor.id, data: { body: text.slice(0, 140) } }]);
   return json({ id: row.id }, NO_STORE);
 }
 
@@ -786,20 +796,24 @@ function verseOf(v) {
 
 /** A post in the group, or not_found. */
 async function postIn(env, group, pid) {
-  const row = await env.APP.prepare('SELECT id, user_id, removed_at, seen_by FROM group_posts WHERE id = ?1 AND group_id = ?2').bind(pid, group.id).first();
+  const row = await env.APP.prepare('SELECT id, user_id, removed_at, seen_by, kind, body FROM group_posts WHERE id = ?1 AND group_id = ?2').bind(pid, group.id).first();
   if (!row || row.removed_at) throw new AppError('not_found', 'That post is no longer there.');
   return row;
 }
 
 /** @param {Request} request @param {GroupsEnv} env @param {Member} actor @param {Held} group @param {number} pid */
 async function react(request, env, actor, group, pid) {
-  await postIn(env, group, pid);
+  const post = await postIn(env, group, pid);
   const { kind, on } = await bodyOf(request);
   if (kind !== 'love' && kind !== 'prayed') throw new AppError('bad_request', 'kind is love or prayed');
   if (typeof on !== 'boolean') throw new AppError('bad_request', 'on is true or false');
   await env.APP.prepare(on
     ? 'INSERT OR IGNORE INTO group_reactions (post_id, user_id, kind) VALUES (?1, ?2, ?3)'
     : 'DELETE FROM group_reactions WHERE post_id = ?1 AND user_id = ?2 AND kind = ?3').bind(pid, actor.id, kind).run();
+  // Someone prays for a request: its writer is told (a name kept back is kept back here too).
+  if (on && kind === 'prayed' && post.kind === 'prayer') {
+    await notify(env, [{ user_id: Number(post.user_id), kind: 'prayed', group_id: group.id, post_id: pid, actor_id: actor.id, data: { body: String(post.body ?? '').slice(0, 140) } }]);
+  }
   return json({ ok: true }, NO_STORE);
 }
 

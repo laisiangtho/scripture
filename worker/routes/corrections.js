@@ -21,6 +21,7 @@ import { AppError } from '../lib/errors.js';
 import { body as bodyOf, json } from '../lib/http.js';
 import { atLeast } from '../lib/roles.js';
 import { getSetting } from '../lib/settings.js';
+import { notify } from './notifications.js';
 
 /** @typedef {{ APP: D1Database }} CorrectionsEnv */
 /** @typedef {import('../lib/session.js').Member} Member */
@@ -131,7 +132,7 @@ async function list(request, env) {
 
 /** @param {Request} request @param {CorrectionsEnv} env @param {Member} actor @param {number} id */
 async function decide(request, env, actor, id) {
-  const row = await env.APP.prepare('SELECT id FROM corrections WHERE id = ?1').bind(id).first();
+  const row = await env.APP.prepare('SELECT id, user_id, translation, book, chapter, verse, status FROM corrections WHERE id = ?1').bind(id).first();
   if (!row) throw new AppError('not_found', 'No such correction.');
   const { status, note } = await bodyOf(request);
   if (!STATUSES.includes(status)) throw new AppError('bad_request', `status is ${STATUSES.join(', ')}`);
@@ -142,6 +143,12 @@ async function decide(request, env, actor, id) {
     ? "UPDATE corrections SET status = 'new', reviewed_by = NULL, reviewed_at = NULL, review_note = NULL, exported_at = NULL WHERE id = ?1"
     : 'UPDATE corrections SET status = ?2, reviewed_by = ?3, reviewed_at = unixepoch(), review_note = ?4, exported_at = NULL WHERE id = ?1')
     .bind(...(status === 'new' ? [id] : [id, status, actor.id, text || null])).run();
+  // Its writer hears of the answer (once a correction is decided, not when looked at again).
+  if (status !== 'new' && row.status !== status && row.user_id) {
+    await notify(env, [{ user_id: Number(row.user_id), kind: 'correction', actor_id: actor.id, data: {
+      status, note: text.slice(0, 200), translation: row.translation, book: row.book, chapter: row.chapter, verse: row.verse,
+    } }]);
+  }
   return json({ ok: true }, NO_STORE);
 }
 

@@ -156,6 +156,17 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
     get groupsOpen() { return groupsOpen; },
     /** Whether members may suggest corrections to a translation's text. */
     get correctionsOpen() { return correctionsOpen; },
+    /** Notifications, and Web Push to this browser (worker/routes/notifications.js). */
+    notifications: {
+      list: (before) => call(`/api/notifications${before ? `?before=${before}` : ''}`),
+      count: () => call('/api/notifications/count'),
+      read: (upto) => send('/api/notifications/read', upto ? { upto } : {}),
+      settings: () => call('/api/notifications/settings'),
+      change: (data) => send('/api/notifications/settings', data),
+      push: () => call('/api/push'),
+      subscribe: (subscription, lang) => send('/api/push/subscribe', { ...subscription, ...(lang ? { lang } : {}) }),
+      unsubscribe: (endpoint) => send('/api/push/unsubscribe', { endpoint }),
+    },
     /** Corrections to a translation's text (worker/routes/corrections.js). */
     corrections: {
       suggest: (data) => send('/api/corrections', data),

@@ -32,6 +32,7 @@ import { getSetting } from '../lib/settings.js';
 import { base64url, currentMember, endSession, randomToken, readCookie, setCookie, sha256, startSession } from '../lib/session.js';
 import { messageCounts } from './messages.js';
 import { waitingCorrections } from './corrections.js';
+import { unreadNotifications } from './notifications.js';
 import { groupAccess } from './groups.js';
 
 /**
@@ -151,6 +152,8 @@ export async function me(request, env) {
   const groups = await groupAccess(env, member);
   // For owners and admins: corrections waiting to be looked at.
   const extra = atLeast(member.role, 'admin') ? { corrections: await waitingCorrections(env) } : {};
+  // Notifications not yet read, for the bell.
+  extra.notifications = await unreadNotifications(env, member.id);
   return json({ member: { ...member, providers: results.map((r) => String(r.provider)), ...counts, groups, ...extra } }, { headers: { 'cache-control': 'no-store' } });
 }
 

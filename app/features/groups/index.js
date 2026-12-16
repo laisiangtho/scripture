@@ -129,6 +129,30 @@ export default {
     // The website's /?g={code}, and back from signing in (?doc=groups).
     const query = !account.app ? new URLSearchParams(window.location.search) : new URLSearchParams();
     if (INVITE_CODE.test(query.get('g') ?? '')) invite = query.get('g');
+    /** A group to open when the page comes, and where in it: from a notification, or another feature. */
+    let wanted = null;
+    if (/^[1-9]\d{0,9}$/.test(query.get('group') ?? '')) {
+      wanted = { id: Number(query.get('group')), post: Number(query.get('post')) || null, read: query.get('read') === '1' };
+    }
+    /** Opens a group, and in it a message or the day's reading. */
+    ctx.provided.groups = {
+      open(id, { post = null, read = false } = {}) {
+        wanted = { id, post, read };
+        shell.openDoc('groups');
+        if (page) goWanted();
+      },
+    };
+
+    async function goWanted() {
+      if (!wanted || !page || !member()) return;
+      const { id, post, read } = wanted;
+      wanted = null;
+      if (!mine.some((g) => g.id === id)) await loadList();
+      if (!mine.some((g) => g.id === id)) return;
+      await openGroup(id, { quiet: true });
+      if (read) openReading(today());
+      if (post) requestAnimationFrame(() => jumpTo(post));
+    }
 
     function register() {
       if (registered || !account.available || account.groupsOpen === 'off') return;
@@ -158,7 +182,7 @@ export default {
       });
       registry.verseAction({ id: 'groups.share', title: L('gr.shareVerse'), icon: 'people', when: () => may(), run: (here) => share(here) });
       shell.refreshCommands();
-      if (invite || query.get('doc') === 'groups') shell.whenReady(() => shell.openDoc('groups'));
+      if (invite || wanted || query.get('doc') === 'groups') shell.whenReady(() => shell.openDoc('groups'));
     }
     account.onChange(register);
     register();
@@ -177,7 +201,8 @@ export default {
       if (invite) { showInvite(invite); return; }
       if (!may()) { fill(convEl, empty(L('gr.notOpen'))); drawList(); layout(); return; }
       await loadList();
-      if (open) await openGroup(open.id, { quiet: true });
+      if (wanted) await goWanted();
+      else if (open) await openGroup(open.id, { quiet: true });
       else layout();
       lister = setInterval(() => { if (!document.hidden) loadList(); }, LIST_MS);
     }

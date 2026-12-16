@@ -15,6 +15,7 @@
 import { AppError } from '../lib/errors.js';
 import { body as bodyOf, json } from '../lib/http.js';
 import { atLeast } from '../lib/roles.js';
+import { notify } from './notifications.js';
 
 /** @typedef {import('./groups.js').GroupsEnv} GroupsEnv */
 /** @typedef {import('../lib/session.js').Member} Member */
@@ -96,6 +97,14 @@ async function decide(request, env, actor, id) {
     steps.push(env.APP.prepare('UPDATE groups SET status = ?2, status_note = ?3 WHERE id = ?1').bind(id, status, status === 'paused' ? text : null));
   }
   await env.APP.batch(steps);
+  // The leader hears of it: listed, or paused with the reason.
+  const leader = await env.APP.prepare("SELECT user_id FROM group_members WHERE group_id = ?1 AND role = 'leader'").bind(id).first();
+  if (leader) {
+    const notices = [];
+    if (listed === true) notices.push({ user_id: Number(leader.user_id), kind: 'listed', group_id: id, actor_id: actor.id });
+    if (status === 'paused' && group.status !== 'paused') notices.push({ user_id: Number(leader.user_id), kind: 'paused', group_id: id, actor_id: actor.id, data: { note: String(note ?? '').trim().slice(0, 200) } });
+    await notify(env, notices);
+  }
   return json({ ok: true }, NO_STORE);
 }
 

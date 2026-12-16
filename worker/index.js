@@ -34,6 +34,7 @@ import { account } from './routes/account.js';
 import { auth, me, providersOffered } from './routes/auth.js';
 import { devices, link } from './routes/link.js';
 import { corrections } from './routes/corrections.js';
+import { notifications, remind } from './routes/notifications.js';
 import { groups, hidden } from './routes/groups.js';
 import { members } from './routes/members.js';
 import { inbox, messages } from './routes/messages.js';
@@ -80,6 +81,15 @@ export default {
    */
   async scheduled(_controller, env) {
     if (!env.APP) throw new Error('scheduled: the database (binding APP) is missing');
+    // The reading reminder, at each member's own hour (routes/notifications.js);
+    // a failure here is logged and does not stop the totals.
+    try {
+      await remind(env);
+    } catch (err) {
+      console.warn(JSON.stringify({ event: 'remind_failed', detail: String(err?.message ?? err) }));
+    }
+    // Beta shares live's database and runs only for the reminders: the totals are live's to work out.
+    if (env.ENV_NAME === 'beta') return;
     await rollup(env);
   },
 };
@@ -112,10 +122,11 @@ async function api(request, env, parts) {
     if (request.method === 'POST') return head === 'ping' ? ping(request, env) : pulse(request, env);
     throw new AppError('method_not_allowed', 'The app sends this (POST); it has nothing to show.');
   }
-  if (head === 'members' || head === 'settings' || head === 'inbox' || head === 'stats' || head === 'live' || head === 'groups' || head === 'hidden' || head === 'corrections') {
+  if (head === 'members' || head === 'settings' || head === 'inbox' || head === 'stats' || head === 'live' || head === 'groups' || head === 'hidden' || head === 'corrections' || head === 'notifications' || head === 'push') {
     const actor = await currentMember(request, env);
     if (!actor) throw new AppError('unauthorized', 'Sign in to do this.');
     if (head === 'corrections') return corrections(request, env, actor, parts);
+    if (head === 'notifications' || head === 'push') return notifications(request, env, actor, parts);
     if (head === 'groups') return groups(request, env, actor, parts);
     if (head === 'hidden') return hidden(request, env, actor, parts);
     if (head === 'members') return members(request, env, actor, parts);

@@ -152,9 +152,11 @@ books with how much a day) still read as they did.
    groups and its reports. **Built.**
 4. Corrections to the texts, reviewed in the Workspace; never a change to the
    text in the app: an accepted one goes to the translation's source for its
-   next published update.
-5. Notifications; plans
-   suggested by the season and by what similar groups read.
+   next published update. **Built** (docs/corrections.md).
+5. Notifications: the list in the app, Web Push to browsers, the reading
+   reminder. **Built** (docs/notifications.md); pushes to the store apps wait
+   for Firebase and Apple's push service. Still to come: plans suggested by
+   the season and by what similar groups read.
 
 The tables already carry what steps 2 and 3 need (visibility, listing,
 prayer visibility, reports passed on), so those steps add screens.

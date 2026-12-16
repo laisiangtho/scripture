@@ -218,9 +218,24 @@ test('reading groups: start, invite, join, read and talk', { skip: !(await avail
     await shot(page, 'groups-people');
   });
 
-  await t.test('a prayer request, for the leaders only; prayed for, and answered', async () => {
+  await t.test('notified of the answer; a prayer request, for the leaders only; prayed for, and answered', async () => {
     s.who.now = 'cing';
     await page.goto(app.origin);
+    // The leader's answer to her message: the bell has a dot; the notification opens the group at it.
+    await page.locator('.rib[data-command="notifications"].has-dot').waitFor();
+    await page.locator('.rib[data-command="notifications"]').click();
+    const told = page.locator('.nt-row.is-unread', { hasText: 'Khen replied to you in Family' });
+    await told.waitFor();
+    assert.match(await told.innerText(), /Amen\./);
+    await shot(page, 'groups-notifications');
+    // What to be told: each kind; this site sends no pushes (no keys here), and says so.
+    await page.locator('.nt-bar .grc-tool[aria-label="What to be told"]').click();
+    await page.locator('.nt-kinds input[type="checkbox"]').first().waitFor();
+    assert.equal(await page.locator('.nt-kinds input[type="checkbox"]').count(), 7);
+    assert.match(await page.locator('.nt-device').innerText(), /keeps notifications here/);
+    await page.waitForFunction(() => !document.querySelector('.rib[data-command="notifications"].has-dot'));
+    await told.click();
+    await page.locator('.grc-msg.is-flash', { hasText: 'Amen.' }).waitFor();
     await page.locator('.rib[data-command="groups"]').click();
     await page.locator('.grc-row', { hasText: 'Family' }).click();
     await page.locator('.grc-plus').click();
