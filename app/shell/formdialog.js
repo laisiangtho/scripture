@@ -15,12 +15,15 @@ import { L } from './i18n.js';
 
 /**
  * @typedef {{ id: string, label: string, hint?: string, value?: string|string[],
- *             placeholder?: string, type?: 'text'|'choice'|'select'|'chips'|'note'|'group',
+ *             placeholder?: string, type?: 'text'|'lines'|'choice'|'select'|'chips'|'note'|'group',
+ *             dir?: string, lang?: string,
  *             fields?: Field[],
  *             show?: (values: object) => boolean,
  *             options?: { id: string, label: string, sub?: string,
  *                         show?: (values: object) => boolean }[] }} Field
  *
+ * `lines` is text of more than one line (a verse as it should read), its
+ * direction and language those of the text when given.
  * `select` is a drop-down: one answer from several, in the space of one line.
  * `chips` is several independent yes-or-no answers side by side; its value is
  * the list of ids that are on. `group` lays its own fields out on one line.
@@ -180,7 +183,14 @@ export function createFormDialog() {
     if (field.type === 'choice') control = choice(field);
     else if (field.type === 'select') control = select(field, changed);
     else if (field.type === 'chips') control = chips(field, changed);
-    else {
+    else if (field.type === 'lines') {
+      control = h('textarea', {
+        rows: 4, spellcheck: 'false', placeholder: field.placeholder ?? '', 'aria-label': field.label,
+        ...(field.dir ? { dir: field.dir } : {}), ...(field.lang ? { lang: field.lang } : {}),
+        oninput: (e) => { values[field.id] = e.currentTarget.value; changed(); },
+      });
+      control.value = values[field.id] ?? '';
+    } else {
       control = h('input', {
         type: 'text', spellcheck: 'false', value: values[field.id] ?? '',
         placeholder: field.placeholder ?? '',

@@ -15,6 +15,9 @@
  *   Groups    reading groups: open ones to list in Find a group, pausing one
  *             with a reason, reports passed on (worker/routes/groupsreview.js);
  *             there while reading groups are switched on
+ *   Corrections  members' corrections to a translation's text: accepted or
+ *             declined with a note the member reads; those accepted exported
+ *             for the translation's source (worker/routes/corrections.js)
  *   Settings  the site's switches, owners only (worker/lib/settings.js)
  *   Tools     the command lines for the Run workflow (features/tools/page.js)
  *
@@ -36,13 +39,14 @@ import { L, currentLocale, locales, when as dates } from '../../shell/i18n.js';
 import { saveText } from '../../services/transfer.js';
 import { toolsPane } from '../tools/page.js';
 import { groupArt } from '../groups/art.js';
+import { diffWords } from '../../core/worddiff.js';
 
 const MAY = new Set(['admin', 'owner']);
 const ROLES = ['member', 'admin', 'owner'];
 const STATES = ['new', 'read', 'replied', 'done'];
 /** The section open last, per device. */
 const KEY = 'laisiangtho:workspace:section';
-const SECTION_ICON = { overview: 'graph', inbox: 'mail', members: 'people', groups: 'book-open', settings: 'settings', tools: 'wrench' };
+const SECTION_ICON = { overview: 'graph', inbox: 'mail', members: 'people', groups: 'book-open', corrections: 'edit', settings: 'settings', tools: 'wrench' };
 /** The Inbox list's width, dragged, per device. */
 const LIST_KEY = 'laisiangtho:workspace:list-width';
 const LIST_WIDTH = { min: 280, normal: 360, max: 720 };
@@ -52,7 +56,7 @@ const OPTIONS = {
   'signup.open': ['on', 'off'], 'signin.apple': ['on', 'existing', 'off'], 'contact.open': ['on', 'off'],
   'usage.counting': ['on', 'off'], 'usage.live': ['on', 'off'], 'usage.pulse': ['30', '60', '120'],
   'usage.staff': ['skipped', 'counted'], 'usage.city': ['on', 'off'], 'usage.keep': ['forever', '2y', '1y'],
-  'groups.enabled': ['off', 'chosen', 'everyone'],
+  'groups.enabled': ['off', 'chosen', 'everyone'], 'corrections.open': ['on', 'off'],
 };
 /**
  * The Overview as each admin arranges it, on each device (per member): which
@@ -142,6 +146,7 @@ export default {
         { id: 'inbox', group: 'people', label: L('ws.inbox'), draw: drawInbox, count: () => account.member?.unread ?? 0 },
         { id: 'members', group: 'people', label: L('acct.members'), draw: drawMembers },
         ...(account.member?.groups?.review ? [{ id: 'groups', group: 'people', label: L('doc.groups'), draw: drawGroups, count: groupsWaiting }] : []),
+        ...(account.correctionsOpen || account.member?.corrections ? [{ id: 'corrections', group: 'people', label: L('cor.section'), draw: drawCorrections, count: () => account.member?.corrections ?? 0 }] : []),
         ...(role === 'owner' ? [{ id: 'settings', group: 'site', label: L('acct.siteSettings'), draw: drawSettings }] : []),
         { id: 'tools', group: 'site', label: L('ws.tools'), draw: (el) => fill(el, h('div', { class: 'wk-plain wk-wide' }, toolsPane())) },
       ];
@@ -1101,6 +1106,91 @@ export default {
         if (account.member?.groups) { account.member.groups.review = data.waiting; badge(); }
         paintReports(passed.reports);
         paint();
+      }
+      load();
+    }
+
+    // ------------------------------------------------------------ corrections
+
+    /**
+     * Corrections members suggested: the verse as it reads and as they say it
+     * should, the change marked; accepted or declined with a note they read.
+     * Those accepted are exported, a translation at a time, for its source.
+     */
+    function drawCorrections(el, tools, end, foot) {
+      const api = account.corrections;
+      let status = 'new';
+      let translation = '';
+      let next = null;
+      const states = h('div', { class: 'wk-period wk-levels', role: 'group', 'aria-label': L('cor.show') });
+      const which = h('select', { class: 'wk-select', 'aria-label': L('cor.translation'), onchange: () => { translation = which.value; load(); } });
+      fill(tools, states, which);
+      fill(end);
+      const fresh = updated(end, () => load());
+      const exportButton = h('button', { type: 'button', class: 'wk-text-btn', title: L('cor.exportHint'), disabled: true }, icon('download'), L('cor.export'));
+      exportButton.addEventListener('click', async () => {
+        if (!translation) return;
+        try {
+          const out = await api.exportFor(translation);
+          saveText(`corrections-${translation}-${new Date().toISOString().slice(0, 10)}.json`, `${JSON.stringify(out, null, 2)}\n`);
+          shell.notify(L('cor.exported', { n: out.corrections.length }));
+        } catch (err) { shell.notify(err.message, 'error'); }
+      });
+      end.prepend(exportButton);
+      const list = h('div', { class: 'wk-corrections' });
+      const more = pager(() => load(true));
+      fill(el, h('div', { class: 'wk-plain' }, list, more.el));
+      const act = async (c, to) => {
+        let note = '';
+        if (to !== 'new') {
+          const answer = await shell.form({
+            title: to === 'accepted' ? L('cor.acceptTitle') : L('cor.declineTitle'), lede: L('cor.noteLede'), confirm: L(`cor.do.${to}`),
+            fields: [{ id: 'note', label: L('cor.noteFor', { name: c.by?.name ?? L('gr.someone') }), placeholder: to === 'accepted' ? L('cor.notePhAccept') : L('cor.notePhDecline') }],
+          });
+          if (!answer) return;
+          note = answer.note.trim();
+        }
+        try { await api.decide(c.id, to, note); } catch (err) { shell.notify(err.message, 'error'); return; }
+        load();
+      };
+      function card(c) {
+        const changes = diffWords(c.original, c.suggested).map((run) => (run.kind === 'same' ? run.text : h(run.kind === 'in' ? 'ins' : 'del', {}, run.text)));
+        return h('article', { class: `wk-correction is-${c.status}`, dataset: { correction: c.id } },
+          h('header', {},
+            h('b', {}, shell.workspace.refLabel(c.book, c.chapter, c.verse, null)),
+            h('span', { class: 'wk-tag is-kind' }, L(`cor.kind.${c.kind}`)),
+            h('span', { class: 'acct-sub' }, c.translation),
+            h('span', { class: 'spacer' }),
+            h('span', { class: 'acct-sub' }, c.by?.name ?? L('gr.someone'), ' · ', dates.ago(c.created_at * 1000))),
+          h('p', { class: 'wk-correction-text', dir: 'auto' }, ...changes),
+          c.note ? h('p', { class: 'wk-correction-note' }, icon('book'), c.note) : null,
+          c.status !== 'new' ? h('p', { class: 'wk-correction-answer' },
+            h('b', {}, L(`cor.status.${c.status}`)), c.reviewer ? ` · ${c.reviewer}` : '', c.review_note ? ` — ${c.review_note}` : '',
+            c.exported_at ? h('span', { class: 'wk-tag is-listed' }, L('cor.exportedTag')) : null) : null,
+          h('div', { class: 'wk-correction-acts' },
+            c.status === 'new'
+              ? [h('button', { type: 'button', class: 'btn small', onclick: () => act(c, 'declined') }, L('cor.do.declined')),
+                h('button', { type: 'button', class: 'btn small primary', onclick: () => act(c, 'accepted') }, L('cor.do.accepted'))]
+              : h('button', { type: 'button', class: 'btn small', onclick: () => act(c, 'new') }, L('cor.reopen'))));
+      }
+      async function load(older = false) {
+        let data;
+        try {
+          data = await api.list({ status, translation: translation || undefined, before: older ? next : undefined });
+        } catch (err) { if (older) throw err; fill(list, h('p', { class: 'acct-note' }, err.message)); return; }
+        fresh();
+        fill(states, ['new', 'accepted', 'declined'].map((k) => h('button', {
+          type: 'button', 'aria-pressed': String(k === status), onclick: () => { status = k; load(); },
+        }, L(`cor.status.${k}`), h('span', { class: 'wk-count' }, nf(data.counts[k] ?? 0)))));
+        fill(which, h('option', { value: '' }, L('cor.allTranslations')), data.translations.map((t) => h('option', { value: t.id, selected: t.id === translation }, `${t.id} (${nf(t.n)})`)));
+        exportButton.disabled = !translation;
+        const made = data.corrections.map(card);
+        if (older) list.append(...made);
+        else fill(list, made.length ? made : h('p', { class: 'acct-note wk-empty' }, L(`cor.none.${status}`)));
+        next = data.next;
+        more.set(list.querySelectorAll('.wk-correction').length, data.counts[status] ?? 0, next != null);
+        if (account.member && !older && !translation) { account.member.corrections = data.counts.new; badge(); }
+        say(foot, L('cor.foot', { n: data.counts.new ?? 0, accepted: nf(data.counts.accepted ?? 0), declined: nf(data.counts.declined ?? 0) }));
       }
       load();
     }

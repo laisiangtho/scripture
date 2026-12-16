@@ -27,9 +27,11 @@ import { APPLE, appleClientSecret, appleMissing, appleProfile } from '../lib/app
 import { trustedWrite } from '../lib/app.js';
 import { AppError } from '../lib/errors.js';
 import { json } from '../lib/http.js';
+import { atLeast } from '../lib/roles.js';
 import { getSetting } from '../lib/settings.js';
 import { base64url, currentMember, endSession, randomToken, readCookie, setCookie, sha256, startSession } from '../lib/session.js';
 import { messageCounts } from './messages.js';
+import { waitingCorrections } from './corrections.js';
 import { groupAccess } from './groups.js';
 
 /**
@@ -147,7 +149,9 @@ export async function me(request, env) {
   const counts = await messageCounts(env, member);
   // Whether reading groups are open to them, and whether they may start one.
   const groups = await groupAccess(env, member);
-  return json({ member: { ...member, providers: results.map((r) => String(r.provider)), ...counts, groups } }, { headers: { 'cache-control': 'no-store' } });
+  // For owners and admins: corrections waiting to be looked at.
+  const extra = atLeast(member.role, 'admin') ? { corrections: await waitingCorrections(env) } : {};
+  return json({ member: { ...member, providers: results.map((r) => String(r.provider)), ...counts, groups, ...extra } }, { headers: { 'cache-control': 'no-store' } });
 }
 
 /**

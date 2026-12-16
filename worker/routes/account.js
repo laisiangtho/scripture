@@ -14,6 +14,7 @@
  * Asked for from the app as from the site: both stores require an app that
  * makes accounts to delete them inside the app.
  */
+import { forgetInCorrections } from './corrections.js';
 import { forgetInGroups } from './groups.js';
 import { AppError } from '../lib/errors.js';
 import { body, json } from '../lib/http.js';
@@ -54,6 +55,7 @@ async function deleteAccount(request, env) {
   const inGroups = await forgetInGroups(db, id);
   await db.batch([
     ...inGroups,
+    ...forgetInCorrections(db, id),
     db.prepare('UPDATE role_grants SET granted_by = NULL WHERE granted_by = ?1').bind(id),
     db.prepare('DELETE FROM role_grants WHERE user_id = ?1').bind(id),
     db.prepare('UPDATE settings SET updated_by = NULL WHERE updated_by = ?1').bind(id),

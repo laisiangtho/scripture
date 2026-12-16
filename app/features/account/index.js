@@ -383,6 +383,7 @@ export default {
         h('div', { class: 'acct-devices' }, h('p', { class: 'acct-note' }, L('acct.loading'))),
         h('h2', {}, L('acct.messages')),
         h('div', { class: 'acct-messages' }, h('p', { class: 'acct-note' }, L('acct.loading'))),
+        h('div', { class: 'acct-corrections' }),
         h('div', { class: 'acct-actions' },
           h('button', { class: 'btn', onclick: () => signOut() }, icon('logout'), L('acct.signOut')),
           h('span', { class: 'acct-note' }, privacyLink())),
@@ -390,6 +391,7 @@ export default {
         deletion(member));
       fillDevices(panel.querySelector('.acct-devices'));
       fillMessages(panel.querySelector('.acct-messages'), member);
+      fillCorrections(panel.querySelector('.acct-corrections'));
       return panel;
     }
 
@@ -441,6 +443,27 @@ export default {
             h('span', { class: 'acct-sub' }, L('acct.answered', { when: dates.date(m.answered_at * 1000) })),
             h('p', {}, m.answer)) : null)))), write);
       if (member.answers || list.some((m) => m.unseen)) account.seenMessages().catch((err) => console.warn('account: answers not marked read:', err));
+    }
+
+    /**
+     * Corrections the member suggested, with what became of each and the
+     * note that came with the answer; a new one can be taken back. Shown
+     * once there are any.
+     */
+    async function fillCorrections(el) {
+      let list;
+      try { list = (await account.corrections.mine()).corrections; } catch { return; }
+      if (!list.length) { fill(el); return; }
+      const draw = () => fill(el, h('h2', {}, L('cor.yours')),
+        h('ul', { class: 'acct-list acct-sent' }, list.map((c) => h('li', { class: `acct-correction is-${c.status}` },
+          h('div', { class: 'acct-item' },
+            h('span', { class: 'acct-sub' }, [shell.workspace.refLabel(c.book, c.chapter, c.verse, null), c.translation, L(`cor.kind.${c.kind}`), dates.date(c.created_at * 1000), L(`cor.status.${c.status}`)].join(' · ')),
+            h('p', { class: 'acct-sent-body' }, c.suggested),
+            c.review_note ? h('div', { class: 'acct-answer' }, h('span', { class: 'acct-sub' }, L(`cor.status.${c.status}`)), h('p', {}, c.review_note)) : null,
+            c.status === 'new' ? h('button', { type: 'button', class: 'btn small', onclick: async () => {
+              try { await account.corrections.withdraw(c.id); list = list.filter((x) => x.id !== c.id); draw(); } catch (err) { shell.notify(err.message, 'error'); }
+            } }, L('cor.withdraw')) : null)))));
+      draw();
     }
 
     async function fillDevices(el) {

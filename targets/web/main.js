@@ -26,6 +26,7 @@ import help from '../../app/features/help/index.js';
 import updates from '../../app/features/updates/index.js';
 import account from '../../app/features/account/index.js';
 import contact from '../../app/features/contact/index.js';
+import corrections from '../../app/features/corrections/index.js';
 import groups from '../../app/features/groups/index.js';
 import usage from '../../app/features/usage/index.js';
 import forgetAnalytics from '../../app/features/forget-analytics/index.js';
@@ -45,6 +46,6 @@ import './theme.css'; // after boot.js so target tokens override the defaults
 start({
   root: document.getElementById('app'),
   createPlatform,
-  features: [library, settings, search, notes, bookmarks, composer, notesManager, tags, backlinks, outline, plans, graph, board, ink, speech, verseCard, help, updates, exportPassage, projects, report, compare, memory, wordstudy, reference, guide, welcome, account, contact, groups, workspace, usage, forgetAnalytics],
+  features: [library, settings, search, notes, bookmarks, composer, notesManager, tags, backlinks, outline, plans, graph, board, ink, speech, verseCard, help, updates, exportPassage, projects, report, compare, memory, wordstudy, reference, guide, welcome, account, contact, corrections, groups, workspace, usage, forgetAnalytics],
   config: {},
 });

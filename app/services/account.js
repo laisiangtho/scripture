@@ -83,6 +83,7 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
   let contactOpen = false;
   /** Reading groups on the site (worker/routes/groups.js): off, chosen or everyone, as last seen. */
   let groupsOpen = 'off';
+  let correctionsOpen = false;
   /** How the site's owners set counting (worker/lib/settings.js, usage.*), as last seen. */
   const USAGE_DEFAULT = Object.freeze({ counting: 'on', live: 'on', pulse: 60, staff: 'skipped' });
   let usage = USAGE_DEFAULT;
@@ -131,13 +132,14 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
       providers = Array.isArray(site.signin) ? site.signin : [];
       contactOpen = site.contact === true;
       groupsOpen = site.groups === 'chosen' || site.groups === 'everyone' ? site.groups : 'off';
+      correctionsOpen = site.corrections === true;
       usage = site.usage && typeof site.usage === 'object' ? { ...USAGE_DEFAULT, ...site.usage } : USAGE_DEFAULT;
       member = me.member ?? null;
       available = true;
     } catch (err) {
       const silent = (err instanceof AccountError && err.code === 'unavailable') || err instanceof TypeError;
       if (!silent) throw err;
-      available = false; member = null; providers = []; contactOpen = false; groupsOpen = 'off'; usage = USAGE_DEFAULT;
+      available = false; member = null; providers = []; contactOpen = false; groupsOpen = 'off'; correctionsOpen = false; usage = USAGE_DEFAULT;
     }
     emit();
     return member;
@@ -152,6 +154,24 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
     get contactOpen() { return contactOpen; },
     /** Reading groups on the site: off, chosen or everyone. */
     get groupsOpen() { return groupsOpen; },
+    /** Whether members may suggest corrections to a translation's text. */
+    get correctionsOpen() { return correctionsOpen; },
+    /** Corrections to a translation's text (worker/routes/corrections.js). */
+    corrections: {
+      suggest: (data) => send('/api/corrections', data),
+      mine: () => call('/api/corrections/mine'),
+      withdraw: (id) => send(`/api/corrections/${id}/withdraw`, {}),
+      list: ({ status, translation, before } = {}) => {
+        const q = new URLSearchParams();
+        if (status) q.set('status', status);
+        if (translation) q.set('translation', translation);
+        if (before) q.set('before', String(before));
+        const text = q.toString();
+        return call(`/api/corrections${text ? `?${text}` : ''}`);
+      },
+      decide: (id, status, note) => send(`/api/corrections/${id}`, { status, ...(note ? { note } : {}) }),
+      exportFor: (translation) => call(`/api/corrections/export?translation=${encodeURIComponent(translation)}`),
+    },
     /** How counting is set for the site: { counting, live, pulse (seconds), staff }. */
     get usage() { return usage; },
     /** Whether the site has accounts at all; null before the first refresh. */

@@ -27,6 +27,11 @@ export const SETTINGS = {
     valid: (v) => v === 'off' || v === 'chosen' || v === 'everyone',
     about: 'Reading groups (docs/groups.md): off; chosen (owners and admins start groups, and the people they invite take part); everyone (any member starts and joins).',
   },
+  'corrections.open': {
+    fallback: 'off',
+    valid: (v) => v === 'on' || v === 'off',
+    about: 'Whether signed-in members may suggest corrections to a translation\'s text (docs/corrections.md). A correction never changes the text in the app.',
+  },
   // Counting use (docs/analytics.md). The apps read these from GET /api/site
   // at their next start; the site honours them at once.
   'usage.counting': {
