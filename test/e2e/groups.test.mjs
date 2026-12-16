@@ -104,10 +104,32 @@ test('reading groups: start, invite, join, read and talk', { skip: !(await avail
 
     await page.locator('.grc-head .grc-who').click();
     await page.locator('.grc-info .btn', { hasText: 'Make an invite link' }).click();
-    const link = await page.locator('.gr-link code').innerText();
-    assert.match(link, /\/\?g=[A-Za-z0-9]{10}$/);
-    code = link.split('?g=')[1];
+    // A short code to read out, the share sheet (copied where there is none), a QR code.
+    const shown = await page.locator('.grc-code-text').innerText();
+    assert.match(shown, /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+    code = shown.replace('-', '');
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.locator('.grc-invite .btn', { hasText: 'Share' }).click();
+    const shared = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(shared, new RegExp(`Join Family on Lai Siangtho: open the link, or enter the code ${shown} in Groups\\.\\n.+/\\?g=${code}$`));
+    await page.locator('.grc-invite .btn', { hasText: 'QR code' }).click();
+    const qr = page.locator('.grc-dialog.grc-qr');
+    await qr.locator('.grc-qr-art svg').waitFor();
+    assert.equal(await qr.locator('.grc-qr-code b').innerText(), shown);
+    await shot(page, 'groups-qr');
+    await qr.locator('.btn.primary', { hasText: 'Done' }).click();
+    await page.waitForFunction(() => !document.querySelector('.grc-qr'));
     await shot(page, 'groups-info');
+
+    // The code typed in Find a group, in any case and with or without the dash, opens the invite.
+    await page.goto(`${app.origin}/?doc=groups`);
+    await page.locator('.grc-list-head .grc-tool[aria-label="Find a group"]').click();
+    await page.locator('.grc-code-field').fill(`${shown.slice(0, 4).toLowerCase()} ${shown.slice(5)}`);
+    await shot(page, 'groups-code');
+    await page.locator('.grc-code-form .btn', { hasText: 'Open' }).click();
+    await page.locator('.grc-join h1', { hasText: 'Family' }).waitFor();
+    await page.locator('.grc-join .btn.primary', { hasText: 'Open the group' }).click();
+    await page.locator('.grc-head .grc-who b', { hasText: 'Family' }).waitFor();
   });
 
   await t.test('a member joins by the link, reads beside the chat, and shares a verse', async () => {

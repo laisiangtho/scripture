@@ -128,8 +128,11 @@ On beta (`ENV_NAME` `beta` or `local`), **Add › Add a test person** makes one
 that signs in only through the one who made it: a member (an admin, made by an
 owner), with no email and no provider. **Sign in as** (a test account's menu)
 starts a session as it for twelve hours at most; the session it came from is
-kept in a second cookie, `__Host-ls_back`, and the orange band at the foot of
-the window goes back to it (`POST /api/auth/back`). An app (desktop, phone)
+kept in a second cookie, `__Host-ls_back`. Signed in as one, a striped line
+runs across the top of the window, the account button is ringed in orange and
+its menu starts with **Back to …**, and the Account page says so with the same
+button (`POST /api/auth/back`); nothing covers the reading. No sign-in
+provider is added to a test account while signed in as it. An app (desktop, phone)
 gets the test account's token instead, and keeps its own beside it
 (`laisiangtho:app-token:back`) to go back to, also by itself once the twelve
 hours run out. From one test account to another, the way back stays the

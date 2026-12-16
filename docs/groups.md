@@ -57,6 +57,22 @@ A conversation, as people know it from their phones:
   group's info (what we read, the invite link, the people, name, close, leave).
   On a narrow screen one of the three shows at a time.
 
+**Inviting.** An invite carries a code of eight capitals and digits, shown
+as `KX7M-4QPA` (no 0, O, 1 or I), and the link `/?g=KX7M4QPA`. From the
+group's info the leader or a helper:
+
+- **Share**: the device's share sheet (Messenger, Viber, WhatsApp), with a
+  line that names the group and the code; where there is no share sheet (a
+  desktop browser, the desktop app) the same words and the link are copied.
+- **QR code**: drawn large to scan from the screen (`core/qr.js`, no
+  dependencies), and saved as an image with the group's name and the code, to
+  print or send.
+- **Copy** the link.
+
+Anyone with a code types it in Find a group (**Have a code from a group?**),
+in any case, with or without the dash; it opens the invite. Links made before
+codes were short keep working until they run out; they show no code.
+
 Each part has a slim bar across its top, the studio's band. The list and
 what is beside the chat are widened or narrowed by their edges, and keep the
 width they were left at (settings `groupsListWidth`, `groupsSideWidth`).

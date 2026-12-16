@@ -2269,6 +2269,24 @@
     "test.markTestSub": "Simna leh Group zonna ah tel lo",
     "test.markReal": "Account tak in limkhiat",
     "ws.level.test": "Test",
-    "ws.staffOnly": "Workspace pen admin leh owner te ading hi."
+    "ws.staffOnly": "Workspace pen admin leh owner te ading hi.",
+    "gr.joinCode": "Lutna code",
+    "gr.share": "Hawm",
+    "gr.qr": "QR code",
+    "gr.qrAlt": "{name} ah lutna QR code",
+    "gr.qrLede": "Lut nadingin phone camera tawh scan in.",
+    "gr.qrSave": "Lim in koih",
+    "gr.qrCardLine": "Lai Siangtho ah lut nadingin scan in",
+    "gr.qrCardCode": "ahih kei leh Group › Group zong ah code gelh in",
+    "gr.done": "Zo",
+    "gr.shareText": "Lai Siangtho ah {name} ah hong lut in: link hong in, ahih kei leh Group ah code {code} gelh in.",
+    "gr.shareTextNoCode": "Lai Siangtho ah {name} ah hong lut in:",
+    "gr.shareCopied": "Sapna copy zo hi: Messenger, Viber ahih kei leh chat khat peuh ah paste in.",
+    "gr.codeAsk": "Group pan code na nei hiam?",
+    "gr.codeGo": "Hong",
+    "gr.codeOrFind": "Code tawh lut, ahih kei leh group zong",
+    "test.actingNote": "Hih mun ah na muh pen amaute muh a hi hi. Na bawl khempeuh nangmah ah sim lo hi.",
+    "test.actingSub": "Enna · Account pan {name} ah kik",
+    "test.noProvider": "Test account pen a bawlpa tungtawn bek in lut thei hi. Nangmah account ah kik masa in."
   }
 }

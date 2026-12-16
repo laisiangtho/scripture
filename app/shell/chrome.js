@@ -73,7 +73,21 @@ export function createChrome(root, ctx) {
    */
   const ribAccount = h('button', {
     class: 'rib rib-account', hidden: true, title: L('doc.account'), 'aria-label': L('doc.account'),
-    onclick: () => run('account'),
+    onclick: () => {
+      // Signed in as a test account: the way back comes first.
+      const acting = ctx.account?.member?.acting;
+      if (!acting) { run('account'); return; }
+      openMenu(ribAccount, [
+        { kind: 'head', title: L('test.actingAs', { name: ctx.account.member.name }) },
+        { id: 'back', title: L('test.backTo', { name: acting.name }), icon: 'undo', run: async () => {
+          try {
+            await ctx.account.goBack();
+            notify(L('test.backDone', { name: ctx.account.member?.name ?? acting.name }));
+          } catch (err) { notify(/** @type {Error} */ (err).message, 'error'); }
+        } },
+        { id: 'account', title: L('doc.account'), icon: 'user', run: () => run('account') },
+      ]);
+    },
   }, icon('user'));
   const ribFoot = h('div', { class: 'rib-foot' }, ribAccount, ribMore, ribAdd);
   const tabStrip = h('div', { class: 'tabstrip', id: 'tabStrip', role: 'tablist' });
@@ -960,7 +974,8 @@ export function createChrome(root, ctx) {
     const member = account.member;
     ribAccount.classList.toggle('is-signed-in', Boolean(member));
     ribAccount.classList.toggle('is-active', openDocId === 'account');
-    ribAccount.title = member ? member.name : L('doc.account');
+    ribAccount.classList.toggle('is-acting', Boolean(member?.acting));
+    ribAccount.title = member?.acting ? L('test.actingAs', { name: member.name }) : member ? member.name : L('doc.account');
     ribAccount.setAttribute('aria-label', ribAccount.title);
     fill(ribAccount, member ? memberMark(member) : icon('user'));
   }

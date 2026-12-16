@@ -354,8 +354,8 @@ function details(data, creating) {
 /** The group an invite code is for, while it works. @param {GroupsEnv} env @param {string} code */
 async function byCode(env, code) {
   const group = await env.APP.prepare(
-    "SELECT id, name, about, lang, status, invite_until FROM groups WHERE invite_code = ?1 AND status = 'active'",
-  ).bind(code).first();
+    "SELECT id, name, about, lang, status, invite_until FROM groups WHERE invite_code IN (?1, ?2) AND status = 'active'",
+  ).bind(code, code.toUpperCase()).first(); // a short code typed in lower case; links made before them are mixed case
   if (!group || (group.invite_until && Number(group.invite_until) < Date.now() / 1000)) {
     throw new AppError('not_found', 'This invite link no longer works. Ask the group for a new one.');
   }
@@ -589,11 +589,15 @@ async function invite(request, env, group) {
   return json({ invite: { code, until } }, NO_STORE);
 }
 
-/** Ten letters and digits, from the platform's random source; no look-alikes (0 O 1 l I). */
+/**
+ * Eight capitals and digits, from the platform's random source: short
+ * enough to read out or type (shown as KX7M-4QPA), no look-alikes (0 O 1 I),
+ * 32 of them so every byte maps evenly. 32^8 is about 10^12.
+ */
 function randomCode() {
-  const letters = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const bytes = crypto.getRandomValues(new Uint8Array(10));
-  return [...bytes].map((b) => letters[b % letters.length]).join('');
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return [...bytes].map((b) => letters[b % 32]).join('');
 }
 
 /** @param {Request} request @param {GroupsEnv} env @param {Member} actor @param {Held} group */

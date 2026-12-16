@@ -217,6 +217,8 @@ async function callback(request, env, provider) {
       ? await appleSignIn(env, code, callbackUrl(url, provider), url.searchParams.get('user'))
       : await profileOf(provider, await exchange(env, provider, code, callbackUrl(url, provider), saved.verifier));
   const signedIn = await currentMember(request, env);
+  // Signed in as a test account: a provider is never added to it (it signs in only through the one who made it).
+  if (signedIn?.acting_from) throw new SignInError('test_account', `member ${signedIn.id} is signed in as, by ${signedIn.acting_from}`);
   const fresh = provider === 'apple' && (await getSetting(env, 'signin.apple')) === 'existing' ? false : true;
   const invited = saved.invite ? await openInvite(env, saved.invite) : null;
   const userId = await memberFor(env, provider, profile, signedIn?.id ?? null, fresh, invited?.user_id ?? null);

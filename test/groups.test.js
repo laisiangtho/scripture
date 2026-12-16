@@ -62,8 +62,9 @@ test('chosen: owners start groups; the people they invite take part, and nobody 
   assert.equal((await as('out').get(`/api/groups/${gid}`)).status, 404);
 
   const link = await as('owner').post(`/api/groups/${gid}/invite`, { days: 7 });
-  assert.match(link.body.invite.code, /^[A-Za-z0-9]{10}$/);
+  assert.match(link.body.invite.code, /^[A-HJ-NP-Z2-9]{8}$/, 'eight capitals and digits, no look-alikes');
   const code = link.body.invite.code;
+  assert.equal((await as('ana').get(`/api/groups/join/${code.toLowerCase()}`)).status, 200, 'typed in lower case, it is the same code');
   const preview = await as('ana').get(`/api/groups/join/${code}`);
   assert.deepEqual([preview.body.group.name, preview.body.group.people, preview.body.group.leader, preview.body.group.member], ['Family', 1, 'Owner', false]);
   assert.equal((await as('ana').post(`/api/groups/join/${code}`)).status, 200);

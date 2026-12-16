@@ -46,6 +46,7 @@ const FAILURES = {
   signups_closed: 'acct.failClosed',
   suspended: 'acct.failSuspended',
   not_configured: 'acct.failNotConfigured',
+  test_account: 'test.noProvider',
   invite_unknown: 'invite.unknown',
   invite_used: 'invite.used',
   invite_expired: 'invite.expired',
@@ -185,30 +186,27 @@ export default {
       fill(card, head(lead), h('p', { class: 'acct-note' }, L('invite.signedIn', { name: member.name })), take, result);
     }
 
-    // Signed in as a test account (worker/routes/members.js, act): a band
-    // that says so, with the way back to one's own account.
-    let actingBand = null;
+    // Signed in as a test account (worker/routes/members.js, act): said where
+    // the member is always shown, never over the reading. A thin line across
+    // the top of the window; the account button marked, its menu the way
+    // back (shell/chrome.js); on the Account page, a card (signedIn). The
+    // phone marks its More tab the same way (shell/phone.js).
     const paintActing = () => {
-      const acting = account.member?.acting ?? null;
-      if (!acting) { actingBand?.remove(); actingBand = null; return; }
-      const back = h('button', { type: 'button', class: 'acting-back' }, L('test.backTo', { name: acting.name }));
-      back.addEventListener('click', async () => {
-        back.disabled = true;
-        try {
-          await account.goBack();
-          shell.notify(L('test.backDone', { name: account.member?.name ?? acting.name }));
-        } catch (err) {
-          back.disabled = false;
-          shell.notify(err.message, 'error');
-        }
-      });
-      const band = h('div', { class: 'acting-band', role: 'status' },
-        h('span', { class: 'acting-dot', 'aria-hidden': 'true' }),
-        h('span', {}, L('test.actingAs', { name: account.member.name })),
-        back);
-      if (actingBand) actingBand.replaceWith(band); else document.body.append(band);
-      actingBand = band;
+      document.body.classList.toggle('is-acting', Boolean(account.member?.acting));
     };
+    /** Back to one's own account, said when done. */
+    async function goBack(button) {
+      const was = account.member?.acting?.name ?? '';
+      if (button) button.disabled = true;
+      try {
+        await account.goBack();
+        shell.notify(L('test.backDone', { name: account.member?.name ?? was }));
+      } catch (err) {
+        if (button) button.disabled = false;
+        shell.notify(err.message, 'error');
+      }
+    }
+
     // The member changes in place (a test account signed in as, and back):
     // the ribbon's mark and the commands follow at once.
     let lastId = null;
@@ -476,14 +474,21 @@ export default {
     }
 
     function signedIn(member) {
+      const back = member.acting ? h('button', { type: 'button', class: 'btn small' }, icon('undo'), L('test.backTo', { name: member.acting.name })) : null;
+      back?.addEventListener('click', () => goBack(back));
       const panel = h('div', { class: 'acct-in' },
+        member.acting ? h('div', { class: 'acct-acting' },
+          h('span', { class: 'acct-acting-dot', 'aria-hidden': 'true' }),
+          h('span', { class: 'acct-acting-text' }, h('b', {}, L('test.actingAs', { name: member.name })), h('small', {}, L('test.actingNote'))),
+          back) : null,
         h('div', { class: 'acct-who' },
           avatar(member, 'acct-avatar'),
           h('div', { class: 'acct-names' },
             h('div', { class: 'acct-name' }, member.name),
             member.email ? h('div', { class: 'acct-email' }, member.email) : null,
             h('div', { class: 'acct-role' }, L(`acct.role.${member.role}`)))),
-        h('div', { class: 'acct-row' },
+        // Signed in as a test account: no provider is added to it.
+        member.acting ? null : h('div', { class: 'acct-row' },
           h('span', {}, L('acct.signsInWith', { names: member.providers.map((p) => PROVIDER_NAMES[p] ?? p).join(', ') })),
           // Adding a provider is a sign-in on the website; an app has none.
           ...(account.app ? [] : account.providers.filter((p) => !member.providers.includes(p))).map((p) => h('a', {
@@ -504,7 +509,8 @@ export default {
           h('button', { class: 'btn', onclick: () => signOut() }, icon('logout'), L('acct.signOut')),
           h('span', { class: 'acct-note' }, privacyLink())),
         stores(),
-        deletion(member));
+        // Signed in as a test account: it is removed from Members, not from here.
+        member.acting ? null : deletion(member));
       fillDevices(panel.querySelector('.acct-devices'));
       fillMessages(panel.querySelector('.acct-messages'), member);
       fillCorrections(panel.querySelector('.acct-corrections'));

@@ -27,6 +27,7 @@ import { L, when as dates } from '../../shell/i18n.js';
 import { openMenu } from '../../shell/menu.js';
 import { providerLinks } from '../../shell/signin.js';
 import { groupArt } from './art.js';
+import { qrMatrix, qrSvg } from '../../core/qr.js';
 
 /** How long a new invite link works, in days. */
 const INVITE_DAYS = 7;
@@ -270,7 +271,7 @@ export default {
       });
       fill(listEl, head, mine.length ? h('div', { class: 'grc-rows' }, rows)
         : h('div', { class: 'grc-none' }, h('p', {}, L('gr.none')), h('p', { class: 'gr-faint' }, canStart ? L('gr.noneStart') : L('gr.noneAsk')),
-          h('button', { type: 'button', class: 'btn small', onclick: () => findGroups() }, icon('search'), L('gr.find'))));
+          h('button', { type: 'button', class: 'btn small', onclick: () => findGroups() }, icon('search'), L('gr.codeOrFind'))));
     }
 
     // ------------------------------------------------------------ Find a group
@@ -292,7 +293,8 @@ export default {
         narrow ? null : h('button', { type: 'button', class: 'grc-tool', 'aria-label': L('cmd.close'), title: L('cmd.close'), onclick: () => { finding = false; drawList(); drawNoGroup(); } }, icon('x')));
       fill(convEl, head, h('div', { class: 'grc-find' },
         h('div', { class: 'grc-find-head' }, h('h2', {}, L('gr.findTitle')), h('p', {}, L('gr.findLede')),
-          h('label', { class: 'grc-find-search' }, icon('search'), search)),
+          h('label', { class: 'grc-find-search' }, icon('search'), search),
+          codeForm()),
         results));
       drawList();
       layout();
@@ -342,12 +344,38 @@ export default {
       return card;
     }
 
+    /**
+     * "Have a code?": the code a leader read out or wrote up (KX7M-4QPA),
+     * typed in any case, with or without the dash; it opens the invite.
+     */
+    function codeForm() {
+      const field = h('input', {
+        type: 'text', class: 'grc-code-field', maxlength: 12, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false',
+        placeholder: 'KX7M-4QPA', 'aria-label': L('gr.codeAsk'),
+      });
+      const go = h('button', { type: 'submit', class: 'btn small primary', disabled: true }, L('gr.codeGo'));
+      const clean = () => field.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      field.addEventListener('input', () => { go.disabled = clean().length !== 8; });
+      return h('form', {
+        class: 'grc-code-form',
+        onsubmit: (e) => {
+          e.preventDefault();
+          const code = clean();
+          if (code.length !== 8) return;
+          finding = false;
+          invite = code;
+          showInvite(code);
+        },
+      }, h('span', { class: 'grc-code-ask' }, icon('key'), L('gr.codeAsk')), h('span', { class: 'grc-code-row' }, field, go));
+    }
+
     function drawNoGroup() {
       if (mine.length) { drawToday(); layout(); return; }
       fill(convEl, h('div', { class: 'grc-empty' },
         h('span', { class: 'grc-big' }, icon('people')),
         h('p', {}, canStart ? L('gr.noneStart') : L('gr.noneAsk')),
-        canStart ? h('button', { type: 'button', class: 'btn primary', onclick: () => newGroup() }, icon('plus'), L('gr.start')) : null));
+        canStart ? h('button', { type: 'button', class: 'btn primary', onclick: () => newGroup() }, icon('plus'), L('gr.start')) : null,
+        h('button', { type: 'button', class: 'btn', onclick: () => findGroups() }, icon('key'), L('gr.codeOrFind'))));
       layout();
     }
 
@@ -1273,7 +1301,8 @@ export default {
 
     function inviteCard() {
       const g = open.group;
-      const link = g.invite && g.invite.until * 1000 > Date.now() ? `${inviteBase()}/?g=${g.invite.code}` : null;
+      const live = g.invite && g.invite.until * 1000 > Date.now() ? g.invite : null;
+      const link = live ? `${inviteBase()}/?g=${live.code}` : null;
       const make = h('button', { type: 'button', class: 'btn small' }, icon('link'), link ? L('gr.newLink') : L('gr.makeLink'));
       make.addEventListener('click', async () => {
         if (link && !await shell.confirm({ title: L('gr.newLinkTitle'), body: L('gr.newLinkBody'), confirm: L('gr.newLink') })) return;
@@ -1282,14 +1311,113 @@ export default {
         g.invite = got.invite;
         drawInfo();
       });
-      return h('div', { class: 'grc-info-card' },
+      if (!link || !live) {
+        return h('div', { class: 'grc-info-card' },
+          h('span', { class: 'gr-label' }, L('gr.invite')),
+          h('p', { class: 'gr-faint' }, L('gr.noLink')),
+          h('small', { class: 'gr-faint' }, L('gr.linkNote', { days: INVITE_DAYS })),
+          make);
+      }
+      const code = shownCode(live.code);
+      return h('div', { class: 'grc-info-card grc-invite' },
         h('span', { class: 'gr-label' }, L('gr.invite')),
-        link ? h('div', { class: 'gr-link' }, icon('link'), h('code', {}, link),
-          h('button', { type: 'button', class: 'btn small', onclick: async () => {
-            try { await navigator.clipboard.writeText(link); shell.notify(L('gr.copied')); } catch (err) { shell.notify(err.message, 'error'); }
-          } }, L('gr.copy'))) : h('p', { class: 'gr-faint' }, L('gr.noLink')),
-        link ? h('small', { class: 'gr-faint' }, L('gr.linkUntil', { date: dates.date(g.invite.until * 1000) })) : h('small', { class: 'gr-faint' }, L('gr.linkNote', { days: INVITE_DAYS })),
+        // A short code, to read out or write up; links made before codes were short show no code.
+        code ? h('div', { class: 'grc-code' }, h('small', {}, L('gr.joinCode')), h('b', { class: 'grc-code-text' }, code)) : null,
+        h('div', { class: 'grc-invite-acts' },
+          h('button', { type: 'button', class: 'btn small primary', onclick: () => shareInvite(g.name, link, code) }, icon('share'), L('gr.share')),
+          h('button', { type: 'button', class: 'btn small', onclick: () => showQr(g.name, link, code) }, icon('qr'), L('gr.qr')),
+          h('button', { type: 'button', class: 'btn small', onclick: () => copyText(link, L('gr.copied')) }, icon('copy'), L('gr.copy'))),
+        h('small', { class: 'gr-faint' }, L('gr.linkUntil', { date: dates.date(live.until * 1000) })),
         make);
+    }
+
+    /** KX7M-4QPA: a code of eight capitals and digits, in two halves; null for an older one. @param {string} code */
+    function shownCode(code) {
+      return /^[A-HJ-NP-Z2-9]{8}$/.test(code) ? `${code.slice(0, 4)}-${code.slice(4)}` : null;
+    }
+
+    async function copyText(text, said) {
+      try { await navigator.clipboard.writeText(text); shell.notify(said); } catch { shell.notify(text); }
+    }
+
+    /**
+     * The device's own share sheet, to the apps people already talk in
+     * (Messenger, Viber, WhatsApp); where there is none, the same words
+     * copied, to paste there.
+     */
+    async function shareInvite(name, link, code) {
+      const text = code ? L('gr.shareText', { name, code }) : L('gr.shareTextNoCode', { name });
+      if (navigator.share) {
+        try { await navigator.share({ title: name, text, url: link }); return; } catch (err) {
+          if (err?.name === 'AbortError') return;
+        }
+      }
+      await copyText(`${text}\n${link}`, L('gr.shareCopied'));
+    }
+
+    /**
+     * The link as a QR code, large, for a phone to scan from the screen; and
+     * as an image to print or send, with the group's name and the code.
+     */
+    function showQr(name, link, code) {
+      const art = h('div', { class: 'grc-qr-art', 'aria-label': L('gr.qrAlt', { name }), role: 'img' });
+      art.innerHTML = qrSvg(link, { size: 260 });
+      const save = h('button', { type: 'button', class: 'btn' }, icon('download'), L('gr.qrSave'));
+      save.addEventListener('click', () => {
+        const canvas = qrCard(name, link, code);
+        canvas.toBlob((blob) => {
+          if (!blob) { shell.notify(L('err.card'), 'error'); return; }
+          const url = URL.createObjectURL(blob);
+          const file = `${name.replace(/[^\p{L}\p{N} _-]/gu, '').trim().replace(/\s+/g, '-') || 'group'}-invite.png`;
+          h('a', { href: url, download: file }).click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          shell.notify(L('msg.saved', { name: file }));
+        }, 'image/png');
+      });
+      const done = h('button', { type: 'button', class: 'btn primary' }, L('gr.done'));
+      const d = dialog('is-small grc-qr', L('gr.qr'),
+        h('h2', {}, name),
+        h('p', { class: 'gr-faint' }, L('gr.qrLede')),
+        art,
+        code ? h('p', { class: 'grc-qr-code' }, h('small', {}, L('gr.joinCode')), h('b', {}, code)) : null,
+        h('div', { class: 'gr-actions' }, save, done));
+      done.addEventListener('click', () => d.close());
+      done.focus();
+    }
+
+    /** A card to print or send: the group's name, the QR code, the code, and how. */
+    function qrCard(name, link, code) {
+      const m = qrMatrix(link);
+      const unit = 12;
+      const quiet = 4;
+      const qr = (m.length + quiet * 2) * unit;
+      const pad = 56;
+      const width = qr + pad * 2;
+      const height = qr + pad * 2 + 120 + (code ? 90 : 0);
+      const canvas = h('canvas', { width, height });
+      const c = canvas.getContext('2d');
+      const font = getComputedStyle(document.body).fontFamily || 'sans-serif';
+      c.fillStyle = '#fff';
+      c.fillRect(0, 0, width, height);
+      c.fillStyle = '#111';
+      c.textAlign = 'center';
+      c.font = `700 40px ${font}`;
+      c.fillText(name, width / 2, pad + 30, width - pad * 2);
+      c.font = `400 22px ${font}`;
+      c.fillStyle = '#555';
+      c.fillText(L('gr.qrCardLine'), width / 2, pad + 70, width - pad * 2);
+      const top = pad + 100;
+      c.fillStyle = '#111';
+      for (let y = 0; y < m.length; y++) for (let x = 0; x < m.length; x++) if (m[y][x]) c.fillRect(pad + (x + quiet) * unit, top + (y + quiet) * unit, unit, unit);
+      if (code) {
+        c.font = `400 22px ${font}`;
+        c.fillStyle = '#555';
+        c.fillText(L('gr.qrCardCode'), width / 2, top + qr + 36);
+        c.font = `700 44px ui-monospace, Menlo, Consolas, monospace`;
+        c.fillStyle = '#111';
+        c.fillText(code, width / 2, top + qr + 88);
+      }
+      return canvas;
     }
 
     function inviteBase() {

@@ -576,7 +576,8 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
         h('p', {}, L('acct.why')),
         providerLinks(ctx.account, { back: '/?doc=account', L }));
     }
-    const r = row({ title: member.name, sub: L(`acct.role.${member.role}`), onclick: open });
+    const r = row({ title: member.name, sub: member.acting ? L('test.actingSub', { name: member.acting.name }) : L(`acct.role.${member.role}`), onclick: open });
+    r.classList.toggle('is-acting', Boolean(member.acting));
     r.prepend(h('span', { class: 'ph-row-ic' }, avatar(member, 'ph-avatar')));
     return r;
   }
@@ -623,11 +624,12 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     const button = tabs.querySelector('.ph-tab[data-tab="more"]');
     if (!button) return;
     const member = accountOn() ? ctx.account.member : null;
-    const drawn = member ? `member|${member.id}|${member.avatar_url ?? ''}|${member.name}` : 'more';
+    const drawn = member ? `member|${member.id}|${member.avatar_url ?? ''}|${member.name}|${member.acting ? 'acting' : ''}` : 'more';
     if (button.dataset.drawn === drawn) return;
     button.dataset.drawn = drawn;
     fill(button, member ? avatar(member, 'ph-tab-avatar') : icon('more'));
     button.classList.toggle('is-member', Boolean(member));
+    button.classList.toggle('is-acting', Boolean(member?.acting));
   }
 
   // --- history ----------------------------------------------------------------------

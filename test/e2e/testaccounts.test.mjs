@@ -81,15 +81,25 @@ test('test accounts and invites', { skip: !(await available()) }, async (t) => {
   await t.test('signed in as the test person, and back', async () => {
     await members.locator('tr', { hasText: 'Test Ben' }).locator('.wk-more-btn').click();
     await page.locator('.menu-item', { hasText: 'Sign in as Test Ben' }).click();
-    const band = page.locator('.acting-band');
-    await band.waitFor();
-    assert.match(await band.innerText(), /Testing as Test Ben/);
-    assert.match(await band.innerText(), /Back to Khen/);
+    // Said where the member is shown, never over the reading: a line across the top, the account button ringed.
+    await page.waitForFunction(() => document.body.classList.contains('is-acting'));
+    const mark = page.locator('.rib-account.is-acting');
+    await mark.waitFor();
+    assert.equal(await mark.getAttribute('title'), 'Testing as Test Ben');
     // A member now: the Workspace has nothing to show them.
     await page.waitForFunction(() => !document.querySelector('.wk-table'));
+    // The Account page says so too, with the way back.
+    await page.locator('.rib-account').click();
+    await page.locator('.menu-item', { hasText: 'Account' }).click();
+    const card = page.locator('.acct-acting');
+    await card.waitFor();
+    assert.match(await card.innerText(), /Testing as Test Ben/);
     await shot(page, 'testaccounts-acting');
-    await band.locator('.acting-back').click();
-    await page.waitForFunction(() => !document.querySelector('.acting-band'));
+    // The way back, from the account button's menu.
+    await page.locator('.rib-account').click();
+    await page.locator('.menu-item', { hasText: 'Back to Khen' }).click();
+    await page.waitForFunction(() => !document.body.classList.contains('is-acting'));
+    await page.locator('.rib[data-command="workspace"]').click();
     // The owner again: the Workspace drawn again.
     await members.locator('tr', { hasText: 'Test Ben' }).waitFor();
     assert.equal(s.env.APP.raw.prepare('SELECT count(*) AS n FROM test_signins').get().n, 1, 'the switch recorded');
