@@ -7,7 +7,7 @@ step.
 
 | Part | Where |
 |---|---|
-| Tables | `assets/db/migrations/0007_groups.sql`, `0008_group_chat.sql` (what each member has seen) |
+| Tables | `assets/db/migrations/0007_groups.sql`, `0008_group_chat.sql` (what each member has seen), `0009_group_pin.sql` (what is held at the top) |
 | Routes | `worker/routes/groups.js` (`/api/groups…`, `/api/hidden…`) |
 | The plan as a rule | `app/core/groupplan.js` |
 | The page | `app/features/groups` (doc `groups`; on the website `/?g={code}` for an invite) |
@@ -38,9 +38,17 @@ A group's existence is not given away: everything but joining answers
 A conversation, as people know it from their phones:
 
 - **The list** of the member's groups, the latest conversation first, each
-  with its last message, how many are unread, and today's reading.
-- **The conversation**: today's reading at its top (who has read it, and Read),
-  then the messages, then the box to write in. Messages are added at the foot
+  with its last message, how many are unread, and today's reading (ticked
+  once read).
+- **Today**, where no group is open (a wide screen): a card for each group
+  with its reading, read or not, what is held at its top, and what is
+  unread; a ring counts the day's readings done.
+- **The conversation**: at its top what the leader holds there, then today's
+  reading (who has read it, Read, and the week: each day's reading read,
+  missed, today, to come, or a day of rest; a past day opens its reading to
+  catch up); then the messages, then the box to write in. Up in older
+  messages the top folds to a line each; a phone starts folded, and a press
+  opens it. Messages are added at the foot
   as they come (the page asks for those after the last one every 8 seconds
   while the group is open and the window in front); older ones are fetched
   above on request. Nothing else is drawn again.
@@ -57,6 +65,14 @@ With both open and too little room left for the chat, the list makes way.
 A group's mark is a picture drawn from its name (`features/groups/art.js`):
 two colours and one of five motifs, the first letter on top. The same name
 always draws the same picture, and nothing is stored.
+
+**Held at the top** (pinned) by the leader or a helper: one message of the
+group (from its menu), or a verse with its words (pressed in the reading
+beside the chat), or nothing. A pinned message removed, or written by
+someone the member hid, is not shown.
+
+**Once read**, the reading beside the chat asks what stood out, the box asks
+it too, and a verse pressed there is quoted in the box.
 
 A message may answer another (it quotes it) and may carry a passage (the
 words quoted, the translation named): from the box's +, or from a verse's own

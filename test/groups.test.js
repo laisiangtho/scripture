@@ -104,6 +104,44 @@ test('who has read the day, as each chooses to show it', async () => {
   assert.equal((await as('ana').post(`/api/groups/${gid}/read`, { day: 'today', read: true })).status, 400);
 });
 
+test('the week a member read, and whether each group is read today', async () => {
+  const { as, gid } = await four();
+  for (const day of ['2026-12-10', '2026-12-14', '2026-12-16']) await as('ben').post(`/api/groups/${gid}/read`, { day, read: true });
+  const week = await as('ben').get(`/api/groups/${gid}?day=2026-12-16&from=2026-12-14`);
+  assert.deepEqual(week.body.group.read_days, ['2026-12-14', '2026-12-16'], 'only the days asked for, and only their own');
+  assert.deepEqual((await as('ana').get(`/api/groups/${gid}?day=2026-12-16&from=2026-12-14`)).body.group.read_days, []);
+  assert.equal((await as('ben').get(`/api/groups/${gid}?day=2026-12-16&from=soon`)).status, 400);
+  const list = await as('ben').get('/api/groups?day=2026-12-16');
+  assert.equal(list.body.groups[0].read, true);
+  assert.equal((await as('ben').get('/api/groups')).body.groups[0].read, null, 'not asked: not said');
+});
+
+test('a pin: a message or a verse at the top, set by the leader and helpers', async () => {
+  const { as, gid } = await four();
+  const said = (await as('ben').post(`/api/groups/${gid}/posts`, { body: 'We meet Thursday at seven.' })).body.id;
+  assert.equal((await as('ben').post(`/api/groups/${gid}/pin`, { pin: { post: said } })).status, 403, 'a member does not pin');
+  const pinned = await as('ana').post(`/api/groups/${gid}/pin`, { pin: { post: said } });
+  assert.equal(pinned.status, 200);
+  assert.deepEqual([pinned.body.pin.kind, pinned.body.pin.body, pinned.body.pin.by.name], ['post', 'We meet Thursday at seven.', 'Ben']);
+  assert.equal((await as('cia').get(`/api/groups/${gid}`)).body.group.pin.id, said);
+  assert.equal((await as('cia').get('/api/groups')).body.groups[0].pin.kind, 'post', 'the list carries it too');
+
+  // Hidden by the one who hid its writer; gone when the message goes.
+  await as('cia').post(`/api/hidden/${(await as('ben').get('/api/me')).body.member.id}`, { hide: true });
+  assert.equal((await as('cia').get(`/api/groups/${gid}`)).body.group.pin, null);
+  await as('ben').post(`/api/groups/${gid}/posts/${said}/remove`);
+  assert.equal((await as('owner').get(`/api/groups/${gid}`)).body.group.pin, null);
+
+  const verse = { book: 19, chapter: 23, verse: 1, translation: 'kjv1611', quote: 'The LORD is my shepherd; I shall not want.' };
+  const held = await as('owner').post(`/api/groups/${gid}/pin`, { pin: { verse } });
+  assert.deepEqual(held.body.pin, { kind: 'verse', verse: { ...verse, to: null } });
+  assert.equal((await as('owner').post(`/api/groups/${gid}/pin`, { pin: { verse: { ...verse, quote: '' } } })).status, 400);
+  assert.equal((await as('owner').post(`/api/groups/${gid}/pin`, { pin: { post: 99999 } })).status, 404);
+  assert.equal((await as('owner').post(`/api/groups/${gid}/pin`, { pin: 'that' })).status, 400);
+  assert.equal((await as('owner').post(`/api/groups/${gid}/pin`, { pin: null })).body.pin, null);
+  assert.equal((await as('ana').get(`/api/groups/${gid}`)).body.group.pin, null);
+});
+
 test('a conversation: messages oldest first, replies quote what they answer, what came since, unread', async () => {
   const { as, gid, ids } = await four();
   const verse = { book: 19, chapter: 23, verse: 4, translation: 'kjv', quote: 'for thou art with me' };

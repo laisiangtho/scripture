@@ -8,12 +8,14 @@
  * only: joined by an invite link. Open groups, prayer requests and reports
  * passed on to the site come in later steps; the tables already hold them.
  *
- *   GET  /api/groups                          the member's groups
+ *   GET  /api/groups                          the member's groups (?day=: whether each one's reading is read)
  *   POST /api/groups                          { name, about?, lang?, plan? }  start one
  *   GET  /api/groups/join/{code}              what an invite link is for
  *   POST /api/groups/join/{code}              join by it
- *   GET  /api/groups/{id}                     the group: plan, people, who has read (?day=)
+ *   GET  /api/groups/{id}                     the group: plan, pin, people, who has read (?day=),
+ *                                             the days the member read (?from= to ?day=)
  *   POST /api/groups/{id}                     { name?, about?, lang?, plan? }   leader, helpers
+ *   POST /api/groups/{id}/pin                 { pin: null | { post } | { verse } }  leader, helpers
  *   POST /api/groups/{id}/invite              { days }  a new link; the old one stops  leader, helpers
  *   POST /api/groups/{id}/read                { day, read }  the day's passage read
  *   POST /api/groups/{id}/leave               the leader hands the group on first
@@ -62,7 +64,7 @@ const ID = /^[1-9]\d{0,9}$/;
  * @typedef {{ APP: D1Database }} GroupsEnv
  * @typedef {import('../lib/session.js').Member} Member
  * @typedef {{ id: number, name: string, about: string|null, lang: string|null, visibility: string, status: string,
- *   plan: string|null, invite_code: string|null, invite_until: number|null, created_at: number, role: string }} Held
+ *   plan: string|null, pin: string|null, invite_code: string|null, invite_until: number|null, created_at: number, role: string }} Held
  */
 
 /**
@@ -87,7 +89,7 @@ export async function groups(request, env, actor, parts) {
   const setting = await getSetting(env, 'groups.enabled');
   if (setting === 'off') throw new AppError('unavailable', 'Reading groups are not open on this site yet.');
   const { method } = request;
-  if (parts.length === 1 && method === 'GET') return mine(env, actor);
+  if (parts.length === 1 && method === 'GET') return mine(request, env, actor);
   if (parts.length === 1 && method === 'POST') return start(request, env, actor);
   if (parts[1] === 'join' && parts.length === 3 && CODE.test(parts[2])) {
     if (method === 'GET') return invited(env, actor, parts[2]);
@@ -101,6 +103,7 @@ export async function groups(request, env, actor, parts) {
   if (!rest.length && method === 'POST') return change(request, env, actor, group);
   if (method === 'POST' && rest.length === 1) {
     if (what === 'invite') return invite(request, env, group);
+    if (what === 'pin') return pin(request, env, actor, group);
     if (what === 'read') return markRead(request, env, actor, group);
     if (what === 'leave') return leave(env, actor, group);
     if (what === 'seen') return seenUpto(request, env, actor, group);
@@ -185,16 +188,19 @@ export async function forgetInGroups(db, id) {
     ...handover,
     db.prepare('UPDATE groups SET created_by = NULL WHERE created_by = ?1').bind(id),
     db.prepare('UPDATE groups SET listed_by = NULL WHERE listed_by = ?1').bind(id),
+    db.prepare('UPDATE groups SET pinned_by = NULL WHERE pinned_by = ?1').bind(id),
   ];
 }
 
 // ------------------------------------------------------------------ the member's groups
 
 /** @param {GroupsEnv} env @param {Member} actor */
-async function mine(env, actor) {
+async function mine(request, env, actor) {
   const access = await groupAccess(env, actor);
+  const day = dayParam(request, 'day');
   const { results } = await env.APP.prepare(
-    `SELECT g.id, g.name, g.about, g.lang, g.visibility, g.status, g.status_note, g.plan, m.role,
+    `SELECT g.id, g.name, g.about, g.lang, g.visibility, g.status, g.status_note, g.plan, g.pin, m.role,
+            (SELECT 1 FROM group_reads r WHERE r.group_id = g.id AND r.user_id = ?1 AND r.day = ?2) AS read_today,
             (SELECT count(*) FROM group_members x WHERE x.group_id = g.id AND x.status = 'active') AS people,
             (SELECT count(*) FROM group_posts p WHERE p.group_id = g.id AND p.removed_at IS NULL AND p.id > m.seen_post AND p.user_id != ?1 AND p.seen_by = 'all') AS unread,
             l.id AS last_id, l.body AS last_body, l.created_at AS last_at, lu.name AS last_name, l.user_id = ?1 AS last_mine
@@ -203,14 +209,47 @@ async function mine(env, actor) {
      LEFT JOIN users lu ON lu.id = l.user_id
      WHERE m.user_id = ?1 AND m.status = 'active' AND g.status != 'closed'
      ORDER BY coalesce(l.created_at, g.created_at) DESC`,
-  ).bind(actor.id).all();
-  return json({
-    groups: results.map(({ last_id: lid, last_body: body, last_at: at, last_name: name, last_mine: me, ...row }) => ({
+  ).bind(actor.id, day ?? '').all();
+  const out = [];
+  for (const { last_id: lid, last_body: body, last_at: at, last_name: name, last_mine: me, read_today: read, pin: held, ...row } of results) {
+    out.push({
       ...shape(row), unread: Number(row.unread),
+      read: day ? Boolean(read) : null,
+      pin: await pinOf(env, actor, row.id, held),
       last: lid ? { id: lid, body: String(body).slice(0, 140), at, name, mine: Boolean(me) } : null,
-    })),
-    start: access.start,
-  }, NO_STORE);
+    });
+  }
+  return json({ groups: out, start: access.start }, NO_STORE);
+}
+
+/** A date asked for by name, checked; null when not asked. */
+function dayParam(request, name) {
+  const day = new URL(request.url).searchParams.get(name);
+  if (day !== null && !ISO_DATE.test(day)) throw new AppError('bad_request', `${name} is a date, YYYY-MM-DD`);
+  return day;
+}
+
+/**
+ * What is pinned at the top of a group, as the member sees it: a message
+ * (gone, or by someone the member hid: nothing) or a verse with its words.
+ * @param {GroupsEnv} env @param {Member} actor @param {number} gid @param {string|null} held
+ */
+async function pinOf(env, actor, gid, held) {
+  if (!held) return null;
+  const saved = JSON.parse(held);
+  if (saved.verse) return { kind: 'verse', verse: saved.verse };
+  const row = await env.APP.prepare(
+    `SELECT p.id, p.body, p.created_at, p.book, p.chapter, p.verse, p.verse_to, p.translation, p.quote, u.id AS uid, u.name, u.avatar_url
+     FROM group_posts p LEFT JOIN users u ON u.id = p.user_id
+     WHERE p.id = ?1 AND p.group_id = ?2 AND p.removed_at IS NULL AND p.seen_by = 'all'
+       AND NOT EXISTS (SELECT 1 FROM hidden_people h WHERE h.user_id = ?3 AND h.hidden_id = p.user_id)`,
+  ).bind(saved.post, gid, actor.id).first();
+  if (!row) return null;
+  return {
+    kind: 'post', id: row.id, body: row.body, created_at: row.created_at,
+    by: row.uid ? { id: row.uid, name: row.name, avatar_url: row.avatar_url } : null,
+    verse: row.book ? { book: row.book, chapter: row.chapter, verse: row.verse, to: row.verse_to, translation: row.translation, quote: row.quote } : null,
+  };
 }
 
 /** A group's row as the app reads it: the plan parsed. */
@@ -304,7 +343,7 @@ async function join(env, actor, code) {
  */
 async function held(env, actor, id) {
   const row = await env.APP.prepare(
-    `SELECT g.id, g.name, g.about, g.lang, g.visibility, g.status, g.status_note, g.plan, g.invite_code, g.invite_until, g.created_at, g.prayer_private, g.prayer_nameless, m.role, m.muted_until
+    `SELECT g.id, g.name, g.about, g.lang, g.visibility, g.status, g.status_note, g.plan, g.pin, g.invite_code, g.invite_until, g.created_at, g.prayer_private, g.prayer_nameless, m.role, m.muted_until
      FROM groups g JOIN group_members m ON m.group_id = g.id AND m.user_id = ?2 AND m.status = 'active'
      WHERE g.id = ?1 AND g.status != 'closed'`,
   ).bind(id, actor.id).first();
@@ -322,8 +361,8 @@ function mustBeActive(group) {
 
 /** @param {Request} request @param {GroupsEnv} env @param {Member} actor @param {Held} group */
 async function show(request, env, actor, group) {
-  const day = new URL(request.url).searchParams.get('day');
-  if (day !== null && !ISO_DATE.test(day)) throw new AppError('bad_request', 'day is a date, YYYY-MM-DD');
+  const day = dayParam(request, 'day');
+  const from = dayParam(request, 'from');
   const { results } = await env.APP.prepare(
     `SELECT u.id, u.name, u.avatar_url, m.role, m.joined_at, m.show_read,
             (SELECT 1 FROM group_reads r WHERE r.group_id = m.group_id AND r.user_id = m.user_id AND r.day = ?3) AS read
@@ -339,10 +378,17 @@ async function show(request, env, actor, group) {
   const open = leads(group)
     ? Number((/** @type {{ n: number }} */ (await env.APP.prepare("SELECT count(*) AS n FROM group_reports WHERE group_id = ?1 AND status = 'new'").bind(group.id).first())).n)
     : 0;
-  const { invite_code: code, invite_until: until, muted_until: muted, ...rest } = group;
+  // The member's own reading days, for the week at the top of the conversation.
+  const { results: days } = day && from
+    ? await env.APP.prepare('SELECT day FROM group_reads WHERE group_id = ?1 AND user_id = ?2 AND day >= ?3 AND day <= ?4 ORDER BY day')
+      .bind(group.id, actor.id, from, day).all()
+    : { results: [] };
+  const { invite_code: code, invite_until: until, muted_until: muted, pin: held, ...rest } = group;
   return json({
     group: {
       ...shape(rest),
+      pin: await pinOf(env, actor, group.id, held),
+      read_days: days.map((r) => r.day),
       // The link is for those who bring people in.
       invite: leads(group) && code ? { code, until } : null,
       muted_until: muted && Number(muted) > Date.now() / 1000 ? muted : null,
@@ -361,6 +407,35 @@ async function change(request, env, actor, group) {
   if (!keys.length) throw new AppError('bad_request', 'Nothing to change: name, about, lang or plan.');
   await env.APP.prepare(`UPDATE groups SET ${keys.map((k, i) => `${k} = ?${i + 2}`).join(', ')} WHERE id = ?1`).bind(group.id, ...keys.map((k) => fields[k])).run();
   return show(new Request('https://x/'), env, actor, await held(env, actor, group.id));
+}
+
+/**
+ * What is held at the top of the conversation: a message of the group, a
+ * verse with its words, or nothing.
+ * @param {Request} request @param {GroupsEnv} env @param {Member} actor @param {Held} group
+ */
+async function pin(request, env, actor, group) {
+  mustLead(group);
+  mustBeActive(group);
+  const { pin: asked } = await bodyOf(request);
+  let saved = null;
+  if (asked !== null) {
+    if (typeof asked !== 'object' || Array.isArray(asked) || asked === undefined) throw new AppError('bad_request', 'pin is null, { post } or { verse }');
+    const o = /** @type {Record<string, unknown>} */ (asked);
+    if (o.post !== undefined) {
+      if (!Number.isInteger(o.post) || /** @type {number} */ (o.post) < 1) throw new AppError('bad_request', 'pin.post is a message’s number');
+      const post = await postIn(env, group, /** @type {number} */ (o.post));
+      if (post.seen_by !== 'all') throw new AppError('bad_request', 'Only a message everyone sees is pinned.');
+      saved = { post: o.post };
+    } else if (o.verse !== undefined) {
+      saved = { verse: verseOf(o.verse) };
+    } else {
+      throw new AppError('bad_request', 'pin is null, { post } or { verse }');
+    }
+  }
+  await env.APP.prepare('UPDATE groups SET pin = ?2, pinned_by = ?3, pinned_at = ?4 WHERE id = ?1')
+    .bind(group.id, saved ? JSON.stringify(saved) : null, saved ? actor.id : null, saved ? Math.floor(Date.now() / 1000) : null).run();
+  return json({ pin: await pinOf(env, actor, group.id, saved ? JSON.stringify(saved) : null) }, NO_STORE);
 }
 
 /** @param {Request} request @param {GroupsEnv} env @param {Held} group */
@@ -562,7 +637,7 @@ function verseOf(v) {
 
 /** A post in the group, or not_found. */
 async function postIn(env, group, pid) {
-  const row = await env.APP.prepare('SELECT id, user_id, removed_at FROM group_posts WHERE id = ?1 AND group_id = ?2').bind(pid, group.id).first();
+  const row = await env.APP.prepare('SELECT id, user_id, removed_at, seen_by FROM group_posts WHERE id = ?1 AND group_id = ?2').bind(pid, group.id).first();
   if (!row || row.removed_at) throw new AppError('not_found', 'That post is no longer there.');
   return row;
 }

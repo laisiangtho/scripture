@@ -282,9 +282,12 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
     },
     /** Reading groups (worker/routes/groups.js), each call as the site names it. */
     groups: Object.freeze({
-      mine: () => call('/api/groups'),
+      /** The member's groups; with `day`, whether each one's reading is read that day. */
+      mine: (day) => call(`/api/groups${day ? `?day=${day}` : ''}`),
       start: (data) => send('/api/groups', data),
-      get: (id, day) => call(`/api/groups/${id}${day ? `?day=${day}` : ''}`),
+      /** The group; with `day`, who has read it, and with `from` too, the days the member read. */
+      get: (id, day, from) => call(`/api/groups/${id}${day ? `?day=${day}${from ? `&from=${from}` : ''}` : ''}`),
+      pin: (id, pin) => send(`/api/groups/${id}/pin`, { pin }),
       change: (id, data) => send(`/api/groups/${id}`, data),
       invite: (id, days) => send(`/api/groups/${id}/invite`, { days }),
       read: (id, day, read) => send(`/api/groups/${id}/read`, { day, read }),

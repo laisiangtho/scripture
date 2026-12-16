@@ -1997,7 +1997,6 @@
     "gr.openInReading": "Simna ah hong in",
     "gr.openVerse": "{ref} hong in",
     "gr.ownPlan": "Kipawlna plan",
-    "gr.pickOne": "A kihona en ding in kipawlna khat teel in.",
     "gr.private": "Kiphawk",
     "gr.readNow": "Tu in hih sim in",
     "gr.ready": "{name} kiging zo hi",
@@ -2020,6 +2019,23 @@
     "gr.wroteAbout": "Hih lai-mal tawh kisai in kuamah in gelh hi",
     "gr.yesterday": "Zan",
     "gr.react.love": "Itna",
-    "gr.react.prayed": "Thungen"
+    "gr.react.prayed": "Thungen",
+    "gr.unpin": "Lak in",
+    "gr.pinMessage": "A tung ah khil in",
+    "gr.pinVerse": "{ref} a tung ah khil in",
+    "gr.pinnedBy": "Kikhil · {name}",
+    "gr.pinned": "A tung ah kikhil zo hi",
+    "gr.unpinned": "Kilak zo hi",
+    "gr.quoteVerse": "{ref} kihona ah lak in",
+    "gr.everyoneRead": "Mi khempeuh in sim zo",
+    "gr.readAgain": "Sim kik in",
+    "gr.thisWeek": "Hih kal",
+    "gr.stoodOut": "Bang na lungsim ah tung hiam? A lak nading in lai-mal khat nuai in.",
+    "gr.stoodOutIn": "{passage} sung pan bang na lungsim ah tung hiam?",
+    "gr.nUnread": "Thukhak thak {n}",
+    "gr.noPlanShort": "Sim ding teel nai kei",
+    "gr.todayTitle": "Tuni",
+    "gr.allReadToday": "Tuni simding khempeuh sim zo",
+    "gr.nOfReadToday": "Tuni {of} sung pan {n} sim zo"
   }
 }

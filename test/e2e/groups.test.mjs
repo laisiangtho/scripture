@@ -74,8 +74,12 @@ test('reading groups: start, invite, join, read and talk', { skip: !(await avail
     await shot(page, 'groups-readings');
     await page.locator('.grc-dialog-head .btn.primary', { hasText: 'Save' }).click();
     await page.waitForFunction(() => !document.querySelector('.grc-veil'));
-    await page.locator('.grc-banner .grc-banner-text').waitFor();
-    assert.match(await page.locator('.grc-banner').innerText(), /Day 1 of 150/);
+    await page.locator('.grc-reading .grc-reading-text').waitFor();
+    assert.match(await page.locator('.grc-reading').innerText(), /Day 1 of 150/);
+    // The week: seven days, today ringed, the days before the plan began left out.
+    assert.equal(await page.locator('.grc-week .grc-day-cell').count(), 7);
+    assert.equal(await page.locator('.grc-day-cell[data-state="today"]').count(), 1);
+    assert.equal(await page.locator('.grc-day-cell[data-state="missed"]').count(), 0);
 
     // Each group's mark is a picture drawn from its name.
     assert.equal(await page.locator('.grc-row .grc-mark svg.grc-art').count(), 1);
@@ -106,16 +110,24 @@ test('reading groups: start, invite, join, read and talk', { skip: !(await avail
     await page.locator('.grc-join h1', { hasText: 'Family' }).waitFor();
     assert.match(await page.locator('.grc-join').innerText(), /1 person · led by Khen/);
     await page.locator('.grc-join .btn.primary', { hasText: 'Join the group' }).click();
-    await page.locator('.grc-banner .grc-banner-text').waitFor();
+    await page.locator('.grc-reading .grc-reading-text').waitFor();
 
     // Today's reading opens beside the conversation, not in place of it.
-    await page.locator('.grc-banner .btn.primary', { hasText: 'Read' }).click();
+    await page.locator('.grc-reading .btn.primary', { hasText: 'Read' }).click();
     await page.locator('.grc-passage .grc-v').first().waitFor();
     assert.ok(await page.locator('.grc-conv').isVisible(), 'the conversation stays');
     await page.locator('.grc-side-foot .btn', { hasText: 'I have read it' }).click();
     await page.locator('.grc-side-foot .btn.is-on').waitFor();
-    assert.match(await page.locator('.grc-banner').innerText(), /1 of 2 has read/);
+    assert.match(await page.locator('.grc-reading').innerText(), /1 of 2 has read/);
+    assert.equal(await page.locator('.grc-day-cell[data-state="read"]').count(), 1, 'today filled in the week');
+    // Read: what stood out, asked; a verse pressed is quoted in the box.
+    await page.locator('.grc-stood').waitFor();
+    assert.equal(await page.locator('.grc-input').getAttribute('placeholder'), 'What stood out to you in Psalm 1?');
+    await page.locator('.grc-passage .grc-v[data-verse="2"]').click();
+    await page.locator('.popover.menu .menu-item[data-id="quote"]').click();
+    await page.locator('.grc-pending.is-verse', { hasText: ':2' }).waitFor();
     await shot(page, 'groups-read');
+    await page.locator('.grc-pending.is-verse button').click();
 
     // From the reading: the verse's own menu, Share with a group.
     await page.locator('.grc-side-foot .btn', { hasText: 'Open in reading' }).click();
@@ -136,6 +148,13 @@ test('reading groups: start, invite, join, read and talk', { skip: !(await avail
     s.who.now = 'owner';
     await page.goto(app.origin);
     await page.locator('.rib[data-command="groups"]').click();
+    // No group open: today across them.
+    const card = page.locator('.grc-today .grc-day-card', { hasText: 'Family' });
+    await card.waitFor();
+    assert.match(await card.innerText(), /1 new message/);
+    assert.match(await card.locator('.grc-day-read').innerText(), /Psalm 1/);
+    assert.match(await page.locator('.grc-today-sum').innerText(), /0 of 1 read today/);
+    await shot(page, 'groups-today');
     const row = page.locator('.grc-row', { hasText: 'Family' });
     assert.match(await row.locator('.grc-unread').innerText(), /^1$/);
     assert.ok(Math.abs((await page.locator('.grc-list').boundingBox()).width - listWidth) <= 2, 'the list as wide as it was left');
@@ -154,6 +173,19 @@ test('reading groups: start, invite, join, read and talk', { skip: !(await avail
     const mineReply = page.locator('.grc-msg.is-mine:not(.is-sending)', { hasText: 'Amen.' });
     await mineReply.locator('.grc-quoted').waitFor();
     assert.equal(await page.locator('.grc-row', { hasText: 'Family' }).locator('.grc-unread').count(), 0);
+
+    // Held at the top: her message, then a verse from the reading.
+    await page.locator('.grc-msg:not(.is-mine)').first().locator('.grc-text').click();
+    await page.locator('.grc-msg:not(.is-mine)').first().locator('.grc-more').click();
+    await page.locator('.popover.menu .menu-item[data-id="pin"]').click();
+    await page.locator('.grc-pin', { hasText: 'all I need' }).waitFor();
+    await page.locator('.grc-reading .btn', { hasText: 'Read' }).click();
+    await page.locator('.grc-passage .grc-v[data-verse="1"]').click();
+    await page.locator('.popover.menu .menu-item[data-id="pin"]').click();
+    await page.locator('.grc-pin.is-verse .grc-pin-words').waitFor();
+    assert.match(await page.locator('.grc-pin-ref').innerText(), /Psalm 1:1/);
+    await shot(page, 'groups-pin');
+    await page.locator('.grc-side-head .grc-tool').click();
 
     // Cing reports the leader's reply… through the site, as her app would.
     const pid = await mineReply.getAttribute('data-post');
@@ -186,6 +218,9 @@ test('reading groups on a phone: from More, one part at a time', { skip: !(await
   // A group already there, with a plan, for the owner.
   const gid = (await s.env.APP.raw.prepare("INSERT INTO groups (created_by, name, plan) VALUES (?, 'Tuesday group', ?) RETURNING id").get(s.ids.owner, JSON.stringify({ kind: 'ready', id: 'psalms30', start: '2026-12-01' }))).id;
   s.env.APP.raw.exec(`INSERT INTO group_members (group_id, user_id, role) VALUES (${gid}, ${s.ids.owner}, 'leader')`);
+  // A verse held at the top, and a conversation long enough to scroll.
+  s.env.APP.raw.prepare('UPDATE groups SET pin = ? WHERE id = ?').run(JSON.stringify({ verse: { book: 19, chapter: 23, verse: 1, to: null, translation: 'kjv1611', quote: 'The LORD is my shepherd; I shall not want.' } }), gid);
+  for (let i = 1; i <= 30; i += 1) s.env.APP.raw.exec(`INSERT INTO group_posts (group_id, user_id, kind, body) VALUES (${gid}, ${s.ids.owner}, 'thought', 'Message ${i}')`);
   await app.open();
   await page.waitForSelector('.wl', { timeout: 20000 });
   await page.locator('.wl .btn.primary').click();
@@ -195,17 +230,27 @@ test('reading groups on a phone: from More, one part at a time', { skip: !(await
   await page.locator('.grc-row', { hasText: 'Tuesday group' }).waitFor();
   await shot(page, 'groups-phone-list');
   await page.locator('.grc-row', { hasText: 'Tuesday group' }).tap();
-  await page.locator('.grc-banner').waitFor();
+  await page.locator('.grc-reading').waitFor();
+  await page.locator('.grc-pin.is-verse').waitFor();
+  // A phone opens with the top folded, a line each; a press opens it, and going up folds it again.
+  await page.locator('.grc-top.is-folded').waitFor();
+  await shot(page, 'groups-phone-folded');
+  await page.locator('.grc-reading-text').tap();
+  await page.waitForFunction(() => !document.querySelector('.grc-top.is-folded'));
+  await page.locator('.grc-week').waitFor();
   await shot(page, 'groups-phone-open');
+  await page.locator('.grc-msgs').evaluate((el) => { el.scrollTop = 0; });
+  await page.locator('.grc-top.is-folded').waitFor();
+  await page.locator('.grc-msgs').evaluate((el) => { el.scrollTop = el.scrollHeight; });
   assert.equal(await page.locator('.grc-list').isVisible(), false, 'the list makes way for the conversation');
-  const box = await page.locator('.grc-banner').boundingBox();
+  const box = await page.locator('.grc-reading').boundingBox();
   assert.ok(box.width <= 390 - 20, `inside the phone's width (${Math.round(box.width)})`);
-  assert.match(await page.locator('.grc-banner').innerText(), /Psalm/);
+  assert.match(await page.locator('.grc-reading').innerText(), /Psalm/);
   await page.locator('.grc-input').fill('Good morning');
   await page.locator('.grc-send').tap();
   await page.locator('.grc-msg.is-mine:not(.is-sending)', { hasText: 'Good morning' }).waitFor();
   await shot(page, 'groups-phone');
-  await page.locator('.grc-banner .btn.primary').tap();
+  await page.locator('.grc-reading .btn.primary').tap();
   await page.locator('.grc-side .grc-passage').waitFor();
   assert.equal(await page.locator('.grc-conv').isVisible(), false, 'the reading takes the screen');
   await shot(page, 'groups-phone-read');

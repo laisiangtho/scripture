@@ -13,11 +13,11 @@
  *                       a verse, its words quoted, into a group's box
  *
  * Drawn once, then in parts: a new message is added at the foot, the list
- * of groups and the reading's banner are drawn again on their own, and
+ * of groups and the top of the conversation are drawn again on their own, and
  * nothing else moves. While a group is open and the window in front, what
  * came since the last message is asked for every few seconds.
  */
-import { checkPlan, checkReading, planDay, readingDates } from '../../core/groupplan.js';
+import { checkPlan, checkReading, isoOf, planDay, readingDates } from '../../core/groupplan.js';
 import { dayNumber, localDate, parseChapterKey, PLANS } from '../../core/plans.js';
 import { avatar } from '../../shell/avatar.js';
 import { wireResizer } from '../../shell/dragdrop.js';
@@ -200,7 +200,7 @@ export default {
     // ------------------------------------------------------------ the list of groups
 
     async function loadList() {
-      const got = await attempt(() => api.mine());
+      const got = await attempt(() => api.mine(today()));
       if (!got) return;
       mine = got.groups;
       canStart = got.start;
@@ -225,7 +225,7 @@ export default {
           h('span', { class: 'grc-row-text' },
             h('span', { class: 'grc-row-top' }, h('b', {}, g.name), g.last ? h('small', {}, shortTime(g.last.at)) : null),
             h('span', { class: 'grc-row-last' }, g.last ? `${g.last.mine ? L('gr.you') : g.last.name ?? L('gr.someone')}: ${g.last.body}` : L('gr.noMessages')),
-            reading ? h('span', { class: 'grc-chip' }, icon('book'), L('gr.todayIs', { passage: reading })) : null),
+            reading ? h('span', { class: `grc-chip${g.read ? ' is-read' : ''}`, title: g.read ? L('gr.readIt') : '' }, icon(g.read ? 'check' : 'book'), L('gr.todayIs', { passage: reading })) : null),
           g.unread ? h('span', { class: 'grc-unread' }, g.unread > 99 ? '99+' : String(g.unread)) : null);
       });
       fill(listEl, head, mine.length ? h('div', { class: 'grc-rows' }, rows)
@@ -233,11 +233,60 @@ export default {
     }
 
     function drawNoGroup() {
+      if (mine.length) { drawToday(); layout(); return; }
       fill(convEl, h('div', { class: 'grc-empty' },
         h('span', { class: 'grc-big' }, icon('people')),
-        h('p', {}, mine.length ? L('gr.pickOne') : canStart ? L('gr.noneStart') : L('gr.noneAsk')),
-        canStart && !mine.length ? h('button', { type: 'button', class: 'btn primary', onclick: () => newGroup() }, icon('plus'), L('gr.start')) : null));
+        h('p', {}, canStart ? L('gr.noneStart') : L('gr.noneAsk')),
+        canStart ? h('button', { type: 'button', class: 'btn primary', onclick: () => newGroup() }, icon('plus'), L('gr.start')) : null));
       layout();
+    }
+
+    /** A small ring, filled as far as the day's readings are done. */
+    function ring(share) {
+      const el = h('span', { class: 'grc-ring', 'aria-hidden': 'true' });
+      el.style.setProperty('--done', String(share));
+      return el;
+    }
+
+    /**
+     * Today, across the member's groups: each one's reading and whether it is
+     * read, what its leader holds at the top, and what is unread.
+     */
+    function drawToday() {
+      const days = mine.map((g) => {
+        const at = g.plan ? planDay(g.plan, category, today()) : null;
+        return { g, passage: at && !at.rest && !at.before && at.keys.length ? passageOf(at) : null, rest: Boolean(at?.rest) };
+      });
+      const due = days.filter((d) => d.passage);
+      const done = due.filter((d) => d.g.read).length;
+      const cards = days.map(({ g, passage, rest }) => {
+        const pin = g.pin;
+        return h('article', { class: `grc-day-card${g.read ? ' is-read' : ''}`, dataset: { group: g.id } },
+          h('button', { type: 'button', class: 'grc-day-head', onclick: () => openGroup(g.id) },
+            mark(g.name),
+            h('span', { class: 'grc-day-name' }, h('b', {}, g.name),
+              h('small', {}, g.unread ? L('gr.nUnread', { n: g.unread }) : g.last ? `${g.last.mine ? L('gr.you') : g.last.name ?? L('gr.someone')}: ${g.last.body}` : L('gr.noMessages'))),
+            g.unread ? h('span', { class: 'grc-unread' }, g.unread > 99 ? '99+' : String(g.unread)) : null),
+          pin ? h('button', { type: 'button', class: `grc-day-pin${pin.kind === 'verse' ? ' is-verse' : ''}`, onclick: () => openGroup(g.id) },
+            pin.kind === 'verse'
+              ? [h('q', { dir: 'auto' }, pin.verse.quote), h('small', {}, shell.workspace.refLabel(pin.verse.book, pin.verse.chapter, pin.verse.verse, pin.verse.to ?? null))]
+              : [h('span', { dir: 'auto' }, pin.body), h('small', {}, pin.by?.name ?? L('gr.someone'))]) : null,
+          h('div', { class: 'grc-day-read' },
+            h('span', { class: 'grc-day-mark' }, icon(g.read ? 'check' : rest ? 'sun' : 'book')),
+            h('span', { class: 'grc-day-passage' }, passage ?? (rest ? L('gr.restDay') : g.plan ? L('gr.planDone') : L('gr.noPlanShort'))),
+            passage ? h('button', {
+              type: 'button', class: `btn small${g.read ? '' : ' primary'}`,
+              onclick: async () => { await openGroup(g.id, { quiet: true }); openReading(today()); },
+            }, g.read ? L('gr.readAgain') : L('gr.read')) : null));
+      });
+      fill(convEl, h('div', { class: 'grc-today' },
+        h('header', { class: 'grc-today-head' },
+          h('small', {}, dates.day(`${today()}T12:00:00Z`)),
+          h('h2', {}, L('gr.todayTitle')),
+          due.length ? h('div', { class: 'grc-today-sum' },
+            ring(done / due.length),
+            h('span', {}, done === due.length ? L('gr.allReadToday') : L('gr.nOfReadToday', { n: done, of: due.length }))) : null),
+        h('div', { class: 'grc-today-cards' }, cards)));
     }
 
     function mark(name, size = '') {
@@ -256,11 +305,11 @@ export default {
 
     async function openGroup(id, { quiet = false } = {}) {
       clearInterval(poller);
-      const shown = await attempt(() => api.get(id, today()));
+      const shown = await attempt(() => api.get(id, today(), weekDays()[0]));
       if (!shown) { open = null; drawNoGroup(); return; }
       const sameGroup = open?.id === id;
       open = { id, group: shown.group, people: shown.people };
-      if (!sameGroup) { side = null; replyTo = null; chat = { posts: [], more: false }; }
+      if (!sameGroup) { side = null; replyTo = null; readingDay = null; chat = { posts: [], more: false }; }
       const got = await attempt(() => api.posts(id));
       if (!got) return;
       chat = { posts: got.posts, more: got.more };
@@ -317,7 +366,8 @@ export default {
       let before = null;
       for (const p of chat.posts) { msgs.append(...messageNodes(p, before)); before = p; }
       if (!chat.posts.length) msgs.append(welcome());
-      fill(convEl, head, h('div', { class: 'grc-banner-slot' }, banner()),
+      foldOnScroll(msgs);
+      fill(convEl, head, top(),
         g.status === 'paused' ? h('p', { class: 'gr-paused' }, L('gr.pausedNote'), g.status_note ? ` ${g.status_note}` : '') : null,
         msgs, composer());
       requestAnimationFrame(() => { msgs.scrollTop = msgs.scrollHeight; });
@@ -379,11 +429,11 @@ export default {
       return `${name} ${first.chapter} – ${shell.workspace.bookName(last.book)} ${last.chapter}`;
     }
 
-    /** The day's passage of the open group, as a reading: { book, chapter, toChapter?, verse?, toVerse? } */
-    function todayReading() {
+    /** A day's passage of the open group (today's unless named), as a reading: { book, chapter, toChapter?, verse?, toVerse? } */
+    function todayReading(day = today()) {
       const plan = open?.group.plan;
       if (!plan) return null;
-      const at = planDay(plan, category, today());
+      const at = planDay(plan, category, day);
       if (at.rest || at.before || !at.keys.length) return { at, reading: null };
       if (at.reading) return { at, reading: at.reading };
       const first = parseChapterKey(at.keys[0]);
@@ -391,32 +441,130 @@ export default {
       return { at, reading: first.book === last.book && last.chapter > first.chapter ? { book: first.book, chapter: first.chapter, toChapter: last.chapter } : { book: first.book, chapter: first.chapter } };
     }
 
-    function banner() {
+    /** The week the strip shows, Monday to Sunday, around today. */
+    function weekDays() {
+      const n = dayNumber(today());
+      const monday = n - ((new Date(`${today()}T12:00:00Z`).getUTCDay() + 6) % 7);
+      return Array.from({ length: 7 }, (_, i) => isoOf(monday + i));
+    }
+
+    /** Whether the member read the group's passage on that day. */
+    function readOn(day) {
+      if (day === today()) return Boolean(open.people.find((p) => p.id === member().id)?.read);
+      return (open.group.read_days ?? []).includes(day);
+    }
+
+    /**
+     * The top of the conversation: what the leader holds there, then the
+     * day's reading with the week. Both fold to a line each while the reader
+     * is up in older messages, so the conversation keeps the room.
+     */
+    function top() {
+      // A phone starts folded: the conversation is what it has room for.
+      const box = h('div', { class: `grc-top${narrow ? ' is-folded' : ''}` }, pinCard(), readingCard());
+      // Folded, a press anywhere but a button opens it.
+      box.addEventListener('click', (e) => {
+        if (!box.classList.contains('is-folded') || e.target.closest('button')) return;
+        e.stopPropagation();
+        box.classList.remove('is-folded');
+      }, true);
+      return box;
+    }
+
+    function drawTop() {
+      const slot = convEl.querySelector('.grc-top');
+      if (!slot) return;
+      const folded = slot.classList.contains('is-folded');
+      const next = top();
+      next.classList.toggle('is-folded', folded);
+      slot.replaceWith(next);
+    }
+
+    /** Folded while the reader is well up the conversation; open again near its foot. */
+    function foldOnScroll(list) {
+      list.addEventListener('scroll', () => {
+        const slot = convEl.querySelector('.grc-top');
+        if (!slot) return;
+        const fromFoot = list.scrollHeight - list.scrollTop - list.clientHeight;
+        if (fromFoot > 240) slot.classList.add('is-folded');
+        else if (fromFoot < 48 && !narrow) slot.classList.remove('is-folded');
+      }, { passive: true });
+    }
+
+    function pinCard() {
+      const pin = open.group.pin;
+      if (!pin) return null;
+      const tools = leads() ? h('button', {
+        type: 'button', class: 'grc-tool grc-pin-tool', 'aria-label': L('gr.unpin'), title: L('gr.unpin'),
+        onclick: (e) => { e.stopPropagation(); setPin(null); },
+      }, icon('x')) : null;
+      if (pin.kind === 'verse') {
+        const v = pin.verse;
+        const ref = shell.workspace.refLabel(v.book, v.chapter, v.verse, v.to ?? null);
+        return h('div', { class: 'grc-pin is-verse', role: 'button', tabindex: 0, title: L('gr.openVerse', { ref }), onclick: () => readVerse(v), onkeydown: (e) => { if (e.key === 'Enter') readVerse(v); } },
+          h('span', { class: 'grc-pin-ic' }, icon('pin')),
+          h('span', { class: 'grc-pin-body' },
+            h('q', { class: 'grc-pin-words', dir: 'auto' }, v.quote),
+            h('small', { class: 'grc-pin-ref' }, ref)),
+          tools);
+      }
+      const name = pin.by?.name ?? L('gr.someone');
+      return h('div', { class: 'grc-pin', role: 'button', tabindex: 0, title: L('gr.pinnedBy', { name }), onclick: () => jumpTo(pin.id), onkeydown: (e) => { if (e.key === 'Enter') jumpTo(pin.id); } },
+        h('span', { class: 'grc-pin-ic' }, icon('pin')),
+        h('span', { class: 'grc-pin-body' },
+          h('span', { class: 'grc-pin-text', dir: 'auto' }, pin.body),
+          h('small', { class: 'grc-pin-ref' }, name)),
+        tools);
+    }
+
+    function readingCard() {
       const plan = open.group.plan;
       if (!plan) {
-        return leads() ? h('div', { class: 'grc-banner is-quiet' }, icon('book'), h('span', {}, L('gr.noPlan')),
+        return leads() ? h('div', { class: 'grc-reading is-quiet' }, h('span', { class: 'grc-reading-ic' }, icon('book')), h('span', { class: 'grc-reading-text' }, h('b', {}, L('gr.noPlan'))),
           h('button', { type: 'button', class: 'btn small', onclick: () => readingsEditor() }, L('gr.chooseReading'))) : null;
       }
       const { at, reading } = todayReading();
       if (!reading) {
         const text = at.before ? L('gr.startsOn', { date: dates.date(`${plan.start}T12:00:00`) }) : at.rest ? L('gr.restDay') : L('gr.planDone');
-        return h('div', { class: 'grc-banner is-quiet' }, icon('book'), h('span', {}, text),
-          leads() && !at.before && !at.rest ? h('button', { type: 'button', class: 'btn small', onclick: () => readingsEditor() }, L('gr.chooseReading')) : null);
+        return h('div', { class: 'grc-reading is-quiet' }, h('span', { class: 'grc-reading-ic' }, icon(at.rest ? 'sun' : 'book')), h('span', { class: 'grc-reading-text' }, h('b', {}, text)),
+          leads() && !at.before && !at.rest ? h('button', { type: 'button', class: 'btn small', onclick: () => readingsEditor() }, L('gr.chooseReading')) : null,
+          at.rest ? null : week());
       }
       const readers = open.people.filter((p) => p.read);
-      return h('div', { class: 'grc-banner' },
-        h('span', { class: 'grc-banner-ic' }, icon('book')),
-        h('span', { class: 'grc-banner-text' },
-          h('small', {}, plan.kind === 'list' && plan.readings.length === 1 ? L('gr.today') : L('gr.todayDay', { day: at.day, days: at.days })),
+      // Everyone, when nobody keeps it to themselves and each one has read.
+      const everyone = open.people.length > 1 && open.people.every((p) => p.read === true);
+      const mineRead = readOn(today());
+      return h('div', { class: `grc-reading${everyone ? ' is-all' : ''}${mineRead ? ' is-read' : ''}` },
+        h('span', { class: 'grc-reading-ic' }, icon(mineRead ? 'check' : 'book')),
+        h('span', { class: 'grc-reading-text' },
+          h('small', {}, everyone ? L('gr.everyoneRead') : plan.kind === 'list' && plan.readings.length === 1 ? L('gr.today') : L('gr.todayDay', { day: at.day, days: at.days })),
           h('b', {}, readingLabel(reading))),
-        h('span', { class: 'grc-faces', title: readers.map((p) => p.name).join(', ') }, readers.slice(0, 4).map((p) => avatar(p, 'acct-avatar tiny')),
-          narrow ? null : h('small', {}, L('gr.nRead', { n: readers.length, of: open.people.length }))),
-        h('button', { type: 'button', class: 'btn primary small', onclick: () => toggleSide('read', true) }, L('gr.read')));
+        readers.length ? h('span', { class: 'grc-faces', title: readers.map((p) => p.name).join(', ') },
+          readers.slice(0, 4).map((p) => avatar(p, 'acct-avatar tiny')),
+          h('small', {}, L('gr.nRead', { n: readers.length, of: open.people.length }))) : null,
+        h('button', { type: 'button', class: `btn small${mineRead ? '' : ' primary'}`, onclick: () => openReading(today()) }, mineRead ? L('gr.readAgain') : L('gr.read')),
+        week());
     }
 
-    function drawBanner() {
-      const slot = convEl.querySelector('.grc-banner-slot');
-      if (slot) fill(slot, banner());
+    /** Seven days, each one's reading: read, missed, today, to come, or a day of rest. */
+    function week() {
+      const plan = open.group.plan;
+      const cells = weekDays().map((day) => {
+        const at = planDay(plan, category, day);
+        const has = !at.rest && !at.before && at.keys.length > 0;
+        const done = has && readOn(day);
+        const past = day < today();
+        const state = !has ? 'none' : done ? 'read' : day === today() ? 'today' : past ? 'missed' : 'later';
+        const label = has ? passageOf(at) : at.rest ? L('gr.restDay') : '';
+        const weekday = dates.weekday(Date.UTC(...day.split('-').map((n, i) => Number(n) - (i === 1 ? 1 : 0))));
+        return h('button', {
+          type: 'button', class: 'grc-day-cell', dataset: { state, day },
+          disabled: !has || day > today(),
+          title: label ? `${weekday} · ${label}${done ? ` · ${L('gr.readIt')}` : ''}` : weekday,
+          onclick: () => openReading(day),
+        }, h('span', { class: 'grc-day-dot' }, done ? icon('check') : null), h('small', {}, weekday.slice(0, 2)));
+      });
+      return h('div', { class: 'grc-week', role: 'group', 'aria-label': L('gr.thisWeek') }, cells);
     }
 
     // ---- messages
@@ -503,6 +651,9 @@ export default {
         { id: 'reply', title: L('gr.reply'), icon: 'undo', run: () => startReply(p) },
         { id: 'copy', title: L('gr.copyText'), icon: 'copy', run: async () => { try { await navigator.clipboard.writeText(p.body); shell.notify(L('gr.copiedText')); } catch (err) { shell.notify(err.message, 'error'); } } },
         ...(p.verse ? [{ id: 'verse', title: L('gr.openVerse', { ref: shell.workspace.refLabel(p.verse.book, p.verse.chapter, p.verse.verse, p.verse.to ?? null) }), icon: 'book-open', run: () => readVerse(p.verse) }] : []),
+        ...(leads() ? [open.group.pin?.kind === 'post' && open.group.pin.id === p.id
+          ? { id: 'unpin', title: L('gr.unpin'), icon: 'pin', run: () => setPin(null) }
+          : { id: 'pin', title: L('gr.pinMessage'), icon: 'pin', run: () => setPin({ post: p.id }) }] : []),
         ...(p.mine || leads() ? [{ id: 'remove', title: L('gr.removePost'), icon: 'trash', run: () => removePost(p) }] : []),
         ...(!p.mine ? [{ id: 'report', title: L('gr.report'), icon: 'alert', run: () => reportPost(p) }] : []),
         ...(!p.mine && p.by ? [{ id: 'hide', title: L('gr.hide', { name }), icon: 'eye', run: () => hidePerson(p.by) }] : []),
@@ -514,6 +665,7 @@ export default {
       if (!await attempt(() => api.removePost(open.id, p.id))) return;
       chat.posts = chat.posts.filter((q) => q.id !== p.id);
       convEl.querySelector(`.grc-msg[data-post="${p.id}"]`)?.remove();
+      if (open.group.pin?.kind === 'post' && open.group.pin.id === p.id) { open.group.pin = null; drawTop(); }
     }
 
     async function reportPost(p) {
@@ -653,8 +805,18 @@ export default {
 
     // ---- the reading
 
-    /** The passage on show beside the chat: the day's, or one a message quoted. */
+    /** The passage on show beside the chat: a day's, or one a message quoted. */
     let reading = null;
+    /** The day whose passage is beside the chat. */
+    let readingDay = null;
+
+    /** A day's passage beside the chat, to read and mark read. */
+    function openReading(day) {
+      readingDay = day;
+      side = 'read';
+      drawSide();
+      layout();
+    }
 
     function readVerse(v) {
       reading = { book: v.book, chapter: v.chapter, mark: v.verse, markTo: v.to ?? v.verse };
@@ -664,28 +826,39 @@ export default {
     }
 
     async function drawRead() {
-      const t = todayReading();
+      const day = readingDay ?? today();
+      const t = todayReading(day);
       const r = reading ?? t?.reading;
       reading = null;
       if (!r) { fill(sideEl, sideHead(L('gr.read')), empty(L('gr.noPlan'))); return; }
       const isToday = t?.reading && r.book === t.reading.book && r.chapter === t.reading.chapter;
+      const done = readOn(day);
       const identify = state.get().translation;
       const short = identify ? await shortOf(identify) : '';
       const body = h('div', { class: 'grc-passage verse-text' });
-      const me = open.people.find((p) => p.id === member().id);
       const readButton = h('button', {
-        type: 'button', class: `btn primary${me?.read ? ' is-on' : ''}`, 'aria-pressed': String(Boolean(me?.read)),
+        type: 'button', class: `btn primary${done ? ' is-on' : ''}`, 'aria-pressed': String(done),
         onclick: async () => {
-          const on = !me?.read;
-          if (!await attempt(() => api.read(open.id, today(), on))) return;
-          if (me) me.read = on;
-          drawBanner();
-          drawRead();
+          const on = !done;
+          if (!await attempt(() => api.read(open.id, day, on))) return;
+          const me = open.people.find((p) => p.id === member().id);
+          if (day === today() && me) me.read = on;
+          const row = mine.find((g) => g.id === open.id);
+          if (row && day === today()) { row.read = on; drawList(); }
+          const days = new Set(open.group.read_days ?? []);
+          if (on) days.add(day); else days.delete(day);
+          open.group.read_days = [...days].sort();
+          drawTop();
+          readingDay = day;
+          await drawRead();
+          if (on) askWhatStoodOut(t.reading);
         },
-      }, icon('check'), me?.read ? L('gr.readIt') : L('gr.markRead'));
-      fill(sideEl, sideHead(r.label ?? readingLabel(r), isToday ? L('gr.groupReads', { name: open.group.name }) : short),
+      }, icon('check'), done ? L('gr.readIt') : L('gr.markRead'));
+      const when = day === today() ? L('gr.groupReads', { name: open.group.name }) : dates.day(`${day}T12:00:00Z`);
+      fill(sideEl, sideHead(r.label ?? readingLabel(r), isToday ? when : short),
         body,
         h('footer', { class: 'grc-side-foot' },
+          isToday && done ? h('p', { class: 'grc-stood' }, icon('quote'), L('gr.stoodOut')) : null,
           h('button', { type: 'button', class: 'btn', onclick: () => shell.openChapter(r.book, r.chapter) }, icon('book-open'), L('gr.openInReading')),
           isToday ? readButton : null));
       const last = r.toChapter ?? r.chapter;
@@ -697,11 +870,51 @@ export default {
           const n = parseInt(key, 10);
           if (r.verse && (n < r.verse || n > (r.toVerse ?? r.verse))) continue;
           const marked = r.mark && n >= r.mark && n <= r.markTo;
-          body.append(h('p', { class: `grc-v${marked ? ' is-marked' : ''}`, dataset: { verse: n, chapter: c } }, h('sup', {}, key), ' ', String(v.text ?? '')));
+          const para = h('p', { class: `grc-v${marked ? ' is-marked' : ''}`, dataset: { verse: n, chapter: c }, tabindex: 0 }, h('sup', {}, key), ' ', String(v.text ?? ''));
+          para.addEventListener('click', (e) => { if (!e.target.closest('.grc-vfaces')) verseMenu(para, r.book, c, n); });
+          para.addEventListener('keydown', (e) => { if (e.key === 'Enter') verseMenu(para, r.book, c, n); });
+          body.append(para);
         }
       }
       drawFaces();
       body.querySelector('.is-marked')?.scrollIntoView({ block: 'center' });
+    }
+
+    /** A verse in the reading, pressed: quote it in the chat, or (leading) hold it at the top. */
+    function verseMenu(para, book, chapter, verse) {
+      sideEl.querySelectorAll('.grc-v.is-picked').forEach((el) => el.classList.remove('is-picked'));
+      para.classList.add('is-picked');
+      const ref = shell.workspace.refLabel(book, chapter, verse, null);
+      openMenu(para, [
+        { id: 'quote', title: L('gr.quoteVerse', { ref }), icon: 'quote', run: async () => {
+          await attachReading({ book, chapter, verse, toVerse: verse });
+          if (narrow) toggleSide(side);
+        } },
+        ...(leads() ? [{ id: 'pin', title: L('gr.pinVerse', { ref }), icon: 'pin', run: async () => {
+          const words = await wordsOf(book, chapter, verse, null);
+          if (!words) { shell.notify(L('gr.noText'), 'error'); return; }
+          setPin({ verse: { book, chapter, verse, translation: words.translation, quote: words.quote } });
+        } }] : []),
+      ]);
+    }
+
+    /** Once read: what stood out, asked in the box; a verse pressed is quoted there. */
+    function askWhatStoodOut(r) {
+      const input = convEl.querySelector('.grc-input');
+      if (!input || !r) return;
+      input.placeholder = L('gr.stoodOutIn', { passage: readingLabel(r) });
+      if (!narrow) input.focus({ preventScroll: true });
+    }
+
+    /** What is held at the top of the conversation: { post }, { verse }, or nothing. */
+    async function setPin(pin) {
+      const done = await attempt(() => api.pin(open.id, pin));
+      if (!done) return;
+      open.group.pin = done.pin;
+      const row = mine.find((g) => g.id === open.id);
+      if (row) row.pin = done.pin;
+      drawTop();
+      shell.notify(pin ? L('gr.pinned') : L('gr.unpinned'));
     }
 
     /** A face by a verse someone wrote about in the chat. */
@@ -822,11 +1035,11 @@ export default {
 
     /** The group's details again (people, plan, reports), the conversation left as it is. */
     async function refreshGroup() {
-      const shown = await attempt(() => api.get(open.id, today()));
+      const shown = await attempt(() => api.get(open.id, today(), weekDays()[0]));
       if (!shown) return;
       open.group = shown.group;
       open.people = shown.people;
-      drawBanner();
+      drawTop();
       const head = convEl.querySelector('.grc-who small');
       if (head) head.textContent = `${L('gr.nPeople', { n: open.people.length })} · ${L(`gr.role.${open.group.role}`)}`;
       if (side) drawSide();
@@ -1109,7 +1322,7 @@ export default {
       const words = await wordsOf(here.book, here.chapter, here.verse, here.to ?? null);
       if (!words) { shell.notify(L('gr.openVerseFirst'), 'error'); return; }
       attached = { book: here.book, chapter: here.chapter, verse: here.verse, to: here.to ?? null, ...words };
-      const got = await attempt(() => api.mine());
+      const got = await attempt(() => api.mine(today()));
       if (!got) return;
       mine = got.groups;
       canStart = got.start;

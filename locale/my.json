@@ -1997,7 +1997,6 @@
     "gr.openInReading": "ဖတ်ရှုမှုတွင် ဖွင့်ရန်",
     "gr.openVerse": "{ref} ဖွင့်ရန်",
     "gr.ownPlan": "အဖွဲ့၏ ကိုယ်ပိုင်အစီအစဉ်",
-    "gr.pickOne": "စကားပြောဆိုမှုကို ကြည့်ရန် အဖွဲ့တစ်ခု ရွေးပါ။",
     "gr.private": "သီးသန့်",
     "gr.readNow": "ယခု ဤအရာကို ဖတ်ရန်",
     "gr.ready": "{name} အဆင်သင့်ဖြစ်ပါပြီ",
@@ -2020,6 +2019,23 @@
     "gr.wroteAbout": "ဤကျမ်းချက်အကြောင်း တစ်စုံတစ်ယောက် ရေးထားသည်",
     "gr.yesterday": "မနေ့က",
     "gr.react.love": "နှစ်သက်",
-    "gr.react.prayed": "ဆုတောင်းပြီး"
+    "gr.react.prayed": "ဆုတောင်းပြီး",
+    "gr.unpin": "ဖြုတ်ရန်",
+    "gr.pinMessage": "ထိပ်တွင် ချိတ်ရန်",
+    "gr.pinVerse": "{ref} ကို ထိပ်တွင် ချိတ်ရန်",
+    "gr.pinnedBy": "ချိတ်ထား · {name}",
+    "gr.pinned": "ထိပ်တွင် ချိတ်ပြီး",
+    "gr.unpinned": "ဖြုတ်ပြီး",
+    "gr.quoteVerse": "{ref} ကို စကားဝိုင်းတွင် ကိုးကားရန်",
+    "gr.everyoneRead": "အားလုံး ဖတ်ပြီးပါပြီ",
+    "gr.readAgain": "ပြန်ဖတ်ရန်",
+    "gr.thisWeek": "ဤအပတ်",
+    "gr.stoodOut": "ဘာက သင့်ကို ထိခိုက်ခဲ့သလဲ။ ကိုးကားရန် ကျမ်းချက်ကို နှိပ်ပါ။",
+    "gr.stoodOutIn": "{passage} တွင် ဘာက သင့်ကို ထိခိုက်ခဲ့သလဲ။",
+    "gr.nUnread": "စာအသစ် {n} စောင်",
+    "gr.noPlanShort": "ဖတ်စရာ မရွေးရသေးပါ",
+    "gr.todayTitle": "ယနေ့",
+    "gr.allReadToday": "ယနေ့ ဖတ်စရာ အားလုံး ပြီးပါပြီ",
+    "gr.nOfReadToday": "ယနေ့ {of} ခုအနက် {n} ခု ဖတ်ပြီး"
   }
 }
