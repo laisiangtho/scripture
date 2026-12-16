@@ -218,11 +218,20 @@ async function makeTest(request, env, real) {
  */
 async function act(request, env, actor, real, id) {
   if (!testingHere(env)) throw new AppError('forbidden', 'Signing in as a test account is for beta only.');
-  if (/^Bearer /.test(request.headers.get('authorization') ?? '')) throw new AppError('forbidden', 'Sign in as a test account on the website.');
   const target = await env.APP.prepare("SELECT id, test, status FROM users WHERE id = ?1").bind(id).first();
   if (!target || !target.test) throw new AppError('forbidden', 'Only a test account is signed in as.');
   if (target.status !== 'active') throw new AppError('conflict', 'That test account is suspended.');
   const current = sessionToken(request);
+  // An app (desktop, phone) signs in by a token, not the site's cookie: it
+  // gets the test account's token, and keeps its own to go back to.
+  if (/^Bearer /.test(request.headers.get('authorization') ?? '')) {
+    const hash = current ? await sha256hex(current) : '';
+    const mine = await env.APP.prepare('SELECT device FROM sessions WHERE id_hash = ?1').bind(hash).first();
+    const token = await startActingSession(env, id, real.id, mine?.device ?? null);
+    // Already a test account: that session ends; the app still holds its own.
+    if (actor.acting_from) await env.APP.prepare('DELETE FROM sessions WHERE id_hash = ?1').bind(hash).run();
+    return json({ ok: true, token }, { headers: { 'cache-control': 'no-store' } });
+  }
   const token = await startActingSession(env, id, real.id);
   const cookies = [setCookie(SESSION_COOKIE, token, ACTING_SECONDS)];
   if (actor.acting_from) {

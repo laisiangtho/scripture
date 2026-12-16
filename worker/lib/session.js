@@ -150,10 +150,10 @@ export async function endSession(request, env) {
  * token. The caller keeps the session to go back to.
  * @param {{ APP: D1Database }} env @param {number} asUser @param {number} byUser
  */
-export async function startActingSession(env, asUser, byUser) {
+export async function startActingSession(env, asUser, byUser, device = null) {
   const token = randomToken();
   await env.APP.batch([
-    env.APP.prepare('INSERT INTO sessions (id_hash, user_id, expires_at, acting_from) VALUES (?1, ?2, unixepoch() + ?3, ?4)').bind(await sha256hex(token), asUser, ACTING_SECONDS, byUser),
+    env.APP.prepare('INSERT INTO sessions (id_hash, user_id, expires_at, acting_from, device) VALUES (?1, ?2, unixepoch() + ?3, ?4, ?5)').bind(await sha256hex(token), asUser, ACTING_SECONDS, byUser, device),
     env.APP.prepare('INSERT INTO test_signins (by_user, as_user) VALUES (?1, ?2)').bind(byUser, asUser),
   ]);
   return token;

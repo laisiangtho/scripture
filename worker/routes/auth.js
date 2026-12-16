@@ -236,6 +236,12 @@ async function goBack(request, env) {
   if (!trustedWrite(request)) throw new AppError('forbidden', 'Go back from this site.');
   const member = await currentMember(request, env);
   if (!member?.acting_from) throw new AppError('conflict', 'This is not a test account signed in as.');
+  // An app: its test account's session ends; the app goes back to the token it kept.
+  const bearer = /^Bearer ([A-Za-z0-9_-]{20,100})$/.exec(request.headers.get('authorization') ?? '');
+  if (bearer) {
+    await env.APP.prepare('DELETE FROM sessions WHERE id_hash = ?1').bind(await sha256hex(bearer[1])).run();
+    return json({ ok: true }, { headers: { 'cache-control': 'no-store' } });
+  }
   const back = readCookie(request, BACK_COOKIE);
   const row = back ? await env.APP.prepare('SELECT user_id FROM sessions WHERE id_hash = ?1 AND expires_at > unixepoch()').bind(await sha256hex(back)).first() : null;
   const acting = readCookie(request, SESSION_COOKIE);

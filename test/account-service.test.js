@@ -128,3 +128,43 @@ test('the website does not link itself, and answers an app\'s code', async () =>
   await account.answerLink('ACDE-FGHJ', 'yes');
   assert.deepEqual(asked, [{ approve: true }, { approve: false }], 'only true approves');
 });
+
+test('an app signed in as a test account keeps its own token, and goes back to it; also when the 12 hours run out', async () => {
+  const kept = storage();
+  const OWN = 'own_abcdefghijklmnopqrstuvwxyz';
+  const TEST = 'test_abcdefghijklmnopqrstuvwxy';
+  const TEST2 = 'test2_abcdefghijklmnopqrstuvw';
+  kept.setItem('laisiangtho:app-token', OWN);
+  const live = new Set([OWN, TEST, TEST2]);
+  const who = { [OWN]: { id: 1, name: 'Khen', role: 'owner' }, [TEST]: { id: 5, name: 'Test Ben', role: 'member', acting: { id: 1, name: 'Khen' } }, [TEST2]: { id: 6, name: 'Test Cia', role: 'member', acting: { id: 1, name: 'Khen' } } };
+  const routes = {
+    'GET /api/site': () => answer(200, { signin: ['google'] }),
+    'GET /api/me': (init) => answer(200, { member: live.has(init.token) ? who[init.token] : null }),
+    'POST /api/members/5/act': () => answer(200, { ok: true, token: TEST }),
+    'POST /api/members/6/act': () => answer(200, { ok: true, token: TEST2 }),
+    'POST /api/auth/back': (init) => { live.delete(init.token); return answer(200, { ok: true }); },
+  };
+  const account = createAccount({
+    apiBase: 'https://x.test',
+    tokens: tokenStore(kept),
+    fetch: async (url, init = {}) => routes[`${init.method ?? 'GET'} ${new URL(url).pathname}`](init),
+  });
+  await account.refresh();
+  await account.testing.signInAs(5);
+  assert.equal(account.member.name, 'Test Ben');
+  await account.testing.signInAs(6);
+  assert.equal(account.member.name, 'Test Cia');
+  assert.equal(kept.getItem('laisiangtho:app-token:back'), OWN, 'the first token is the way back');
+  await account.goBack();
+  assert.equal(account.member.name, 'Khen');
+  assert.equal(kept.getItem('laisiangtho:app-token'), OWN);
+  assert.equal(kept.getItem('laisiangtho:app-token:back'), null);
+  assert.ok(!live.has(TEST2), 'the test account’s session ended');
+
+  // The test session runs out: the next look finds the app's own again.
+  await account.testing.signInAs(5);
+  live.delete(TEST);
+  await account.refresh();
+  assert.equal(account.member.name, 'Khen');
+  assert.equal(kept.getItem('laisiangtho:app-token:back'), null);
+});

@@ -8,7 +8,7 @@ import { test } from 'node:test';
 
 import worker from '../worker/index.js';
 import { memberFor } from '../worker/routes/auth.js';
-import { startSession } from '../worker/lib/session.js';
+import { sha256hex, startSession } from '../worker/lib/session.js';
 import { d1 } from './d1.js';
 import { openInvite, useInvite } from '../worker/routes/invites.js';
 
@@ -171,4 +171,28 @@ test('a group led by a test account is never in Find a group', async () => {
   assert.equal((await as('ana').get('/api/groups/find')).body.groups.length, 1);
   await as('owner').post(`/api/members/${ids.admin}`, { test: true });
   assert.equal((await as('ana').get('/api/groups/find')).body.groups.length, 0);
+});
+
+test('an app signs in as a test account by token, and goes back to its own', async () => {
+  const { as, ids, env } = await site();
+  const appToken = 'a'.repeat(43);
+  env.APP.raw.exec(`INSERT INTO sessions (id_hash, user_id, expires_at, device) VALUES ('${await sha256hex(appToken)}', ${ids.admin}, unixepoch() + 3600, 'desktop')`);
+  const app = (token) => ({
+    post: async (path, data = {}) => {
+      const r = await call(env, path, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'x-laisiangtho-app': 'desktop/26.12.16+1', 'content-type': 'application/json' }, body: JSON.stringify(data) });
+      return { status: r.status, body: await r.json(), cookies: r.headers.getSetCookie() };
+    },
+    get: async (path) => (await call(env, path, { headers: { authorization: `Bearer ${token}`, 'x-laisiangtho-app': 'desktop/26.12.16+1' } })).json(),
+  });
+  const ben = (await as('admin').post('/api/members/test', { name: 'Test Ben' })).body.member;
+  const acted = await app(appToken).post(`/api/members/${ben.id}/act`);
+  assert.equal(acted.status, 200);
+  assert.match(acted.body.token, /^[A-Za-z0-9_-]{20,100}$/);
+  assert.deepEqual(acted.cookies, [], 'no cookies for an app');
+  const me = (await app(acted.body.token).get('/api/me')).member;
+  assert.deepEqual([me.name, me.acting.name], ['Test Ben', 'Admin']);
+  assert.equal(env.APP.raw.prepare('SELECT device FROM sessions WHERE acting_from IS NOT NULL').get().device, 'desktop');
+  assert.equal((await app(acted.body.token).post('/api/auth/back')).body.ok, true);
+  assert.equal((await app(acted.body.token).get('/api/me')).member, null, 'the test account’s session ended');
+  assert.equal((await app(appToken).get('/api/me')).member.name, 'Admin', 'the app’s own still works');
 });

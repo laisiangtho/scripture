@@ -50,7 +50,8 @@ const TOKEN_KEY = 'laisiangtho:app-token';
  * never exported or backed up with it.
  *
  * @param {Storage} [storage]
- * @returns {{ get(): string | null, set(token: string): void, clear(): void }}
+ * @returns {{ get(): string | null, set(token: string): void, clear(): void,
+ *            getBack(): string | null, setBack(token: string): void, clearBack(): void }}
  */
 export function tokenStore(storage = globalThis.localStorage) {
   if (!storage) throw new Error('account: no storage to keep the app\'s session in');
@@ -58,6 +59,10 @@ export function tokenStore(storage = globalThis.localStorage) {
     get: () => storage.getItem(TOKEN_KEY),
     set: (token) => storage.setItem(TOKEN_KEY, token),
     clear: () => storage.removeItem(TOKEN_KEY),
+    // Signed in as a test account: the app's own token, to go back to.
+    getBack: () => storage.getItem(`${TOKEN_KEY}:back`),
+    setBack: (token) => storage.setItem(`${TOKEN_KEY}:back`, token),
+    clearBack: () => storage.removeItem(`${TOKEN_KEY}:back`),
   });
 }
 
@@ -135,6 +140,12 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
       correctionsOpen = site.corrections === true;
       usage = site.usage && typeof site.usage === 'object' ? { ...USAGE_DEFAULT, ...site.usage } : USAGE_DEFAULT;
       member = me.member ?? null;
+      // An app signed in as a test account whose 12 hours ran out: back to its own.
+      if (!member && tokens?.getBack?.()) {
+        tokens.set(/** @type {string} */ (tokens.getBack()));
+        tokens.clearBack();
+        member = (await call('/api/me')).member ?? null;
+      }
       available = true;
     } catch (err) {
       const silent = (err instanceof AccountError && err.code === 'unavailable') || err instanceof TypeError;
@@ -197,6 +208,14 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
     },
     /** From a test account signed in as, back to one's own (worker/routes/auth.js). */
     async goBack() {
+      if (tokens) {
+        const back = tokens.getBack();
+        if (!back) throw new AccountError('conflict', 'There is no account to go back to here.', 409);
+        await call('/api/auth/back', { method: 'POST' }).catch((err) => console.warn('account: the test account\'s session did not end:', err));
+        tokens.set(back);
+        tokens.clearBack();
+        return refresh();
+      }
       await call('/api/auth/back', { method: 'POST' });
       return refresh();
     },
@@ -210,7 +229,13 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
       add: (name, role) => send('/api/members/test', { name, ...(role ? { role } : {}) }),
       removeAll: () => send('/api/members/test/remove', {}),
       async signInAs(id) {
-        await send(`/api/members/${id}/act`, {});
+        const answer = await send(`/api/members/${id}/act`, {});
+        // An app holds the test account's token, and keeps its own (the first, from one test account to another).
+        if (tokens) {
+          if (typeof answer?.token !== 'string') throw new AccountError('http', 'The site gave no session for the test account.', 500);
+          if (!tokens.getBack()) tokens.setBack(/** @type {string} */ (tokens.get()));
+          tokens.set(answer.token);
+        }
         return refresh();
       },
       invites: () => call('/api/members/invites'),
@@ -220,6 +245,13 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
     },
     async signOut() {
       await call('/api/auth/signout', { method: 'POST' });
+      // Signed in as a test account in an app: the app's own session ends too.
+      const back = tokens?.getBack?.();
+      if (back) {
+        tokens.set(back);
+        tokens.clearBack();
+        await call('/api/auth/signout', { method: 'POST' }).catch((err) => console.warn('account: the app\'s own session did not end:', err));
+      }
       tokens?.clear();
       member = null;
       emit();

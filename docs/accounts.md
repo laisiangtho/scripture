@@ -129,8 +129,11 @@ that signs in only through the one who made it: a member (an admin, made by an
 owner), with no email and no provider. **Sign in as** (a test account's menu)
 starts a session as it for twelve hours at most; the session it came from is
 kept in a second cookie, `__Host-ls_back`, and the orange band at the foot of
-the window goes back to it (`POST /api/auth/back`). From one test account to
-another, the way back stays the first. Live does neither: beta and live share
+the window goes back to it (`POST /api/auth/back`). An app (desktop, phone)
+gets the test account's token instead, and keeps its own beside it
+(`laisiangtho:app-token:back`) to go back to, also by itself once the twelve
+hours run out. From one test account to another, the way back stays the
+first. Live does neither: beta and live share
 one database, and live is where real people are.
 
 Signed in as a test account, the one who started it is still the one who
