@@ -133,7 +133,7 @@ The app is built against the system's WebKitGTK:
 sudo apt-get install libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev build-essential file
 ```
 
-and Rust 1.90 or later (`rustup`). CI installs the same.
+and Rust 1.92 or later (`rustup`). CI installs the same.
 
 ## One-time setup: the updater's key
 

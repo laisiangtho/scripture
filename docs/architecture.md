@@ -1604,7 +1604,7 @@ test/                     unit + boundary tests, fixtures
 .github/workflows/        check.yml on every push, release.yml on a v-tag
 ```
 
-Toolchain: Vite 7, Tauri 2.12 (CLI from npm, crates from crates.io), Rust ≥ 1.90. No runtime npm dependencies; the page reaches the shell through `window.__TAURI__`, not Tauri's npm packages.
+Toolchain: Vite 7, Tauri 2.13 (CLI from npm, crates from crates.io), Rust ≥ 1.92. No runtime npm dependencies; the page reaches the shell through `window.__TAURI__`, not Tauri's npm packages.
 
 ## 6b. Phase 1 shell
 

@@ -5,12 +5,12 @@ authors = ["Khen Solomon Lethil"]
 description = "Read aloud through Android's own speech (TextToSpeech): Android's webview has no speechSynthesis."
 license = "MIT"
 edition = "2024"
-rust-version = "1.90"
+rust-version = "1.92"
 publish = false
 links = "tauri-plugin-lai-speech"
 
 [dependencies]
-tauri = { version = "~2.12" }
+tauri = { version = "~2.13" }
 
 [build-dependencies]
 tauri-plugin = { version = "2", features = ["build"] }

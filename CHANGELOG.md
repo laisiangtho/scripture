@@ -265,7 +265,8 @@ first.
 #### Phones
 
 - **New icons for Read and Groups**: a book with a page turning, and three
-  people gathered round an open book.
+  people gathered round an open book; the tab bar's icons all drawn in the
+  same fine line.
 - **Every choice of a few slides**: the Books sheet's testaments, a group's
   dialogs, the Workspace's levels and the composer's modes have the thumb
   that slides and can be dragged, as the others did. Pressing New Testament
@@ -298,6 +299,8 @@ first.
 
 #### Desktop
 
+- **Tauri 2.13** (crates and CLI 2.13.1), now that its dialog plugin (2.9)
+  has followed it to the newer GTK bindings; Rust 1.92 or later.
 - **The app is now built with Tauri instead of Electron**, and the same build
   makes Android and iOS apps. The app shows the same page in the system's own
   webview, so the downloads are about a twentieth of the size (a 4 MB `.deb`

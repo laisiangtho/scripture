@@ -73,7 +73,7 @@ This is Phase 2 of the project. The Phase 1 single-file `index.html` is preserve
 
 Every browser test command, and `npm run icons`, need a Chromium build to drive through `playwright-core` (found on the usual paths, or set `CHROMIUM_PATH`). Without it they say why and skip. `E2E_BROWSER=webkit` runs the same suites in Playwright's WebKit, the engine of the app on macOS, iOS and Linux (`npx playwright-core install --with-deps webkit`). The app test needs a display; on a machine without one, `xvfb-run -a npm run test:app`.
 
-Node ≥ 20.19, Rust ≥ 1.90. Tauri is held at 2.12 (crates and CLI): 2.13 moved to newer GTK bindings that its dialog plugin has not followed yet (`targets/tauri/src-tauri/Cargo.toml`).
+Node ≥ 20.19, Rust ≥ 1.92. Tauri 2.13 (crates and CLI move together; `targets/tauri/src-tauri/Cargo.toml`).
 
 ### Layout
 

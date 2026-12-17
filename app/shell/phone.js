@@ -250,8 +250,8 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
 
   const TABS = [
     { id: 'read', glyph: 'read', name: () => L('mob.read') },
-    { id: 'search', glyph: 'search', name: () => L('mob.search') },
-    { id: 'library', glyph: 'library', name: () => L('doc.library') },
+    { id: 'search', glyph: 'tab-search', name: () => L('mob.search') },
+    { id: 'library', glyph: 'tab-library', name: () => L('doc.library') },
     { id: 'study', glyph: 'note', name: () => L('mob.study') },
     { id: 'groups', glyph: 'gather', name: () => L('doc.groups') },
     { id: 'more', glyph: 'more', name: () => L('mob.more') },
