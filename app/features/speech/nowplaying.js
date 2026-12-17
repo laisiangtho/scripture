@@ -115,6 +115,30 @@ export function createNowPlaying(actions, { off = false } = {}) {
     }
   }
 
+  /**
+   * The controls taken back after a voice has begun a verse. A desktop
+   * Chrome plays its online voices ("Google …") through a speech extension
+   * of its own, whose sound is a media session too; the system's controls
+   * follow whichever session last began to play, so each verse took them
+   * from the reading (a "chrome-extension://" player with dead buttons).
+   * Started again, the carrier is the last to begin. A desktop browser lets
+   * both play at once, so the voice is not interrupted; a phone's is not
+   * touched, nor a voice of the device's own.
+   */
+  let reclaimTimer = 0;
+  function reclaim() {
+    if (native || !session || !carrier || carrier.paused) return;
+    clearTimeout(reclaimTimer);
+    const again = () => {
+      if (!carrier || carrier.paused) return;
+      carrier.pause();
+      carrier.play().catch(() => {});
+    };
+    again();
+    // The engine's sound can begin a moment after it reports the verse begun.
+    reclaimTimer = setTimeout(again, 400);
+  }
+
   // ---- art ---------------------------------------------------------------------
 
   /** The chapter whose art is being drawn, and the art drawn, for which chapter. */
@@ -257,5 +281,5 @@ export function createNowPlaying(actions, { off = false } = {}) {
     setMetadata();
   }
 
-  return { update };
+  return { update, reclaim };
 }

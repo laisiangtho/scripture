@@ -256,7 +256,9 @@ first.
   It shows the verse, the translation and the chapter's own art; next and
   previous go a chapter at a time (previous goes back to the chapter's start
   once a couple of verses are read); the bar is the whole chapter, worked out
-  from how fast the voice reads, and dragging it goes to a verse.
+  from how fast the voice reads, and dragging it goes to a verse. With
+  Chrome's online voices on a desktop, the controls stay with the reading
+  rather than going to Chrome's speech extension at every verse.
 - **Read aloud on Android and iOS goes on with the screen off**: the phone's
   own player reads whole chapters, on the lock screen, in the notification
   shade or Control Centre, from headphones and a car; it pauses for a call

@@ -268,6 +268,10 @@ export default {
         try { utterance.voice = speech.voice; } catch { /* rejected: the language default stands */ }
       }
       utterance.onend = () => { if (mine === said && speech.mode === 'playing') then(); };
+      // An online voice on a desktop is a media player of its own (nowplaying.js).
+      if (speech.voice && speech.voice.localService === false && !navigator.userAgentData?.mobile && !/Android|iPhone|iPad/.test(navigator.userAgent)) {
+        utterance.onstart = () => { if (mine === said) nowPlaying.reclaim(); };
+      }
       utterance.onerror = (e) => {
         // Cancelled by a skip or a stop: not a fault.
         if (mine !== said || e.error === 'interrupted' || e.error === 'canceled') return;
