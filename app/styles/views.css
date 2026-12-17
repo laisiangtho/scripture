@@ -3077,8 +3077,9 @@ body[data-phone] .grc-grip { display: none; }
 }
 .groups textarea { resize: vertical; }
 .groups input:focus, .groups textarea:focus, .groups select:focus { outline: none; border-color: var(--accent-line); }
-/* On a phone the bar above carries the page's name. */
-body[data-phone] .grc-list-head .grc-bar-title, body[data-phone] .grc-list-head .grc-bar-n { display: none; }
+/* On a phone, opened as a page, the bar above carries the page's name (as
+   the Groups tab, the list has its own: phone.css). */
+body[data-phone]:not([data-phone-view="groups"]) .grc-list-head .grc-bar-title, body[data-phone]:not([data-phone-view="groups"]) .grc-list-head .grc-bar-n { display: none; }
 .grc.is-tight > .grc-list { display: none; }
 /* Today, when no group is open: each group's reading, read or not, what is
    held at its top, and what is unread. */

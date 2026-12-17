@@ -80,8 +80,7 @@ test('reading groups: start, invite, join, read and talk', { skip: !(await avail
     await shot(page, 'groups-readings');
     await page.locator('.grc-dialog-head .btn.primary', { hasText: 'Save' }).click();
     await page.waitForFunction(() => !document.querySelector('.grc-veil'));
-    await page.locator('.grc-reading .grc-reading-text').waitFor();
-    assert.match(await page.locator('.grc-reading').innerText(), /Day 1 of 150/);
+    await page.locator('.grc-reading', { hasText: 'Day 1 of 150' }).waitFor();
     // The week: seven days, today ringed, the days before the plan began left out.
     assert.equal(await page.locator('.grc-week .grc-day-cell').count(), 7);
     assert.equal(await page.locator('.grc-day-cell[data-state="today"]').count(), 1);
@@ -123,7 +122,7 @@ test('reading groups: start, invite, join, read and talk', { skip: !(await avail
 
     // The code typed in Find a group, in any case and with or without the dash, opens the invite.
     await page.goto(`${app.origin}/?doc=groups`);
-    await page.locator('.grc-list-head .grc-tool[aria-label="Find a group"]').click();
+    await page.locator('.grc-list-head .grc-tool[aria-label="Join with a code, or find a group"]').click();
     await page.locator('.grc-code-field').fill(`${shown.slice(0, 4).toLowerCase()} ${shown.slice(5)}`);
     await shot(page, 'groups-code');
     await page.locator('.grc-code-form .btn', { hasText: 'Open' }).click();
@@ -392,7 +391,7 @@ test('reading groups: start, invite, join, read and talk', { skip: !(await avail
   });
 });
 
-test('reading groups on a phone: from More, one part at a time', { skip: !(await available()) }, async (t) => {
+test('reading groups on a phone: a tab of their own, one part at a time', { skip: !(await available()) }, async (t) => {
   const app = await launch({ viewport: { width: 390, height: 844 }, phone: true });
   const { page } = app;
   const s = await site(page);
@@ -407,15 +406,25 @@ test('reading groups on a phone: from More, one part at a time', { skip: !(await
   await page.waitForSelector('.wl', { timeout: 20000 });
   await page.locator('.wl .btn.primary').click();
   await page.evaluate(() => document.querySelectorAll('.toast').forEach((el) => el.remove()));
+  // Groups takes Study's place in the bar; Study is at the top of More.
+  assert.deepEqual(await page.locator('.ph-tab').evaluateAll((els) => els.map((el) => el.dataset.tab)), ['read', 'search', 'library', 'groups', 'more']);
   await page.locator('.ph-tab[data-tab="more"]').tap();
-  await page.locator('.ph-screen .ph-row', { hasText: 'Groups' }).tap();
+  await page.locator('.ph-study .ph-tile').first().waitFor();
+  assert.equal(await page.locator('.ph-screen .ph-row', { hasText: /^Groups$/ }).count(), 0, 'not listed in More as well');
+  await shot(page, 'groups-phone-more');
+  await page.locator('.ph-tab[data-tab="groups"]').tap();
   await page.locator('.grc-row', { hasText: 'Tuesday group' }).waitFor();
+  assert.equal(await page.locator('.ph-nav').innerText(), '', 'no bar from the shell: the list has its own large title');
   await shot(page, 'groups-phone-list');
   await page.locator('.grc-row', { hasText: 'Tuesday group' }).tap();
   await page.locator('.grc-reading').waitFor();
+  // In the group, the tab bar steps aside for the composer.
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.ph-tabs')).opacity === '0');
+  assert.match(await page.locator('.grc-head .grc-who small').innerText(), /1 person · Today: Psalm/);
   await page.locator('.grc-pin.is-verse').waitFor();
   // A phone opens with the top folded, a line each; a press opens it, and going up folds it again.
   await page.locator('.grc-top.is-folded').waitFor();
+  await page.waitForTimeout(400);
   await shot(page, 'groups-phone-folded');
   await page.locator('.grc-reading-text').tap();
   await page.waitForFunction(() => !document.querySelector('.grc-top.is-folded'));
@@ -440,4 +449,5 @@ test('reading groups on a phone: from More, one part at a time', { skip: !(await
   await page.locator('.grc-conv').waitFor();
   await page.locator('.grc-head .grc-tool').first().tap();
   await page.locator('.grc-list .grc-row').waitFor();
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.ph-tabs')).opacity === '1', null, { timeout: 3000 });
 });

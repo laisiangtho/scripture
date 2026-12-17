@@ -173,7 +173,7 @@ export default {
           start();
           const off = account.onChange(() => start());
           const offWidths = state.subscribe(widths);
-          return () => { off(); offWidths(); stop(); page = null; };
+          return () => { off(); offWidths(); stop(); page = null; document.body.classList.remove('grc-in'); };
         },
       });
       registry.command({
@@ -228,6 +228,9 @@ export default {
       root.dataset.show = finding ? 'conv' : !open ? 'list' : side ? 'side' : 'conv';
       root.dataset.side = side ?? '';
       sideEl.hidden = !side;
+      // One part at a time and in a group (or finding one): the phone's tab
+      // bar steps aside for the composer, as in any messaging app (phone.css).
+      document.body.classList.toggle('grc-in', Boolean(page) && narrow && root.dataset.show !== 'list');
     }
 
     function signIn() {
@@ -262,7 +265,7 @@ export default {
         h('h1', { class: 'grc-bar-title' }, L('doc.groups')),
         mine.length ? h('span', { class: 'grc-bar-n' }, String(mine.length)) : null,
         h('span', { class: 'spacer' }),
-        h('button', { type: 'button', class: 'grc-tool', 'aria-label': L('gr.find'), title: L('gr.find'), 'aria-pressed': String(finding), onclick: () => findGroups() }, icon('search')),
+        h('button', { type: 'button', class: 'grc-tool', 'aria-label': L('gr.codeOrFind'), title: L('gr.codeOrFind'), 'aria-pressed': String(finding), onclick: () => findGroups() }, icon('search')),
         canStart ? h('button', { type: 'button', class: 'grc-tool', 'aria-label': L('gr.newGroup'), title: L('gr.newGroup'), onclick: () => newGroup() }, icon('plus')) : null);
       const rows = mine.map((g) => {
         const at = g.plan ? planDay(g.plan, category, today()) : null;
@@ -551,7 +554,7 @@ export default {
         h('button', { type: 'button', class: 'grc-who', onclick: () => toggleSide('info') },
           mark(g.name, 'small'),
           h('b', {}, g.name),
-          h('small', {}, L('gr.nPeople', { n: open.people.length }), ' · ', L(`gr.role.${g.role}`))),
+          h('small', {}, L('gr.nPeople', { n: open.people.length }), ' · ', todayLine() ?? L(`gr.role.${g.role}`))),
         h('span', { class: 'spacer' }),
         h('button', { type: 'button', class: 'grc-tool', 'aria-label': L('gr.info'), title: L('gr.info'), 'aria-pressed': String(side === 'info'), onclick: () => toggleSide('info') }, icon('info')));
       const msgs = h('div', { class: 'grc-msgs', role: 'log', 'aria-live': 'polite' });
@@ -564,6 +567,13 @@ export default {
         g.status === 'paused' ? h('p', { class: 'gr-paused' }, L('gr.pausedNote'), g.status_note ? ` ${g.status_note}` : '') : null,
         msgs, composer());
       requestAnimationFrame(() => { msgs.scrollTop = msgs.scrollHeight; });
+    }
+
+    /** Today's reading of the open group, for its head: "Psalm 23 today". */
+    function todayLine() {
+      const plan = open?.group?.plan;
+      const at = plan ? planDay(plan, category, today()) : null;
+      return at && !at.rest && !at.before && at.keys.length ? L('gr.todayIs', { passage: passageOf(at) }) : null;
     }
 
     function welcome() {

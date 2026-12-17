@@ -157,6 +157,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   const screen = h('section', { class: 'ph-screen', hidden: true });
   const scrim = h('div', { class: 'ph-scrim', onclick: () => closeSheet() });
   const sheetTitle = h('h2', { id: 'ph-sheet-title' });
+  const sheetSub = h('p', { class: 'ph-sheet-sub', hidden: true });
   const sheetBody = h('div', { class: 'ph-sheet-b' });
   // Scrolled, the sheet's head shows its edge and the content fades under it.
   // (A pane held in the sheet scrolls in a box of its own: caught on the way.)
@@ -164,12 +165,26 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   // The handle is also a button: a sheet that has two heights can be raised
   // and lowered without a drag.
   const grab = h('button', { class: 'ph-grab', 'aria-label': L('mob.expand'), onclick: () => toggleDetent() });
-  // Done is a word, in the sheet's own ink, as a system's sheets have it: a
-  // button no heavier than the title beside it, that says what pressing it
-  // does, and does not stand over what the sheet holds.
+  // The head is three places on one line: what may be done first at the
+  // start, the name (and what it is about, under it) in the middle, and at
+  // the end Done, then any other action. Each action is the same quiet pill
+  // (a word) or circle (an icon), centred on the name's line, so a sheet
+  // that gains an action later keeps its shape.
+  const sheetLead = h('div', { class: 'ph-sheet-acts is-lead' });
+  const sheetDone = h('button', { class: 'ph-done ph-hact', type: 'button', onclick: () => closeSheet() }, L('mob.done'));
+  const sheetTrail = h('div', { class: 'ph-sheet-acts is-trail' }, sheetDone);
   const sheetHead = h('div', { class: 'ph-sheet-h' },
-    h('span'), sheetTitle,
-    h('button', { class: 'ph-done', type: 'button', onclick: () => closeSheet() }, L('mob.done')));
+    sheetLead, h('div', { class: 'ph-sheet-name' }, sheetTitle, sheetSub), sheetTrail);
+  /**
+   * An action in the sheet's head: a word, or an icon with its name for a
+   * screen reader.
+   * @param {{ label: string, icon?: string, run: () => void, primary?: boolean }} act
+   */
+  const headAction = (act) => h('button', {
+    type: 'button', class: `ph-hact${act.icon ? ' is-icon' : ''}${act.primary ? ' is-primary' : ''}`,
+    ...(act.icon ? { 'aria-label': act.label, title: act.label } : {}),
+    onclick: () => act.run(),
+  }, act.icon ? icon(act.icon) : act.label);
   // The head floats over what the sheet holds, which scrolls on under it.
   const sheet = h('section', { class: 'ph-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'ph-sheet-title', tabindex: '-1' },
     h('div', { class: 'ph-sheet-top' }, grab, sheetHead), sheetBody);
@@ -229,8 +244,19 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     { id: 'search', glyph: 'search', name: () => L('mob.search') },
     { id: 'library', glyph: 'library', name: () => L('doc.library') },
     { id: 'study', glyph: 'note', name: () => L('mob.study') },
+    { id: 'groups', glyph: 'people', name: () => L('doc.groups') },
     { id: 'more', glyph: 'more', name: () => L('mob.more') },
   ];
+  /**
+   * Reading groups open to the member take the fourth place in the bar, and
+   * Study moves to the top of More; otherwise Study keeps its place.
+   */
+  const groupsTab = () => {
+    const groups = ctx.account?.member?.groups;
+    return Boolean(registry.getDoc('groups') && (groups?.use || groups?.start));
+  };
+  const tabsShown = () => TABS.filter((t) => (t.id !== 'search' || hasPane('search'))
+    && (t.id !== 'groups' || groupsTab()) && (t.id !== 'study' || !groupsTab()));
   const hasPane = (id) => registry.panes().some((pane) => pane.id === id);
 
   /** Which tab is in front, from what the workspace is showing. */
@@ -240,6 +266,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     if (!tab || tab.kind === 'chapter') return 'read';
     if (tab.kind === 'pane:search') return 'search';
     if (tab.kind === 'library') return 'library';
+    if (tab.kind === 'groups' && groupsTab()) return 'groups';
     return origin.get(tab.id) ?? 'more';
   }
 
@@ -267,6 +294,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
       else await workspace.openChapter(state.get().book, state.get().chapter);
     } else if (id === 'search' && hasPane('search')) await workspace.openPaneTab('search');
     else if (id === 'library') await workspace.openDoc('library');
+    else if (id === 'groups') await workspace.openDoc('groups');
     paint();
   }
 
@@ -429,13 +457,20 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     // gone to another passage, or the reading is no longer in front, the
     // sheet would only be in the way of what was asked for.
     if (sheetPane && sheetOpen() && (!reading || passageKey() !== sheetAt)) closeSheet();
-    const paged = !list && !reading && now !== 'search' && now !== 'library';
-    body.dataset.phoneView = list ? 'list' : reading ? 'read' : paged ? 'page' : 'root';
+    // Groups, a tab of its own, draws its own heads (features/groups): no bar
+    // and no large title from here.
+    const own = now === 'groups';
+    const paged = !list && !reading && now !== 'search' && now !== 'library' && !own;
+    body.dataset.phoneView = list ? 'list' : reading ? 'read' : paged ? 'page' : own ? 'groups' : 'root';
 
     // Built once and updated in place: a control rebuilt under a finger, a
     // focus or a screen reader's cursor is a control taken away.
-    if (!tabs.querySelector('.ph-tab')) {
-      fill(tabs, lens, ...TABS.filter((t) => t.id !== 'search' || hasPane('search')).map((t) => h('button', {
+    // Drawn again only when which tabs there are changes (Groups for Study, once signed in).
+    const shownTabs = tabsShown();
+    const set = shownTabs.map((t) => t.id).join(' ');
+    if (tabs.dataset.set !== set) {
+      tabs.dataset.set = set;
+      fill(tabs, lens, ...shownTabs.map((t) => h('button', {
         class: 'ph-tab', dataset: { tab: t.id }, 'aria-label': t.name(), title: t.name(), onclick: (event) => tapTab(t.id, event.currentTarget),
       }, icon(t.glyph))));
     }
@@ -445,6 +480,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     }
     seatLens();
     paintMoreTab();
+    paintGroupsTab();
 
     const doc = paged && tab
       ? (tab.kind.startsWith('pane:') ? registry.panes().find((pane) => pane.id === tab.kind.slice(5)) : registry.getDoc(tab.kind))
@@ -458,7 +494,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     // stands in the middle whatever is beside it.
     const named = list ? L(list === 'study' ? 'mob.study' : 'mob.more')
       : doc ? doc.title
-        : !reading && now !== 'search' ? TABS.find((t) => t.id === now)?.name() ?? '' : '';
+        : !reading && !own && now !== 'search' ? TABS.find((t) => t.id === now)?.name() ?? '' : '';
     // The page's own button, opposite Back, when it has one (registry.doc's `trail`).
     const trail = paged && typeof doc?.trail === 'function' ? doc.trail() : null;
     const drawn = reading && tab ? `read|${playing ? 'np' : ''}|${workspace.primaryName()}|${workspace.bookName(book)}|${workspace.number(chapter)}|${workspace.lang()}|${second() ? 2 : 1}|${state.get().syncScroll ? 'linked' : ''}`
@@ -486,7 +522,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     holdRoom(canvas ? chrome.panes.querySelector(TOOLS) : null);
     // The large title: Search and Library's own, and every page's (a list
     // has its own, in the list).
-    rootTitle.textContent = !list && !reading && !canvas ? (paged ? named : TABS.find((t) => t.id === now)?.name() ?? '') : '';
+    rootTitle.textContent = !list && !reading && !canvas && !own ? (paged ? named : TABS.find((t) => t.id === now)?.name() ?? '') : '';
 
     const listWas = !screen.hidden;
     screen.hidden = !list;
@@ -549,11 +585,46 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     }
     const guide = registry.panes().find((pane) => pane.id === 'guide');
     const docs = registry.docs().filter((doc) => !NOT_IN_MORE.has(doc.id));
+    const withGroups = groupsTab();
     fill(screen,
       h('h1', { class: 'ph-big' }, L('mob.more')),
       h('div', { class: 'ph-cols' },
-        ...(accountOn() && !ctx.account.member ? [accountRow()] : section('', [accountRow(), notificationsRow(), groupsRow(), workspaceRow()].filter(Boolean))),
-        ...sorted(MORE_GROUPS, [...(guide ? [['guide', paneRow(guide)]] : []), ...docs.map((doc) => [doc.id, docRow(doc)])], 'mob.m')));
+        ...(accountOn() && !ctx.account.member ? [accountRow()] : section('', [accountRow(), notificationsRow(), withGroups ? null : groupsRow(), workspaceRow()].filter(Boolean))),
+        // Groups in the bar: Study is here, first, as tiles.
+        ...(withGroups ? studyTiles() : []),
+        ...sorted(MORE_GROUPS, [...(guide ? [['guide', paneRow(guide)]] : []), ...docs.map((doc) => [doc.id, docRow(doc)])], 'mob.m'),
+        ...(withGroups ? section(L('mob.history'), historyRows(5), L('mob.g.historyNote')) : [])));
+  }
+
+  /**
+   * Study's places as tiles, four to a row, in the order of its groups: what
+   * the Study tab lists, at the top of More while Groups has its place.
+   */
+  function studyTiles() {
+    const panes = STUDY_PANES.map((id) => registry.panes().find((pane) => pane.id === id)).filter(Boolean);
+    const docs = STUDY_DOCS.map((id) => registry.getDoc(id)).filter(Boolean);
+    const all = new Map([
+      ...panes.map((pane) => [pane.id, { glyph: pane.icon, title: pane.title, open: () => workspace.openPaneTab(pane.id) }]),
+      ...docs.map((doc) => [doc.id, { glyph: doc.icon ?? 'files', title: doc.title, open: () => workspace.openDoc(doc.id) }]),
+    ]);
+    const order = [...STUDY_GROUPS.flatMap((g) => g.items), ...all.keys()].filter((id, i, ids) => all.has(id) && ids.indexOf(id) === i);
+    if (!order.length) return [];
+    return [h('section', { class: 'ph-sec ph-study' },
+      h('h2', { class: 'ph-group-h' }, L('mob.study')),
+      h('div', { class: 'ph-tiles' }, order.map((id) => {
+        const it = all.get(id);
+        return h('button', { type: 'button', class: 'ph-tile', dataset: { place: id }, onclick: () => openFrom('more', it.open) },
+          h('span', { class: 'ph-tile-ic' }, icon(it.glyph)), h('span', { class: 'ph-tile-t' }, it.title));
+      })))];
+  }
+
+  /** The Groups tab: a dot while messages or an invite wait. */
+  function paintGroupsTab() {
+    const button = tabs.querySelector('.ph-tab[data-tab="groups"]');
+    if (!button) return;
+    const groups = ctx.account?.member?.groups;
+    const waiting = Boolean(groups?.unread || groups?.invites);
+    button.classList.toggle('has-dot', waiting);
   }
 
   // --- the account ------------------------------------------------------------------
@@ -738,7 +809,16 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     setDetent(detent === 'full' ? rest : 'full');
   }
 
-  function openSheet(title, content, { tall = false, closed = null } = {}) {
+  /**
+   * @param {string} title
+   * @param {Node[]} content
+   * @param {{ tall?: boolean, closed?: (() => void) | null, sub?: string,
+   *           lead?: { label: string, icon?: string, run: () => void }[],
+   *           actions?: { label: string, icon?: string, run: () => void, primary?: boolean }[] }} [options]
+   *        `sub`: a line under the name; `lead`: actions at the start of the head;
+   *        `actions`: more at its end, after Done.
+   */
+  function openSheet(title, content, { tall = false, closed = null, sub = '', lead = [], actions = [] } = {}) {
     if (sheetOpen()) onClose?.();
     else {
       opener = document.activeElement;
@@ -747,6 +827,10 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     }
     onClose = closed;
     sheetTitle.textContent = title;
+    sheetSub.textContent = sub;
+    sheetSub.hidden = !sub;
+    fill(sheetLead, ...lead.map(headAction));
+    fill(sheetTrail, sheetDone, ...actions.map(headAction));
     fill(sheetBody, ...content);
     sheetBody.scrollTop = 0;
     sheet.classList.remove('is-scrolled');
@@ -957,7 +1041,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   // A mouse or a pen takes the sheet by its handle or its heading.
   for (const handle of [grab, sheetHead]) {
     handle.addEventListener('pointerdown', (event) => {
-      if (event.pointerType === 'touch' || event.target.closest('.ph-done')) return;
+      if (event.pointerType === 'touch' || event.target.closest('.ph-hact')) return;
       dragged = false;
       dragStart(event.clientY, event.timeStamp);
       handle.setPointerCapture(event.pointerId);
@@ -1016,36 +1100,116 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   // A drag that began on a row ends over it: that is not a press on the row.
   sheet.addEventListener('click', (event) => { if (dragged) { event.stopPropagation(); event.preventDefault(); } }, true);
 
-  /** Every book, the one being read open on its chapters. */
+  /**
+   * Every book, the one being read open on its chapters. Above the list, a
+   * switch between the testaments and a row of the kinds of book in the one
+   * shown (Law, History, Poetry…): each goes straight to its place, and
+   * both follow the list as it scrolls. Each book carries its number in the
+   * canon, 1 to 66, and its count of chapters.
+   */
   function openPicker() {
     const here = state.get();
     let opened = here.book;
+    const { testaments, sections, books } = ctx.category;
+    const sectionsOf = (tid) => sections.filter((sec) => books.some((b) => b.testament === tid && b.section === sec.id));
+    /** "Prophecy: Major Prophets" is Major Prophets in the row of kinds. */
+    const short = (name) => name.replace(/^[^:]+:\s*/, '');
+    let shown = books.find((b) => b.id === here.book)?.testament ?? testaments[0]?.id;
+    let kind = books.find((b) => b.id === here.book)?.section ?? null;
+
+    const seg = h('div', { class: 'ph-bk-seg', role: 'tablist', 'aria-label': L('mob.testaments') });
+    const kinds = h('div', { class: 'ph-bk-kinds', role: 'list' });
+    const bar = h('div', { class: 'ph-bk-bar' }, seg, kinds);
+    const list = h('div', { class: 'ph-bk-list' });
+
+    /** While the list is being taken somewhere, the bar does not follow it. */
+    let jumping = 0;
+    const go = (el) => {
+      if (!el) return;
+      const by = el.getBoundingClientRect().top - bar.getBoundingClientRect().bottom - 4;
+      clearTimeout(jumping);
+      jumping = setTimeout(() => { jumping = 0; }, 700);
+      sheetBody.scrollBy({ top: by, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    };
+    const paintBar = () => {
+      fill(seg, testaments.map((t) => h('button', {
+        type: 'button', role: 'tab', 'aria-selected': String(t.id === shown),
+        onclick: () => { shown = t.id; kind = sectionsOf(t.id)[0]?.id ?? null; paintBar(); go(list.querySelector(`[data-testament="${t.id}"]`)); },
+      }, workspace.testamentName(t.id))));
+      fill(kinds, sectionsOf(shown).map((sec) => h('button', {
+        type: 'button', role: 'listitem', 'aria-pressed': String(sec.id === kind),
+        onclick: () => { kind = sec.id; paintBar(); go(list.querySelector(`[data-section="${sec.id}"]`)); },
+      }, short(sec.name))));
+      // The kind shown kept in view along its row (by the row alone: the list is not moved).
+      const on = kinds.querySelector('[aria-pressed="true"]');
+      if (on) {
+        const left = on.offsetLeft - kinds.offsetLeft;
+        if (left < kinds.scrollLeft + 14 || left + on.offsetWidth > kinds.scrollLeft + kinds.clientWidth - 14) {
+          kinds.scrollTo({ left: Math.max(0, left - 14), behavior: 'smooth' });
+        }
+      }
+    };
     const paintBooks = () => {
       const content = [];
-      for (const testament of ctx.category.testaments) {
-        content.push(h('div', { class: 'ph-group-h' }, workspace.testamentName(testament.id)));
-        content.push(h('div', { class: 'ph-list' }, ctx.category.books.filter((b) => b.testament === testament.id).map((b) => {
-          const has = workspace.hasBook(b.id);
-          const open = opened === b.id;
-          return h('div', { class: `ph-book${open ? ' is-open' : ''}${has ? '' : ' is-absent'}`, dataset: { book: b.id } },
-            h('button', {
-              class: 'ph-row', 'aria-expanded': String(open),
-              onclick: () => { opened = open ? null : b.id; paintBooks(); sheetBody.querySelector('.ph-book.is-open')?.scrollIntoView({ block: 'nearest' }); },
-            },
-            h('span', { class: 'ph-row-t', lang: workspace.lang() }, workspace.bookName(b.id)),
-            h('span', { class: 'ph-row-v' }, workspace.number(b.chapters))),
-            open ? h('div', { class: 'ph-chapters' }, Array.from({ length: b.chapters }, (_, i) => h('button', {
-              class: b.id === here.book && i + 1 === here.chapter ? 'is-here' : null,
-              'aria-label': workspace.englishRef(b.id, i + 1),
-              onclick: () => { closeSheet(); workspace.openChapter(b.id, i + 1); },
-            }, workspace.number(i + 1)))) : null);
-        })));
+      for (const testament of testaments) {
+        sectionsOf(testament.id).forEach((sec, i) => {
+          content.push(h('div', { class: 'ph-bk-sec', dataset: { section: sec.id, ...(i === 0 ? { testament: testament.id } : {}) } },
+            i === 0 ? h('b', {}, workspace.testamentName(testament.id)) : null, h('span', {}, sec.name)));
+          content.push(h('div', { class: 'ph-list ph-bk-books' }, books.filter((b) => b.testament === testament.id && b.section === sec.id).map((b) => {
+            const has = workspace.hasBook(b.id);
+            const open = opened === b.id;
+            const reading = b.id === here.book;
+            return h('div', { class: `ph-book${open ? ' is-open' : ''}${has ? '' : ' is-absent'}${reading ? ' is-reading' : ''}`, dataset: { book: b.id } },
+              h('button', {
+                class: 'ph-row', 'aria-expanded': String(open),
+                onclick: () => { opened = open ? null : b.id; paintBooks(); list.querySelector('.ph-book.is-open')?.scrollIntoView({ block: 'nearest' }); },
+              },
+              h('span', { class: 'ph-bk-n', 'aria-hidden': 'true' }, workspace.number(b.id)),
+              h('span', { class: 'ph-row-t', lang: workspace.lang() }, workspace.bookName(b.id)),
+              h('span', { class: 'ph-row-v' }, workspace.number(b.chapters))),
+              open ? h('div', { class: 'ph-chapters' }, Array.from({ length: b.chapters }, (_, i) => h('button', {
+                class: reading && i + 1 === here.chapter ? 'is-here' : null,
+                'aria-label': workspace.englishRef(b.id, i + 1),
+                onclick: () => { closeSheet(); workspace.openChapter(b.id, i + 1); },
+              }, workspace.number(i + 1)))) : null);
+          })));
+        });
       }
-      fill(sheetBody, ...content);
+      fill(list, ...content);
     };
-    openSheet(L('mob.books'), [], { tall: true });
+    // The switch and the kinds follow the list: the section whose heading
+    // last passed under the bar is the one shown.
+    const follow = () => {
+      if (jumping) return;
+      const line = bar.getBoundingClientRect().bottom + 24;
+      let at = null;
+      for (const el of list.querySelectorAll('.ph-bk-sec')) {
+        if (el.getBoundingClientRect().top <= line) at = el; else break;
+      }
+      at ??= list.querySelector('.ph-bk-sec');
+      if (!at) return;
+      const sec = Number(at.dataset.section);
+      const tid = books.find((b) => b.section === sec)?.testament ?? shown;
+      if (sec !== kind || tid !== shown) { kind = sec; shown = tid; paintBar(); }
+    };
+    let ticking = false;
+    const onScroll = () => { if (ticking) return; ticking = true; requestAnimationFrame(() => { ticking = false; follow(); }); };
+    sheetBody.addEventListener('scroll', onScroll, { passive: true });
+
+    openSheet(L('mob.books'), [], {
+      tall: true,
+      sub: `${workspace.bookName(here.book)} ${workspace.number(here.chapter)}`,
+      closed: () => sheetBody.removeEventListener('scroll', onScroll),
+    });
     paintBooks();
-    sheetBody.querySelector('.ph-book.is-open')?.scrollIntoView({ block: 'start' });
+    paintBar();
+    fill(sheetBody, bar, list);
+    // The book being read, just under the bar.
+    const row = list.querySelector('.ph-book.is-open');
+    if (row) {
+      const gap = row.getBoundingClientRect().top - bar.getBoundingClientRect().bottom;
+      sheetBody.scrollTop += gap - 12;
+    }
   }
 
   /** The second translation chosen from the strip: the installed ones, as a sheet. */

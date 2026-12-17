@@ -264,6 +264,18 @@ first.
 
 #### Phones
 
+- **Groups in the tab bar**: Read · Search · Library · Groups · More, with a
+  dot while messages or an invite wait. Study moves to the top of More as
+  tiles. Signed out, or without groups, Study keeps its place.
+- **Groups as a tab of their own**: a large title with Find and Start beside
+  it; an open group has one bar (its mark, name, people and today's
+  reading), and the tab bar steps aside for the composer.
+- **Sheet heads** in three places on one line: actions at the start, the name
+  in the middle with a line under it, Done and other actions at the end,
+  each a quiet pill or circle centred on the name's line.
+- **The Books sheet**: Old and New Testament, a row of the kinds of book
+  (Law, History, Poetry…) that goes straight to each, and every book with
+  its number, 1 to 66, and its chapters; the book being read is marked.
 - **Android and iOS apps** built and sent to the stores from the App workflow
   (Play internal testing, TestFlight), store listings kept in the repository.
 - A phone's own layout throughout: tab bar with the dock, large titles, sheets

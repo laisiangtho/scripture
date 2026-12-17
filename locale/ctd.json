@@ -2325,6 +2325,7 @@
     "gr.inviteAnswered": "Hih sapna dawng zo hi.",
     "nt.invited": "{name} in {group} ah nang hong sap hi",
     "nt.kind.invited": "Group khat ah hong sap hi",
-    "ws.sortBy": "{col} in khen"
+    "ws.sortBy": "{col} in khen",
+    "mob.testaments": "Thukhun te"
   }
 }
