@@ -10,6 +10,7 @@
  * (src-tauri/src/lib.rs): the system, and how the window's buttons are
  * arranged, which the top band needs before it lays itself out.
  */
+import { createReader } from './reader.js';
 import { installSpeech } from './speech.js';
 
 export function createPlatform() {
@@ -54,6 +55,10 @@ export function createPlatform() {
       close: () => invoke('plugin:lai-web-sheet|close'),
     });
   }
+
+  // Reading aloud by the phone's own player: on with the screen off, on the
+  // lock screen, from headphones and a car (plugins/speech).
+  if (mobile) capabilities.reader = createReader(invoke, tauri.core.Channel);
 
   // A phone's webview opens no print dialog.
   if (mobile) capabilities.print = false;

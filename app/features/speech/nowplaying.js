@@ -57,13 +57,37 @@ export function carrierWav(seconds = CARRIER_SECONDS, rate = CARRIER_RATE) {
 }
 
 /**
+ * The chapter's picture (core/chapterart.js) as a PNG.
+ * @param {{ bookName: string, chapter: number, chapters: number, chapterNumber: string, translation: string, lengths?: number[] }} now
+ * @returns {Promise<Blob | null>}
+ */
+export async function chapterPng(now, size = 512) {
+  const svg = chapterArt({
+    bookName: now.bookName, chapter: now.chapter, chapters: now.chapters, verses: now.lengths?.length ?? 0,
+    number: now.chapterNumber, translation: now.translation, size,
+  });
+  const img = new Image();
+  const loaded = new Promise((resolve, reject) => { img.onload = resolve; img.onerror = () => reject(new Error('the art did not draw')); });
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  await loaded;
+  const canvas = document.createElement('canvas');
+  canvas.width = size; canvas.height = size;
+  const g = canvas.getContext('2d');
+  if (!g) return null;
+  g.drawImage(img, 0, 0, size, size);
+  return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+}
+
+/**
  * @param {{
  *   play(): void, pause(): void, stop(): void,
  *   chapter(by: 1 | -1): void, verse(at: number): void,
  * }} actions
+ * @param {{ off?: boolean }} [options]
  */
-export function createNowPlaying(actions) {
-  const session = typeof navigator !== 'undefined' && 'mediaSession' in navigator ? navigator.mediaSession : null;
+export function createNowPlaying(actions, { off = false } = {}) {
+  // Off where the phone's own player is the system's "now playing" (native.js).
+  const session = !off && typeof navigator !== 'undefined' && 'mediaSession' in navigator ? navigator.mediaSession : null;
   const native = Boolean(typeof window !== 'undefined' && /** @type {any} */ (window.speechSynthesis)?.native);
 
   /** @type {HTMLAudioElement | null} */
@@ -98,23 +122,9 @@ export function createNowPlaying(actions) {
   let artUrl = '';
   let artOf = '';
 
-  /**
-   * The chapter's picture as a PNG.
-   * @returns {Promise<string>} a blob: address, or '' where it cannot be drawn
-   */
+  /** The chapter's picture, as a blob: address, or '' where it cannot be drawn. */
   async function drawArt(now) {
-    const size = 512;
-    const svg = chapterArt({ bookName: now.bookName, chapter: now.chapterNumber, kind: now.kind, translation: now.translation, size });
-    const img = new Image();
-    const loaded = new Promise((resolve, reject) => { img.onload = resolve; img.onerror = () => reject(new Error('the art did not draw')); });
-    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-    await loaded;
-    const canvas = document.createElement('canvas');
-    canvas.width = size; canvas.height = size;
-    const g = canvas.getContext('2d');
-    if (!g) return '';
-    g.drawImage(img, 0, 0, size, size);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    const blob = await chapterPng(now);
     return blob ? URL.createObjectURL(blob) : '';
   }
 
@@ -211,7 +221,7 @@ export function createNowPlaying(actions) {
    * @param {null | {
    *   mode: 'playing' | 'paused', title: string, translation: string,
    *   book: number, chapter: number, bookName: string, chapterNumber: string,
-   *   kind: number, lengths: number[], at: number, rate: number,
+   *   chapters: number, lengths: number[], at: number, rate: number,
    * }} now null when reading has stopped; `lengths` are the verses' letters,
    *   `at` the index of the one being read
    */
