@@ -25,6 +25,8 @@ export function installSpeech(invoke) {
   const listeners = new Set();
 
   const synth = {
+    /** The system's speech rather than the webview's (app/features/speech/nowplaying.js). */
+    native: true,
     get speaking() { return current !== null; },
     get paused() { return paused !== null; },
     get pending() { return false; },

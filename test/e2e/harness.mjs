@@ -148,6 +148,10 @@ export async function launch(options = {}) {
     ...(ENGINE === 'webkit' ? { serviceWorkers: 'block' } : {}),
   });
 
+  // A script run in every page before the app's own (`options.init`): a test
+  // watching what the app hands the browser, say.
+  if (options.init) await context.addInitScript(options.init);
+
   const requests = [];
   // Addresses the harness itself answered with an error: the deliberately
   // absent fixtures. Kept as they are answered, so a report of one can be

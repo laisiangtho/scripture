@@ -55,6 +55,40 @@ export function nextChapter(category, book, chapter) {
 }
 
 /**
+ * The chapter before this one in the canon, across the start of a book; null
+ * before the first chapter of the first book.
+ * @param {{ hasBook(id: number): boolean, book(id: number): { chapters: number } }} category
+ * @param {number} book @param {number} chapter
+ * @returns {{ book: number, chapter: number } | null}
+ */
+export function previousChapter(category, book, chapter) {
+  if (chapter > 1) return { book, chapter: chapter - 1 };
+  return category.hasBook(book - 1) ? { book: book - 1, chapter: category.book(book - 1).chapters } : null;
+}
+
+/**
+ * Verses into a chapter past which "previous" goes back to the chapter's own
+ * start rather than to the chapter before, as a music player's does.
+ */
+export const RESTART_AFTER = 2;
+
+/**
+ * Where a chapter button from outside the app (headphones, a car, the lock
+ * screen, a keyboard's media keys) takes the reading. Next is the next
+ * chapter; previous is this chapter again from its start once a few verses
+ * have been read, else the chapter before. Null where there is nowhere to go.
+ * @param {number} by 1 or -1
+ * @param {number} at the index of the verse being read in its chapter
+ * @returns {{ book: number, chapter: number } | null}
+ */
+export function chapterStep(category, book, chapter, at, by) {
+  if (by !== 1 && by !== -1) throw new Error(`chapterStep: by is 1 or -1, not ${JSON.stringify(by)}`);
+  if (by === 1) return nextChapter(category, book, chapter);
+  if (at >= RESTART_AFTER) return { book, chapter };
+  return previousChapter(category, book, chapter);
+}
+
+/**
  * What to do when the last verse of a chapter has been read.
  * @param {string} end one of ENDS
  * @param {string|number} sleep one of SLEEPS

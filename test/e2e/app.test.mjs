@@ -14,7 +14,17 @@ const ready = await available();
 const options = ready.ok ? {} : { skip: `end-to-end: ${ready.why}` };
 
 test('the app in a browser', options, async (t) => {
-  const app = await launch();
+  // The buttons the app gives the system's media controls, kept where the
+  // test can press them as headphones or a lock screen would.
+  const app = await launch({
+    init: () => {
+      const session = navigator.mediaSession;
+      if (!session) return;
+      window.__media = {};
+      const set = session.setActionHandler.bind(session);
+      session.setActionHandler = (action, run) => { window.__media[action] = run; set(action, run); };
+    },
+  });
   const { page } = app;
   t.after(() => app.close());
 
@@ -1680,10 +1690,41 @@ test('the app in a browser', options, async (t) => {
     // The page turned with it (the crumbs are drawn a moment after the turn).
     await page.waitForFunction(() => /(^|\n)2\s*$/.test(document.querySelector('.crumb.is-current, .crumbs')?.innerText ?? ''), null, { timeout: 5000 });
 
+    // The system's media controls: the place, the translation, the chapter's art.
+    const media = () => page.evaluate(() => ({
+      title: navigator.mediaSession.metadata?.title ?? null,
+      artist: navigator.mediaSession.metadata?.artist ?? null,
+      art: navigator.mediaSession.metadata?.artwork?.[0]?.src ?? '',
+      state: navigator.mediaSession.playbackState,
+      carrier: [...document.querySelectorAll('audio')].some((a) => !a.paused && a.loop),
+    }));
+    await page.waitForFunction(() => navigator.mediaSession.metadata?.artwork?.[0]?.src?.startsWith('blob:'));
+    const shown = await media();
+    assert.match(shown.title, / 2:\d+$/, 'the verse being read');
+    assert.ok(shown.artist, 'and the translation');
+    assert.equal(shown.state, 'playing');
+    assert.ok(shown.carrier, 'held by a sound nobody hears');
+    // Outside buttons: pause and play, then a chapter on and back.
+    await page.evaluate(() => window.__media.pause());
+    await page.waitForFunction(() => navigator.mediaSession.playbackState === 'paused');
+    assert.equal((await media()).carrier, false, 'the carrier stops with the voice');
+    await page.evaluate(() => window.__media.play());
+    await page.waitForFunction(() => navigator.mediaSession.playbackState === 'playing');
+    await page.evaluate(() => window.__media.nexttrack());
+    await page.waitForFunction(() => / 3:\d+$/.test(document.querySelector('.ra-ref')?.textContent ?? ''));
+    await page.waitForFunction(() => / 3:\d+$/.test(navigator.mediaSession.metadata?.title ?? ''));
+    await page.evaluate(() => window.__media.previoustrack());
+    await page.waitForFunction(() => / 2:\d+$/.test(document.querySelector('.ra-ref')?.textContent ?? ''));
+    // The seek buttons are a verse.
+    const verseNow = Number(await lit());
+    await page.evaluate(() => window.__media.seekforward());
+    await page.waitForFunction((n) => Number(document.querySelector('.verse.is-spoken')?.closest('.vblock')?.dataset.verse) > n, verseNow);
+
     // Stop: nothing left behind.
     await page.locator('.ra-player .ra-stop').click();
     await page.waitForFunction(() => document.querySelector('.ra-player')?.hidden === true);
     assert.equal(await page.locator('.verse.is-spoken').count(), 0);
+    assert.deepEqual(await media(), { title: null, artist: null, art: '', state: 'none', carrier: false }, 'and the system\'s controls let go');
   });
 
   await t.test('the voices on this device are listed only when somebody asks', async () => {

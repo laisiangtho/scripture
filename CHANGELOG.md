@@ -46,7 +46,8 @@ newest first.
 - An interlinear line: the imported Hebrew or Greek under each verse, a word
   at a time with its gloss.
 - Read aloud with the device's voices, including a voice in another language
-  where the translation's language has none; the ribbon shows progress.
+  where the translation's language has none; the ribbon shows progress; in
+  the system's media controls, with next and previous a chapter at a time.
 - Source view: any chapter as Markdown, this app's JSON, USFM, USX, OSIS,
   Zefania or a spreadsheet, beside the reading.
 
@@ -250,6 +251,12 @@ first.
 
 #### Reading
 
+- **Read aloud in the system's media controls**: the lock screen's player,
+  a keyboard's media keys, and the buttons of headphones, a car or a watch.
+  It shows the verse, the translation and art for the chapter; next and
+  previous go a chapter at a time (previous goes back to the chapter's start
+  once a couple of verses are read), the seek buttons a verse. Web and
+  desktop first; the Android and iOS apps follow.
 - **The chapters go round**: before Genesis 1 comes Revelation 22, and after
   it Genesis 1 again, by the keys, the buttons and the finger.
 - A slimmer Library icon: books as upright strokes.

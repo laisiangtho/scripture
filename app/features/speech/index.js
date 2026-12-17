@@ -27,11 +27,12 @@ import { languageName, sameLanguage, toTag } from '../../core/langcode.js';
 import {
   chooseVoice, forgetVoice, isCrossed, parseVoiceMemory, rememberVoice, voicesForLanguage,
 } from '../../core/voices.js';
-import { afterChapter, parsePrefs, SLEEPS } from '../../core/speechplan.js';
+import { afterChapter, chapterStep, parsePrefs, SLEEPS } from '../../core/speechplan.js';
 import { fill, h } from '../../shell/dom.js';
 import { icon } from '../../shell/icons.js';
 import { L } from '../../shell/i18n.js';
 import { used } from '../../services/used.js';
+import { createNowPlaying } from './nowplaying.js';
 import { createPlayer } from './player.js';
 
 const KEY = 'voices';
@@ -252,6 +253,29 @@ export default {
       speakCurrent();
     }
 
+    /**
+     * A chapter on or back, from its first verse: the buttons of headphones,
+     * a car or the lock screen (`chapterStep` says where previous goes).
+     */
+    async function stepChapter(by) {
+      if (speech.mode === 'idle') return;
+      const from = { book: speech.book, chapter: speech.chapter };
+      const to = chapterStep(category, from.book, from.chapter, speech.at, by);
+      if (!to) return;
+      const text = await load(to.book, to.chapter, null);
+      if (!text) { stop(); shell.notify(L('ch.noText', { tr: shell.workspace.primaryName() }), 'error'); return; }
+      silence();
+      // Taken as the place being read before the page turns, as at a chapter's end.
+      Object.assign(speech, { book: to.book, chapter: to.chapter, ...text, intro: null });
+      const here = state.get();
+      if (here.book !== to.book || here.chapter !== to.chapter) state.set({ book: to.book, chapter: to.chapter });
+      if (to.book !== from.book || to.chapter !== from.chapter) {
+        speech.intro = L('sp.announce', { book: shell.workspace.bookName(to.book), n: shell.workspace.number(to.chapter) });
+      }
+      if (speech.mode === 'paused') { speech.mode = 'playing'; keepAwake(true); }
+      speakCurrent();
+    }
+
     function stop() {
       Object.assign(speech, { mode: 'idle', book: null, chapter: null, verses: null, numbers: [], at: 0, voice: null, intro: null });
       silence();
@@ -338,6 +362,15 @@ export default {
       },
     });
 
+    const fail = (err) => shell.notify(err.message, 'error');
+    const nowPlaying = createNowPlaying({
+      play: () => { if (speech.mode === 'paused') toggle().catch(fail); },
+      pause: () => { if (speech.mode === 'playing') toggle().catch(fail); },
+      stop,
+      chapter: (by) => stepChapter(by).catch(fail),
+      verse: (by) => skip(by),
+    });
+
     /** What the player shows, worked out once for every place it is drawn. */
     function view() {
       if (speech.mode === 'idle') return null;
@@ -365,7 +398,13 @@ export default {
 
     function paint() {
       shell.refreshCommands?.();
-      player.paint(view());
+      const now = view();
+      player.paint(now);
+      nowPlaying.update(now && {
+        mode: now.mode, title: now.ref, translation: now.translation,
+        book: speech.book, chapter: speech.chapter,
+        bookName: shell.workspace.bookName(speech.book), chapterNumber: shell.workspace.number(speech.chapter),
+      });
     }
     // The minutes left on the sleep timer, and the player kept where the reading is.
     setInterval(() => { if (speech.mode !== 'idle' && typeof sleep.kind === 'number') paint(); }, 30000);
