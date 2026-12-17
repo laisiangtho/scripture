@@ -253,10 +253,12 @@ first.
 
 - **Read aloud in the system's media controls**: the lock screen's player,
   a keyboard's media keys, and the buttons of headphones, a car or a watch.
-  It shows the verse, the translation and art for the chapter; next and
-  previous go a chapter at a time (previous goes back to the chapter's start
-  once a couple of verses are read), the seek buttons a verse. Web and
-  desktop first; the Android and iOS apps follow.
+  It shows the verse, the translation and the chapter's own art (its number
+  and book on a colour for the kind of book, no logo); next and previous go a
+  chapter at a time (previous goes back to the chapter's start once a couple
+  of verses are read); the bar is the whole chapter, worked out from how fast
+  the voice reads, and dragging it goes to a verse. Web and desktop first;
+  the Android and iOS apps follow.
 - **The chapters go round**: before Genesis 1 comes Revelation 22, and after
   it Genesis 1 again, by the keys, the buttons and the finger.
 - A slimmer Library icon: books as upright strokes.

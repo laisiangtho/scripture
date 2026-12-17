@@ -368,7 +368,7 @@ export default {
       pause: () => { if (speech.mode === 'playing') toggle().catch(fail); },
       stop,
       chapter: (by) => stepChapter(by).catch(fail),
-      verse: (by) => skip(by),
+      verse: (at) => skip(at - speech.at),
     });
 
     /** What the player shows, worked out once for every place it is drawn. */
@@ -404,6 +404,8 @@ export default {
         mode: now.mode, title: now.ref, translation: now.translation,
         book: speech.book, chapter: speech.chapter,
         bookName: shell.workspace.bookName(speech.book), chapterNumber: shell.workspace.number(speech.chapter),
+        kind: category.book(speech.book)?.section, lengths: speech.numbers.map((n) => [...String(speech.verses[n]?.text ?? '')].length),
+        at: Math.min(speech.at, speech.numbers.length - 1), rate: now.rate,
       });
     }
     // The minutes left on the sleep timer, and the player kept where the reading is.

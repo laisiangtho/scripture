@@ -4,8 +4,20 @@
  * or a watch, through the Media Session API.
  *
  * Next and previous from outside move a chapter at a time (the reading's
- * tracks); the seek buttons move a verse. The app's own player keeps its
- * verse buttons.
+ * tracks); the app's own player keeps its verse buttons. No seek buttons are
+ * offered: a phone shows them in place of next and previous, as "10 seconds"
+ * back and on, which a voice reading verses has no use for.
+ *
+ * **The bar is the chapter.** The system draws a progress bar from a
+ * position and a length in seconds. A voice has neither, so both are worked
+ * out from the chapter's letters and how fast this voice has been reading
+ * them (`pace`), set again at every verse; dragging the bar goes to the verse
+ * at that point.
+ *
+ * **The art** is the chapter's own (core/chapterart.js), drawn as SVG and
+ * handed over as a PNG. Chromium on Linux shows no art in the desktop's
+ * controls at all, and Firefox takes art only from a web address, so there
+ * the app's icon stands in.
  *
  * **The carrier.** Browsers hand their media controls only to a page that is
  * playing audio, and a voice from `speechSynthesis` is not audio to them. So
@@ -19,6 +31,8 @@
  * refused, reading goes on as before and only the outside controls are
  * missing.
  */
+
+import { chapterArt } from '../../core/chapterart.js';
 
 /** Seconds of carrier: long enough for every engine to count it as media. */
 const CARRIER_SECONDS = 6;
@@ -45,7 +59,7 @@ export function carrierWav(seconds = CARRIER_SECONDS, rate = CARRIER_RATE) {
 /**
  * @param {{
  *   play(): void, pause(): void, stop(): void,
- *   chapter(by: 1 | -1): void, verse(by: 1 | -1): void,
+ *   chapter(by: 1 | -1): void, verse(at: number): void,
  * }} actions
  */
 export function createNowPlaying(actions) {
@@ -79,47 +93,73 @@ export function createNowPlaying(actions) {
 
   // ---- art ---------------------------------------------------------------------
 
-  /** The app's mark, loaded once for the art. */
-  let mark = null;
-  const markReady = new Promise((resolve) => {
-    if (typeof Image === 'undefined') { resolve(); return; }
-    const img = new Image();
-    img.onload = () => { mark = img; resolve(); };
-    img.onerror = () => resolve();
-    img.src = './icons/icon.svg';
-  });
   /** The chapter whose art is being drawn, and the art drawn, for which chapter. */
   let artKey = '';
   let artUrl = '';
   let artOf = '';
 
   /**
-   * A square for the chapter: the mark, the chapter's number, the book's name.
+   * The chapter's picture as a PNG.
    * @returns {Promise<string>} a blob: address, or '' where it cannot be drawn
    */
-  async function drawArt(bookName, number) {
-    await markReady;
+  async function drawArt(now) {
     const size = 512;
+    const svg = chapterArt({ bookName: now.bookName, chapter: now.chapterNumber, kind: now.kind, translation: now.translation, size });
+    const img = new Image();
+    const loaded = new Promise((resolve, reject) => { img.onload = resolve; img.onerror = () => reject(new Error('the art did not draw')); });
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    await loaded;
     const canvas = document.createElement('canvas');
     canvas.width = size; canvas.height = size;
     const g = canvas.getContext('2d');
     if (!g) return '';
-    const ground = g.createLinearGradient(0, 0, 0, size);
-    ground.addColorStop(0, '#34323b');
-    ground.addColorStop(1, '#141318');
-    g.fillStyle = ground;
-    g.fillRect(0, 0, size, size);
-    if (mark) g.drawImage(mark, (size - 132) / 2, 58, 132, 132);
-    g.textAlign = 'center';
-    g.textBaseline = 'alphabetic';
-    g.fillStyle = '#ffffff';
-    g.font = '700 148px system-ui, -apple-system, "Segoe UI", sans-serif';
-    g.fillText(number, size / 2, 356, size - 64);
-    g.fillStyle = 'rgba(255,255,255,.78)';
-    g.font = '600 42px system-ui, -apple-system, "Segoe UI", sans-serif';
-    g.fillText(bookName, size / 2, 432, size - 64);
+    g.drawImage(img, 0, 0, size, size);
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
     return blob ? URL.createObjectURL(blob) : '';
+  }
+
+  // ---- the bar -------------------------------------------------------------------
+
+  /** Letters a second, as this voice has been reading: a first guess, then measured. */
+  let pace = 14;
+  /** The verse being read and when it began, for measuring. */
+  let reading = null;
+  /** Where each verse starts in the chapter, in letters, and the chapter's length. */
+  let starts = [];
+  let total = 0;
+  let lengthsOf = '';
+
+  function measure(now) {
+    const key = `${now.book}.${now.chapter}`;
+    if (lengthsOf !== key) {
+      lengthsOf = key;
+      starts = [];
+      total = 0;
+      for (const n of now.lengths) { starts.push(total); total += n; }
+      reading = null;
+    }
+    // The same verse painted again (a button, a timer): nothing has moved.
+    if (reading && now.mode === 'playing' && reading.key === key && reading.at === now.at && reading.rate === now.rate) return;
+    const t = performance.now();
+    // A verse read through to the next, at the same speed: how long it took.
+    if (reading && now.mode === 'playing' && reading.key === key && now.at === reading.at + 1 && reading.rate === now.rate) {
+      const seconds = (t - reading.since) / 1000;
+      const letters = now.lengths[reading.at];
+      if (seconds > 0.3 && letters > 8) pace = Math.min(40, Math.max(4, pace * 0.6 + (letters / seconds) * 0.4));
+    }
+    if (reading?.rate && reading.rate !== now.rate) pace *= now.rate / reading.rate;
+    reading = now.mode === 'playing' ? { key, at: now.at, since: t, rate: now.rate } : null;
+  }
+
+  function position(now) {
+    if (!session?.setPositionState || !total) return;
+    const duration = Math.max(1, total / pace);
+    const at = Math.min(duration, (starts[now.at] ?? total) / pace);
+    try {
+      session.setPositionState({ duration, playbackRate: 1, position: at });
+    } catch {
+      // Out of range by a rounding: the bar is left as it was.
+    }
   }
 
   // ---- the session ---------------------------------------------------------------
@@ -137,8 +177,14 @@ export function createNowPlaying(actions) {
     on('stop', () => actions.stop());
     on('previoustrack', () => actions.chapter(-1));
     on('nexttrack', () => actions.chapter(1));
-    on('seekbackward', () => actions.verse(-1));
-    on('seekforward', () => actions.verse(1));
+    // The bar dragged: the verse at that point of the chapter.
+    on('seekto', (details) => {
+      if (!total || typeof details?.seekTime !== 'number') return;
+      const letter = details.seekTime * pace;
+      let at = 0;
+      while (at + 1 < starts.length && starts[at + 1] <= letter) at += 1;
+      actions.verse(at);
+    });
   }
 
   /** What the session last showed, so a verse that changes nothing sets nothing. */
@@ -165,7 +211,9 @@ export function createNowPlaying(actions) {
    * @param {null | {
    *   mode: 'playing' | 'paused', title: string, translation: string,
    *   book: number, chapter: number, bookName: string, chapterNumber: string,
-   * }} now null when reading has stopped
+   *   kind: number, lengths: number[], at: number, rate: number,
+   * }} now null when reading has stopped; `lengths` are the verses' letters,
+   *   `at` the index of the one being read
    */
   function update(now) {
     current = now;
@@ -176,16 +224,19 @@ export function createNowPlaying(actions) {
         session.playbackState = 'none';
       }
       shown = '';
+      reading = null;
       return;
     }
     carry(now.mode === 'playing');
     if (!session) return;
     session.playbackState = now.mode === 'playing' ? 'playing' : 'paused';
+    measure(now);
+    position(now);
     const key = `${now.book}.${now.chapter}`;
     if (artKey !== key) {
       artKey = key;
       // The chapter's art follows when drawn; the words go up at once.
-      drawArt(now.bookName, now.chapterNumber).then((url) => {
+      drawArt(now).then((url) => {
         if (artKey !== key) { if (url) URL.revokeObjectURL(url); return; }
         if (artUrl) URL.revokeObjectURL(artUrl);
         artUrl = url;

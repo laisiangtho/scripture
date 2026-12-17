@@ -23,6 +23,8 @@ test('the app in a browser', options, async (t) => {
       window.__media = {};
       const set = session.setActionHandler.bind(session);
       session.setActionHandler = (action, run) => { window.__media[action] = run; set(action, run); };
+      const place = session.setPositionState.bind(session);
+      session.setPositionState = (state) => { window.__position = state; place(state); };
     },
   });
   const { page } = app;
@@ -1715,10 +1717,18 @@ test('the app in a browser', options, async (t) => {
     await page.waitForFunction(() => / 3:\d+$/.test(navigator.mediaSession.metadata?.title ?? ''));
     await page.evaluate(() => window.__media.previoustrack());
     await page.waitForFunction(() => / 2:\d+$/.test(document.querySelector('.ra-ref')?.textContent ?? ''));
-    // The seek buttons are a verse.
-    const verseNow = Number(await lit());
-    await page.evaluate(() => window.__media.seekforward());
-    await page.waitForFunction((n) => Number(document.querySelector('.verse.is-spoken')?.closest('.vblock')?.dataset.verse) > n, verseNow);
+    // No seek buttons (a phone would show "10 seconds" in place of next and previous).
+    assert.equal(await page.evaluate(() => 'seekforward' in window.__media || 'seekbackward' in window.__media), false);
+    // The bar is the chapter: it moves on with the verses, and a drag goes to a verse.
+    const bar = () => page.evaluate(() => window.__position && { ...window.__position });
+    const at = await bar();
+    assert.ok(at.duration > 0 && at.position >= 0 && at.position <= at.duration, JSON.stringify(at));
+    await page.waitForFunction((p) => window.__position.position > p, at.position);
+    await page.evaluate(() => window.__media.seekto({ seekTime: window.__position.duration * 0.999 }));
+    await page.waitForFunction(() => {
+      const v = document.querySelectorAll('.leaf[data-role="primary"] .vblock');
+      return document.querySelector('.verse.is-spoken')?.closest('.vblock') === v[v.length - 1];
+    });
 
     // Stop: nothing left behind.
     await page.locator('.ra-player .ra-stop').click();
