@@ -253,12 +253,17 @@ first.
 
 - **Read aloud in the system's media controls**: the lock screen's player,
   a keyboard's media keys, and the buttons of headphones, a car or a watch.
-  It shows the verse, the translation and the chapter's own art (its number
-  and book on a colour for the kind of book, no logo); next and previous go a
-  chapter at a time (previous goes back to the chapter's start once a couple
-  of verses are read); the bar is the whole chapter, worked out from how fast
-  the voice reads, and dragging it goes to a verse. Web and desktop first;
-  the Android and iOS apps follow.
+  It shows the verse, the translation and the chapter's own art; next and
+  previous go a chapter at a time (previous goes back to the chapter's start
+  once a couple of verses are read); the bar is the whole chapter, worked out
+  from how fast the voice reads, and dragging it goes to a verse.
+- **Read aloud on Android and iOS goes on with the screen off**: the phone's
+  own player reads whole chapters, on the lock screen, in the notification
+  shade or Control Centre, from headphones and a car; it pauses for a call
+  and when headphones are pulled out. Built only on what each system has.
+- **The art of what is read** is drawn from the app's mark and the chapter:
+  the silver cover and red ribbon, a ring with a stroke for each of the
+  book's chapters and this one in red, the chapter's number and the book.
 - **The chapters go round**: before Genesis 1 comes Revelation 22, and after
   it Genesis 1 again, by the keys, the buttons and the finger.
 - A slimmer Library icon: books as upright strokes.

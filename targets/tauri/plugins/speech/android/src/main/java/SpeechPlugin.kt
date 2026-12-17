@@ -24,7 +24,8 @@ class SpeakArgs {
 }
 
 /**
- * The system's own speech, for a webview that has none.
+ * The system's own speech, for a webview that has none, and the reader that
+ * reads whole chapters with the screen off (Reader.kt).
  *
  * `speak` answers when the text has been spoken ({ done: true }) or was cut
  * off by `stop` or a later `speak` ({ done: false }), and fails when the
@@ -37,6 +38,9 @@ class SpeakArgs {
 @TauriPlugin
 class SpeechPlugin(private val activity: Activity) : Plugin(activity) {
     private var tts: TextToSpeech? = null
+
+    /** Whole chapters read by the phone itself, with the screen off (Reader). */
+    private val reader by lazy { Reader(activity) { if (ready == true) tts else null } }
 
     /** null while starting, then whether the engine started. */
     private var ready: Boolean? = null
@@ -60,20 +64,29 @@ class SpeechPlugin(private val activity: Activity) : Plugin(activity) {
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String) {}
 
-            override fun onDone(utteranceId: String) = finish(utteranceId, true)
+            // The reader's utterances ("r:…") are its own; the rest answer `speak`.
+            override fun onDone(utteranceId: String) {
+                if (utteranceId.startsWith("r:")) reader.done(utteranceId) else finish(utteranceId, true)
+            }
 
-            override fun onStop(utteranceId: String, interrupted: Boolean) = finish(utteranceId, false)
+            override fun onStop(utteranceId: String, interrupted: Boolean) {
+                if (!utteranceId.startsWith("r:")) finish(utteranceId, false)
+            }
 
             @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String) = fail(utteranceId, "the speech engine reported an error")
+            override fun onError(utteranceId: String) = failed(utteranceId, "the speech engine reported an error")
 
-            override fun onError(utteranceId: String, errorCode: Int) = fail(utteranceId, "the speech engine reported error $errorCode")
+            override fun onError(utteranceId: String, errorCode: Int) = failed(utteranceId, "the speech engine reported error $errorCode")
         })
     }
 
     private fun finish(id: String, done: Boolean) {
         val invoke = synchronized(this) { speaking.remove(id) } ?: return
         invoke.resolve(JSObject().put("done", done))
+    }
+
+    private fun failed(id: String, why: String) {
+        if (id.startsWith("r:")) reader.failed(id, why) else fail(id, why)
     }
 
     private fun fail(id: String, why: String) {
@@ -140,7 +153,47 @@ class SpeechPlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve()
     }
 
+    // ---- the reader: whole chapters, with the screen off ----------------------
+
+    /** Run on the main thread, where the reader lives; a refusal rejects the call. */
+    private fun onMain(invoke: Invoke, action: () -> Unit) {
+        activity.runOnUiThread {
+            try {
+                action()
+                invoke.resolve()
+            } catch (err: Exception) {
+                invoke.reject(err.message ?: "the reader refused")
+            }
+        }
+    }
+
+    @Command
+    fun read(invoke: Invoke) {
+        val args = invoke.parseArgs(ReadArgs::class.java)
+        whenReady(invoke) { onMain(invoke) { reader.read(args) } }
+    }
+
+    @Command
+    fun queue(invoke: Invoke) {
+        val args = invoke.parseArgs(QueueArgs::class.java)
+        onMain(invoke) { reader.queue(args) }
+    }
+
+    @Command
+    fun control(invoke: Invoke) {
+        val args = invoke.parseArgs(ControlArgs::class.java)
+        onMain(invoke) { reader.control(args) }
+    }
+
+    @Command
+    fun tune(invoke: Invoke) {
+        val args = invoke.parseArgs(TuneArgs::class.java)
+        onMain(invoke) { reader.tune(args) }
+    }
+
     override fun onDestroy() {
+        // On the main thread already, before the engine goes.
+        Reader.current?.release()
         tts?.stop()
         tts?.shutdown()
         tts = null

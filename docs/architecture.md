@@ -595,6 +595,38 @@ dependable on every engine; each utterance is numbered so one cancelled by a
 skip or a stop is not taken for a fault. The screen is kept on while reading
 (Wake Lock, where the browser has it), since a phone that locks stops the voice.
 
+**Outside the app: the system's "now playing".** In a browser and on the
+desktop the reading is the page's own Media Session
+(`features/speech/nowplaying.js`): the lock screen's player, a keyboard's media
+keys, headphones and a car. Next and previous go a chapter at a time
+(`chapterStep` in `core/speechplan.js`: previous restarts the chapter once a
+couple of verses are read); no seek buttons, which a phone would show as "10
+seconds" in their place. The bar is the whole chapter, its length worked out
+from the chapter's letters and how fast this voice has been reading; dragging
+it goes to the verse at that point. Browsers give their controls only to a
+page playing audio, so a near-silent sound made in code loops while the voice
+reads (`media-src blob:` in the policy). The art is the chapter's own
+(`core/chapterart.js`, SVG drawn as PNG): the mark's silver cover, spine, page
+edge and red ribbon, a ring with a stroke for each of the book's chapters and
+this one in red, the number, the book's name and the translation. Chromium on
+Linux passes no art to the desktop, and Firefox takes art only from a web
+address.
+
+**On a phone, the phone reads** (`features/speech/native.js`, the platform's
+`capabilities.reader`, `plugins/speech`). A page in a phone's webview is held
+still in the background, so the page hands the phone's own player a window of
+whole chapters (the one before, this one, the next six when reading goes on;
+art with this and the next) and follows what it reports on a channel: verse,
+chapter, state, error. When awake to hear a new chapter begin, the page tops
+the window up. Next and previous move within the window, so the lock screen's
+buttons work with the page asleep; the sleep timer and the end-of-chapter
+choice are the player's too. Android: TextToSpeech, a MediaSession, a
+media-style notification, a foreground service of the media-playback kind,
+audio focus and a wake lock (`Reader.kt`, `ReadingService.kt`). iOS:
+AVSpeechSynthesizer, the audio session (playback, spoken audio, background
+audio in `Info.ios.plist`), MPNowPlayingInfoCenter and MPRemoteCommandCenter
+(`SpeechPlugin.swift`). Each uses only what its system has; no library.
+
 **Whether it can read the text on screen is known before it is pressed.** The
 feature keeps the answer (no engine, no language, no voice for it) and works it
 out again when the translation, the voices or a chosen voice change; its state
@@ -1594,7 +1626,8 @@ targets/
   tauri/                  index.html, main.js, platform.js, theme.css, speech.js
     src-tauri/            the shell: lib.rs, commands.rs, policy.rs, update.rs,
                           tauri.conf.json, capabilities/, icons/
-    plugins/speech/       Android's TextToSpeech, for read aloud
+    plugins/speech/       read aloud by the phone: Android's TextToSpeech, and whole
+                          chapters with the screen off (Android, iOS)
 public/                   category.json, book.json, icons
 assets/                   the app's icon sources; linux/ AppStream metadata
 scripts/aliases.mjs  scripts/version.mjs

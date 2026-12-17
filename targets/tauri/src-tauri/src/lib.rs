@@ -115,7 +115,9 @@ pub fn run() {
         .plugin(tauri_plugin_window_state::Builder::new().with_denylist(&[]).skip_initial_state("main").build())
         .plugin(tauri_plugin_updater::Builder::new().build());
 
-    #[cfg(target_os = "android")]
+    // Read aloud by the phone itself: Android's speech for its webview, and
+    // whole chapters with the screen off on both (plugins/speech).
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     let builder = builder.plugin(tauri_plugin_lai_speech::init());
 
     #[cfg(target_os = "ios")]

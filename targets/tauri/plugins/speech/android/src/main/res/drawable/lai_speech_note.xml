@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The reading's notification: a closed book with its ribbon, in one colour
+     as Android draws status-bar icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M6,2h12a2,2 0,0 1,2 2v13H7.5a1.5,1.5 0,0 0,0 3H20v2H7.5A3.5,3.5 0,0 1,4 18.5V4a2,2 0,0 1,2 -2zM9,17v5.5l1.5,-1.2 1.5,1.2V17z" />
+</vector>

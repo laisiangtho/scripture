@@ -123,10 +123,10 @@ targets/
   web/                    index.html, main.js, platform.js, theme.css,
                           manifest.webmanifest, sw.js, shell-plugin.js
   tauri/                  the app: index.html, main.js, platform.js, theme.css,
-                          speech.js (read aloud on Android)
+                          speech.js (read aloud on Android), reader.js (the phones' player)
     src-tauri/            the native shell (Rust): commands, policy, updater,
                           tauri.conf.json, capabilities/, icons/
-    plugins/speech/       Android's speech for read aloud (Kotlin)
+    plugins/speech/       read aloud by the phone, screen off (Kotlin, Swift)
 public/                   category.json, book.json, icons — served at '/'
 assets/                   the app's icon sources, drawn from public/icons/icon.svg;
                           linux/ AppStream metadata
