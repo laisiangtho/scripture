@@ -2361,4 +2361,5 @@ export default {
   'gr.inviteAnswered': 'Denne invitasjonen er besvart.',
   'nt.invited': '{name} inviterer deg til {group}',
   'nt.kind.invited': 'Jeg blir invitert til en gruppe',
+  'ws.sortBy': 'Sorter etter {col}',
 };

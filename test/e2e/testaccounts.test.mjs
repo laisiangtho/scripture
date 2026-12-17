@@ -118,6 +118,23 @@ test('test accounts and invites', { skip: !(await available()) }, async (t) => {
     await page.waitForFunction(() => ![...document.querySelectorAll('.wk-table tbody tr')].some((r) => r.textContent.includes('Cing Niang') && r.querySelector('.wk-flag.is-test')));
   });
 
+  await t.test('the members list sorts by a column, and back the other way', async () => {
+    const names = () => members.locator('tr .wk-name, tr td:first-child b').allInnerTexts();
+    const head = page.locator('th.wk-col-name .wk-sort');
+    await head.click();
+    await page.waitForFunction(() => document.querySelector('th.wk-col-name')?.getAttribute('aria-sort') === 'ascending');
+    await page.waitForTimeout(400);
+    const up = await members.locator('tr').evaluateAll((rows) => rows.map((r) => r.querySelector('td')?.innerText.split('\n')[0].trim()));
+    assert.deepEqual(up, [...up].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase())), up.join(', '));
+    await head.click();
+    await page.waitForFunction(() => document.querySelector('th.wk-col-name')?.getAttribute('aria-sort') === 'descending');
+    await page.waitForTimeout(400);
+    const down = await members.locator('tr').evaluateAll((rows) => rows.map((r) => r.querySelector('td')?.innerText.split('\n')[0].trim()));
+    assert.deepEqual(down, [...up].reverse());
+    await shot(page, 'members-sorted');
+    void names;
+  });
+
   let code;
   await t.test('an invite by email: a link to copy here, waiting above the list', async () => {
     await page.locator('.wk-people-btn').click();

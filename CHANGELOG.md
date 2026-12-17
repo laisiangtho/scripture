@@ -228,6 +228,8 @@ first.
 
 #### Accounts, the website and the Workspace
 
+- **Members sort by any column**: name, level, sign-in, apps, joined, last
+  seen; pressed again, the other way.
 - **Test accounts:** owners and admins mark an account as a test one, and on
   beta add test people and sign in as them, with the way back on the account
   button (in the apps too). Test accounts are left out of counts and *Find a
@@ -248,6 +250,9 @@ first.
 
 #### Reading
 
+- **The chapters go round**: before Genesis 1 comes Revelation 22, and after
+  it Genesis 1 again, by the keys, the buttons and the finger.
+- A slimmer Library icon: books as upright strokes.
 - **Highlight colours with names**, the same on every device; ink stays on its
   verse.
 - **Read aloud** lights the verse being read, shows a player, and goes on into

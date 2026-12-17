@@ -2349,4 +2349,5 @@ export default {
   'gr.inviteAnswered': 'This invite has been answered.',
   'nt.invited': '{name} invites you to {group}',
   'nt.kind.invited': 'I am invited to a group',
+  'ws.sortBy': 'Sort by {col}',
 };

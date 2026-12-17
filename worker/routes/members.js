@@ -4,7 +4,9 @@
  *   GET  /api/members?q=&role=&status=&before=&limit=   newest first,
  *        `limit` (10–100, 50 when not given) a page, the next below `before`
  *        (the last id shown; a page is found by the id, never by skipping
- *        rows, so the hundredth page costs what the first does). q matches
+ *        rows, so the hundredth page costs what the first does). Sorted by a
+ *        column (`sort` name, role, signin, apps, joined, seen; `dir` asc or
+ *        desc), a page is found by `offset` instead. q matches
  *        name or email. Each with its providers, the kinds of app signed in
  *        as them (ios, android, desktop; a list, each once) and when they were
  *        last seen (any request, brought up to date at most every 5 minutes);
@@ -79,6 +81,19 @@ export async function members(request, env, actor, parts) {
   throw new AppError('not_found', `No API route for ${request.method} ${new URL(request.url).pathname}`);
 }
 
+/**
+ * The columns the list sorts by, as ORDER BY terms; `{dir}` is ASC or DESC.
+ * Level: owners, admins, members. Those never seen, or with no app, go last.
+ */
+const SORTS = {
+  name: 'lower(u.name) {dir}',
+  role: "CASE u.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END {dir}",
+  signin: 'providers IS NULL, providers {dir}',
+  apps: 'apps IS NULL, length(apps) {dir}',
+  joined: 'u.created_at {dir}',
+  seen: 'u.seen_at IS NULL, u.seen_at {dir}',
+};
+
 /** @param {Request} request @param {{ APP: D1Database }} env */
 async function list(request, env) {
   const url = new URL(request.url);
@@ -89,6 +104,15 @@ async function list(request, env) {
   const limit = limitOf(url, PAGE);
   if (role && !isRole(role)) throw new AppError('bad_request', `No role ${role}`);
   if (status && status !== 'active' && status !== 'suspended') throw new AppError('bad_request', `No status ${status}`);
+  // Sorted by a column: pages by offset (newest first, the default, pages by id).
+  const sort = url.searchParams.get('sort') ?? '';
+  const dir = url.searchParams.get('dir') ?? '';
+  if (sort && !(sort in SORTS)) throw new AppError('bad_request', `sort is one of ${Object.keys(SORTS).join(', ')}`);
+  if (dir && dir !== 'asc' && dir !== 'desc') throw new AppError('bad_request', 'dir is asc or desc');
+  const rawOffset = url.searchParams.get('offset') ?? '0';
+  if (!/^\d{1,7}$/.test(rawOffset)) throw new AppError('bad_request', 'offset is the count of rows already shown');
+  const offset = sort ? Number(rawOffset) : 0;
+  const order = sort ? `${SORTS[sort].replaceAll('{dir}', dir === 'desc' ? 'DESC' : 'ASC')}, u.id DESC` : 'u.id DESC';
   const { results } = await env.APP.prepare(
     `SELECT u.id, u.name, u.email, u.avatar_url, u.role, u.status, u.created_at, u.seen_at, u.test,
             (SELECT max(expires_at) FROM invites WHERE user_id = u.id AND used_at IS NULL) AS invited_until,
@@ -97,8 +121,8 @@ async function list(request, env) {
      FROM users u
      WHERE (?1 = '' OR lower(u.name) LIKE '%' || ?1 || '%' OR u.email LIKE '%' || ?1 || '%')
        AND (?2 = '' OR u.role = ?2) AND (?3 = '' OR u.status = ?3) AND u.id < ?4 AND (?6 = 0 OR u.test = 1)
-     ORDER BY u.id DESC LIMIT ?5`,
-  ).bind(q, role, status, before, limit + 1, url.searchParams.get('test') === '1' ? 1 : 0).all();
+     ORDER BY ${order} LIMIT ?5 OFFSET ?7`,
+  ).bind(q, role, status, sort ? Number.MAX_SAFE_INTEGER : before, limit + 1, url.searchParams.get('test') === '1' ? 1 : 0, offset).all();
   const rows = results.slice(0, limit).map((r) => ({
     ...r,
     test: Boolean(r.test),
@@ -123,7 +147,9 @@ async function list(request, env) {
     if (c.status === 'suspended') counts.suspended += Number(c.n);
     else if (c.role in counts) counts[/** @type {'owner' | 'admin' | 'member'} */ (c.role)] += Number(c.n);
   }
-  return json({ members: rows, next: results.length > limit ? rows.at(-1).id : null, counts, testing: testingHere(env) });
+  // `next`: the id to page on from, or (sorted) the offset.
+  const more = results.length > limit;
+  return json({ members: rows, next: more ? (sort ? offset + limit : rows.at(-1).id) : null, counts, testing: testingHere(env) });
 }
 
 /**

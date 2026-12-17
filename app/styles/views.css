@@ -3386,3 +3386,14 @@ body { --test-c: var(--c-orange, #e8590c); }
 .grc-asked-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .grc-asked-text small { color: var(--text-muted); font-size: 12.5px; }
 .grc-asked-acts { display: flex; gap: 6px; margin-top: 8px; }
+
+/* Members: columns that sort (features/workspace). */
+.wk-table th:has(.wk-sort) { padding: 0 6px; }
+.wk-sort { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border-radius: 7px; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
+.wk-sort:hover { background: var(--bg-hover); color: var(--text); }
+.wk-sort-mark { display: inline-grid; width: 12px; height: 12px; opacity: 0; transition: opacity .12s, transform .15s; }
+.wk-sort-mark svg { width: 12px; height: 12px; }
+.wk-sort:hover .wk-sort-mark { opacity: .45; }
+th.is-sorted .wk-sort { color: var(--accent-2); }
+th.is-sorted .wk-sort-mark { opacity: 1; }
+th[aria-sort="ascending"] .wk-sort-mark { transform: rotate(180deg); }

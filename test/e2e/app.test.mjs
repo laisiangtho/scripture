@@ -353,6 +353,25 @@ test('the app in a browser', options, async (t) => {
     await page.waitForTimeout(300);
   });
 
+  await t.test('the chapters go round: before Genesis 1 is Revelation 22, after it Genesis 1', async () => {
+    await toChapter();
+    await page.keyboard.press('Control+p');
+    await page.locator('.modal-input').fill('gen 1');
+    await page.waitForTimeout(250);
+    await page.keyboard.press('Enter');
+    // The crumbs end in the book and the chapter (the fixture has no text for Revelation).
+    const at = (book, chapter) => page.waitForFunction(([b, c]) => {
+      const parts = (document.querySelector('.crumbs')?.innerText ?? '').split('\n').map((x) => x.trim()).filter((x) => x && x !== '/');
+      return parts.at(-2) === b && parts.at(-1) === c;
+    }, [book, chapter]);
+    await at('Genesis', '1');
+    await page.locator('.verse').first().click();
+    await page.keyboard.press('Control+ArrowLeft');
+    await at('Revelation', '22');
+    await page.keyboard.press('Control+ArrowRight');
+    await at('Genesis', '1');
+  });
+
   await t.test('the interface does not select like a document', async () => {
     await toChapter();
     await openPane('files');

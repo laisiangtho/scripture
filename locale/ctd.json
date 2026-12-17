@@ -2324,6 +2324,7 @@
     "gr.inviteRanOut": "Hih sapna hun bei zo hi. A thak ahih kei leh lutna code ngen in.",
     "gr.inviteAnswered": "Hih sapna dawng zo hi.",
     "nt.invited": "{name} in {group} ah nang hong sap hi",
-    "nt.kind.invited": "Group khat ah hong sap hi"
+    "nt.kind.invited": "Group khat ah hong sap hi",
+    "ws.sortBy": "{col} in khen"
   }
 }

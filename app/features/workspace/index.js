@@ -1224,7 +1224,30 @@ export default {
       const invitesEl = h('div', { class: 'wk-invites', hidden: true });
       const rows = h('tbody');
       const more = pager(() => load(true));
-      const head = (key) => h('th', { scope: 'col', class: `wk-col-${key}`, title: key === 'apps' ? L('ws.col.appsHint') : null }, L(`ws.col.${key}`));
+      // Each column sorts the list: pressed again, the other way; newest first until one is pressed.
+      /** @type {{ key: string, dir: 'asc' | 'desc' } | null} */
+      let sorted = null;
+      const FIRST_WAY = { name: 'asc', level: 'asc', signin: 'asc', apps: 'desc', joined: 'desc', seen: 'desc' };
+      const SORT_KEY = { name: 'name', level: 'role', signin: 'signin', apps: 'apps', joined: 'joined', seen: 'seen' };
+      const heads = {};
+      const paintSorts = () => {
+        for (const [key, th] of Object.entries(heads)) {
+          const on = sorted?.key === key;
+          th.setAttribute('aria-sort', on ? (sorted.dir === 'asc' ? 'ascending' : 'descending') : 'none');
+          th.classList.toggle('is-sorted', on);
+        }
+      };
+      const head = (key) => {
+        const button = h('button', { type: 'button', class: 'wk-sort', title: key === 'apps' ? L('ws.col.appsHint') : L('ws.sortBy', { col: L(`ws.col.${key}`) }) },
+          h('span', {}, L(`ws.col.${key}`)), h('span', { class: 'wk-sort-mark', 'aria-hidden': 'true' }, icon('arrow-down')));
+        button.addEventListener('click', () => {
+          sorted = sorted?.key === key ? { key, dir: sorted.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: FIRST_WAY[key] };
+          paintSorts();
+          load();
+        });
+        heads[key] = h('th', { scope: 'col', class: `wk-col-${key}`, 'aria-sort': 'none' }, button);
+        return heads[key];
+      };
       fill(el, invitesEl, h('div', { class: 'wk-table-wrap' },
         h('table', { class: 'wk-table' },
           h('thead', {}, h('tr', {}, head('name'), head('level'), head('signin'), head('apps'), head('joined'), head('seen'), h('th', { scope: 'col', class: 'wk-col-act', 'aria-label': L('ws.col.act') }))),
@@ -1244,7 +1267,9 @@ export default {
       async function load(older = false) {
         let data;
         try {
-          data = await account.members({ ...query(), ...(older && next ? { before: next } : {}), limit: pageSize(rows, 'tr') });
+          const sort = sorted ? { sort: SORT_KEY[sorted.key], dir: sorted.dir } : {};
+          const page = older && next != null ? (sorted ? { offset: next } : { before: next }) : {};
+          data = await account.members({ ...query(), ...sort, ...page, limit: pageSize(rows, 'tr') });
         } catch (err) { if (older) throw err; fill(rows, h('tr', {}, h('td', { colspan: '7', class: 'acct-note' }, err.message))); more.set(0, 0, false); return; }
         testing = data.testing === true;
         testCount = data.counts?.test ?? 0;
