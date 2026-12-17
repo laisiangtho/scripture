@@ -249,11 +249,11 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   // --- where the reader is ------------------------------------------------------
 
   const TABS = [
-    { id: 'read', glyph: 'book-open', name: () => L('mob.read') },
+    { id: 'read', glyph: 'read', name: () => L('mob.read') },
     { id: 'search', glyph: 'search', name: () => L('mob.search') },
     { id: 'library', glyph: 'library', name: () => L('doc.library') },
     { id: 'study', glyph: 'note', name: () => L('mob.study') },
-    { id: 'groups', glyph: 'people', name: () => L('doc.groups') },
+    { id: 'groups', glyph: 'gather', name: () => L('doc.groups') },
     { id: 'more', glyph: 'more', name: () => L('mob.more') },
   ];
   /**
@@ -1169,24 +1169,49 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     const bar = h('div', { class: 'ph-bk-bar' }, seg, kinds);
     const list = h('div', { class: 'ph-bk-list' });
 
-    /** While the list is being taken somewhere, the bar does not follow it. */
+    /**
+     * While the list is being taken somewhere, the bar does not follow it:
+     * until the scroll has ended (`scrollend`, or a quiet moment where that
+     * is not sent), then once, where the list has come to rest.
+     */
     let jumping = 0;
+    const landed = () => { clearTimeout(jumping); jumping = 0; follow(); };
     const go = (el) => {
       if (!el) return;
-      const by = el.getBoundingClientRect().top - bar.getBoundingClientRect().bottom - 8;
+      const by = el.getBoundingClientRect().top - bar.getBoundingClientRect().bottom - 14;
+      if (Math.abs(by) < 2) return;
       clearTimeout(jumping);
-      jumping = setTimeout(() => { jumping = 0; }, 700);
+      jumping = setTimeout(landed, 1200);
       sheetBody.scrollBy({ top: by, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     };
+    const onScrollEnd = () => { if (jumping) landed(); };
+    sheetBody.addEventListener('scrollend', onScrollEnd);
+    // The bar's buttons are made once (the kinds again only when the
+    // testament shown changes) and otherwise only marked: the testaments'
+    // thumb slides from one to the other, and nothing is drawn anew while the
+    // list moves.
+    let kindsOf = null;
     const paintBar = () => {
-      fill(seg, testaments.map((t) => h('button', {
-        type: 'button', role: 'tab', 'aria-selected': String(t.id === shown),
-        onclick: () => { shown = t.id; kind = sectionsOf(t.id)[0]?.id ?? null; paintBar(); go(list.querySelector(`[data-testament="${t.id}"]`)); },
-      }, workspace.testamentName(t.id))));
-      fill(kinds, sectionsOf(shown).map((sec) => h('button', {
-        type: 'button', role: 'listitem', 'aria-pressed': String(sec.id === kind),
-        onclick: () => { kind = sec.id; paintBar(); go(list.querySelector(`[data-section="${sec.id}"]`)); },
-      }, short(sec.name))));
+      if (!seg.childElementCount) {
+        fill(seg, testaments.map((t) => h('button', {
+          type: 'button', role: 'tab', dataset: { testament: t.id },
+          onclick: () => {
+            if (shown === t.id) return;
+            shown = t.id; kind = sectionsOf(t.id)[0]?.id ?? null; paintBar();
+            go(list.querySelector(`.ph-bk-sec[data-testament="${t.id}"]`));
+          },
+        }, workspace.testamentName(t.id))));
+      }
+      for (const b of seg.querySelectorAll('button')) b.setAttribute('aria-selected', String(Number(b.dataset.testament) === shown));
+      if (kindsOf !== shown) {
+        kindsOf = shown;
+        fill(kinds, sectionsOf(shown).map((sec) => h('button', {
+          type: 'button', role: 'listitem', dataset: { section: sec.id },
+          onclick: () => { kind = sec.id; paintBar(); go(list.querySelector(`.ph-bk-sec[data-section="${sec.id}"]`)); },
+        }, short(sec.name))));
+        kinds.scrollLeft = 0;
+      }
+      for (const b of kinds.querySelectorAll('button')) b.setAttribute('aria-pressed', String(Number(b.dataset.section) === kind));
       // The kind shown kept in view along its row (by the row alone: the list is not moved).
       const on = kinds.querySelector('[aria-pressed="true"]');
       if (on) {
@@ -1247,7 +1272,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
       tall: true,
       sub: `${workspace.bookName(here.book)} ${workspace.number(here.chapter)}`,
       tool: bar,
-      closed: () => sheetBody.removeEventListener('scroll', onScroll),
+      closed: () => { sheetBody.removeEventListener('scroll', onScroll); sheetBody.removeEventListener('scrollend', onScrollEnd); clearTimeout(jumping); },
     });
     paintBooks();
     paintBar();
@@ -1761,7 +1786,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   // chosen, so a change is seen as a slide, not a jump; and it can be taken
   // by the finger and slid along the track, the part it is let go over being
   // chosen as a press would choose it.
-  const SEGMENTS = '.rp-seg, .ol-scope, .rf-tabs, .lib-seg';
+  const SEGMENTS = '.rp-seg, .ol-scope, .rf-tabs, .lib-seg, .ph-bk-seg, .gr-seg, .wk-seg, .cw-seg';
   const CHOSEN = ':is([aria-pressed="true"], [aria-selected="true"], .is-on)';
   const partsOf = (track) => [...track.children].filter((el) => el.tagName === 'BUTTON');
   function seat(track, { instant = false } = {}) {
@@ -2170,7 +2195,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     if (!what || event.touches.length !== 1) { swipe = null; return; }
     const touch = event.touches[0];
     // A row that scrolls sideways belongs to itself.
-    const own = event.target instanceof Element && event.target.closest('.xrefs, .interlinear, table, pre, [data-noswipe], input, textarea, select, [contenteditable], .lib-tabs, .seg, [role="tablist"], .rp-seg, .ol-scope, .rf-tabs, .lib-seg, .switch, .lib-srcs, .ph-tabs, .ph-nav, .sp-row');
+    const own = event.target instanceof Element && event.target.closest('.xrefs, .interlinear, table, pre, [data-noswipe], input, textarea, select, [contenteditable], .lib-tabs, .seg, [role="tablist"], .rp-seg, .ol-scope, .rf-tabs, .lib-seg, .ph-bk-seg, .gr-seg, .wk-seg, .cw-seg, .switch, .lib-srcs, .ph-tabs, .ph-nav, .sp-row');
     // A canvas page (the board, the graph, the cards) is dragged about by its
     // own hand: there Back is taken only from the leading edge.
     const edge = rtlShell() ? touch.clientX > window.innerWidth - 28 : touch.clientX < 28;

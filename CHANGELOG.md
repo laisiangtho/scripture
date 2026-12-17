@@ -264,6 +264,15 @@ first.
 
 #### Phones
 
+- **New icons for Read and Groups**: a book with a page turning, and three
+  people gathered round an open book.
+- **Every choice of a few slides**: the Books sheet's testaments, a group's
+  dialogs, the Workspace's levels and the composer's modes have the thumb
+  that slides and can be dragged, as the others did. Pressing New Testament
+  moves the list once and marks Gospels once, with nothing drawn anew on the
+  way.
+- **One box for a field and its button**: a group's join code, an invite by
+  email and the searches in Groups.
 - **Groups in the tab bar**: Read · Search · Library · Groups · More, with a
   dot while messages or an invite wait. Study moves to the top of More as
   tiles. Signed out, or without groups, Study keeps its place.

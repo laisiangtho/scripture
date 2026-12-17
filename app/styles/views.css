@@ -3205,10 +3205,6 @@ body[data-phone]:not([data-phone-view="groups"]) .grc-list-head .grc-bar-title, 
 .grc-find-head { max-width: 760px; margin: 0 auto 20px; }
 .grc-find-head h2 { margin: 0 0 4px; font-size: 26px; letter-spacing: -.01em; }
 .grc-find-head p { margin: 0 0 14px; color: var(--text-muted); }
-.grc-find-search { display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 12px; background: var(--bg-secondary); box-shadow: inset 0 0 0 1px var(--border); }
-.grc-find-search:focus-within { box-shadow: inset 0 0 0 1px var(--accent-line); }
-.grc-find-search svg { width: 16px; height: 16px; color: var(--text-faint); flex: none; }
-.groups .grc-find-search input { border: 0; background: transparent; padding: 10px 0; }
 .grc-find-cards { max-width: 760px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; align-items: start; }
 .grc-find-none { grid-column: 1 / -1; text-align: center; color: var(--text-muted); padding: 24px; }
 .grc-found { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: var(--bg-secondary); box-shadow: inset 0 0 0 1px var(--border); }
@@ -3225,7 +3221,6 @@ body[data-phone]:not([data-phone-view="groups"]) .grc-list-head .grc-bar-title, 
 .grc-let { display: flex; gap: 6px; flex: none; }
 .grc-info-card.is-asking { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-yellow, #d9a400) 40%, var(--border)); }
 .grc-info-card small.is-waiting { color: var(--c-yellow, #b98a00); }
-.groups .grc-find-search input { flex: 1; min-width: 0; }
 /* Workspace › Corrections: the verse with its change marked. */
 .wk-corrections { display: flex; flex-direction: column; gap: 10px; max-width: 880px; margin: 0 auto; padding: 4px 0 12px; }
 .wk-correction { padding: 14px 16px; border-radius: 14px; background: var(--bg-secondary); box-shadow: inset 0 0 0 1px var(--border); display: flex; flex-direction: column; gap: 8px; }
@@ -3337,12 +3332,8 @@ body { --test-c: var(--c-orange, #e8590c); }
 .grc-dialog.grc-qr .gr-actions { align-self: stretch; justify-content: center; }
 .grc-dialog.grc-qr .gr-actions .btn svg { width: 15px; height: 15px; }
 
-.grc-code-form { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; padding: 12px 14px; border: 1px dashed var(--border); border-radius: 14px; }
-.grc-code-ask { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; }
-.grc-code-ask svg { width: 16px; height: 16px; color: var(--accent-2); }
-.grc-code-row { display: flex; gap: 8px; }
-.grc-code-field { flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-primary); color: var(--text); font: 600 17px ui-monospace, Menlo, Consolas, monospace; letter-spacing: .08em; text-transform: uppercase; }
-.grc-code-field::placeholder { color: var(--text-faint, var(--text-muted)); opacity: .5; }
+.grc-code-form { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.grc-code-ask { font-weight: 600; font-size: 14px; color: var(--text-normal); }
 .grc-code.is-old { gap: 6px; background: var(--bg-hover); }
 .grc-code.is-old > span { font-size: 13.5px; color: var(--text-muted); line-height: 1.45; }
 .grc-code.is-old .btn { display: inline-flex; align-items: center; gap: 6px; }
@@ -3377,7 +3368,6 @@ body { --test-c: var(--c-orange, #e8590c); }
 .grc-people-who small { color: var(--text-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grc-people-none { padding: 16px 4px; border: 0 !important; }
 .grc-people-form { display: flex; flex-direction: column; gap: 10px; }
-.grc-people-mail { flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-primary); color: var(--text); font: 15px var(--font-ui); }
 .grc-people-form .btn { display: inline-flex; align-items: center; gap: 6px; }
 .grc-people-form .btn svg { width: 15px; height: 15px; }
 .gr-result.is-warn { color: var(--c-orange, #d9480f); }
@@ -3398,3 +3388,30 @@ body { --test-c: var(--c-orange, #e8590c); }
 th.is-sorted .wk-sort { color: var(--accent-2); }
 th.is-sorted .wk-sort-mark { opacity: 1; }
 th[aria-sort="ascending"] .wk-sort-mark { transform: rotate(180deg); }
+
+
+/* A field and what it does, in one box (features/groups, and wherever a
+   line of input has a single action): an icon at the start, the input, the
+   button held inside at the end; the box takes the focus ring, not the
+   input. */
+.field-inline {
+  display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 4px 4px 4px 14px; box-sizing: border-box;
+  border-radius: 14px; background: var(--bg-primary); box-shadow: inset 0 0 0 1px var(--border);
+  transition: box-shadow .15s;
+}
+.field-inline:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent-line), 0 0 0 4px var(--accent-fade); }
+.field-inline > svg { width: 17px; height: 17px; flex: none; color: var(--text-faint); }
+.field-inline:focus-within > svg { color: var(--accent-2); }
+.field-inline > input, .groups .field-inline > input {
+  flex: 1; min-width: 0; height: 36px; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
+  color: var(--text-normal); font: 15px var(--font-ui);
+}
+.field-inline > input:focus, .groups .field-inline > input:focus { outline: none; border: 0; }
+.field-inline > input::placeholder { color: var(--text-faint); opacity: 1; }
+.field-inline > input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
+.field-inline > .btn { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 16px; border-radius: 10px; }
+.field-inline > .btn svg { width: 15px; height: 15px; }
+.field-inline > .btn:disabled { opacity: .45; }
+/* A join code: capitals, spaced, in the font of codes. */
+.field-inline.is-code > input, .groups .field-inline.is-code > input { font: 600 17px ui-monospace, Menlo, Consolas, monospace; letter-spacing: .1em; text-transform: uppercase; }
+.field-inline.is-code > input::placeholder { letter-spacing: .1em; opacity: .55; }

@@ -165,7 +165,7 @@ export default {
       registry.doc({
         id: 'groups',
         title: L('doc.groups'),
-        icon: 'people',
+        icon: 'gather',
         mount(el) {
           page = el;
           fill(el, h('section', { class: 'doc doc-full groups' }, root));
@@ -177,7 +177,7 @@ export default {
         },
       });
       registry.command({
-        id: 'groups', title: L('doc.groups'), icon: 'people', ribbon: true, opens: 'groups',
+        id: 'groups', title: L('doc.groups'), icon: 'gather', ribbon: true, opens: 'groups',
         // A dot while messages wait in any of the member's groups.
         state: () => {
           const waiting = member()?.groups?.unread ?? 0;
@@ -187,7 +187,7 @@ export default {
         },
         run: () => shell.openDoc('groups'),
       });
-      registry.verseAction({ id: 'groups.share', title: L('gr.shareVerse'), icon: 'people', when: () => may(), run: (here) => share(here) });
+      registry.verseAction({ id: 'groups.share', title: L('gr.shareVerse'), icon: 'gather', when: () => may(), run: (here) => share(here) });
       shell.refreshCommands();
       if (invite || linkInvite || wanted || query.get('doc') === 'groups') shell.whenReady(() => shell.openDoc('groups'));
     }
@@ -332,7 +332,7 @@ export default {
         narrow ? null : h('button', { type: 'button', class: 'grc-tool', 'aria-label': L('cmd.close'), title: L('cmd.close'), onclick: () => { finding = false; drawList(); drawNoGroup(); } }, icon('x')));
       fill(convEl, head, h('div', { class: 'grc-find' },
         h('div', { class: 'grc-find-head' }, h('h2', {}, L('gr.findTitle')), h('p', {}, L('gr.findLede')),
-          h('label', { class: 'grc-find-search' }, icon('search'), search),
+          h('label', { class: 'field-inline' }, icon('search'), search),
           codeForm()),
         results));
       drawList();
@@ -389,7 +389,7 @@ export default {
      */
     function codeForm() {
       const field = h('input', {
-        type: 'text', class: 'grc-code-field', maxlength: 12, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false',
+        type: 'text', id: 'grc-code', class: 'grc-code-field', maxlength: 12, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false',
         placeholder: 'KX7M-4QPA', 'aria-label': L('gr.codeAsk'),
       });
       const go = h('button', { type: 'submit', class: 'btn small primary', disabled: true }, L('gr.codeGo'));
@@ -405,13 +405,13 @@ export default {
           invite = code;
           showInvite(code);
         },
-      }, h('span', { class: 'grc-code-ask' }, icon('key'), L('gr.codeAsk')), h('span', { class: 'grc-code-row' }, field, go));
+      }, h('label', { class: 'grc-code-ask', for: 'grc-code' }, L('gr.codeAsk')), h('span', { class: 'field-inline is-code' }, icon('key'), field, go));
     }
 
     function drawNoGroup() {
       if (mine.length) { drawToday(); layout(); return; }
       fill(convEl, h('div', { class: 'grc-empty' },
-        h('span', { class: 'grc-big' }, icon('people')),
+        h('span', { class: 'grc-big' }, icon('gather')),
         h('p', {}, canStart ? L('gr.noneStart') : L('gr.noneAsk')),
         canStart ? h('button', { type: 'button', class: 'btn primary', onclick: () => newGroup() }, icon('plus'), L('gr.start')) : null,
         h('button', { type: 'button', class: 'btn', onclick: () => findGroups() }, icon('key'), L('gr.codeOrFind'))));
@@ -1451,7 +1451,7 @@ export default {
       function known() {
         const q = h('input', { type: 'search', class: 'grc-people-q', placeholder: L('gr.peopleSearch'), 'aria-label': L('gr.peopleSearch') });
         const list = h('ul', { class: 'grc-people-list', 'aria-live': 'polite' });
-        fill(body, h('p', { class: 'gr-faint' }, L('gr.peopleKnownNote')), h('label', { class: 'grc-find-search' }, icon('search'), q), list);
+        fill(body, h('p', { class: 'gr-faint' }, L('gr.peopleKnownNote')), h('label', { class: 'field-inline' }, icon('search'), q), list);
         let timer = 0;
         const load = async () => {
           const got = await attempt(() => api.known(gid, q.value.trim()));
@@ -1481,7 +1481,7 @@ export default {
         const said = h('p', { class: 'gr-result', role: 'status' });
         const form = h('form', { class: 'grc-people-form' },
           h('p', { class: 'gr-faint' }, L('gr.byEmailNote')),
-          h('span', { class: 'grc-code-row' }, field, send), said);
+          h('span', { class: 'field-inline' }, icon('mail'), field, send), said);
         form.addEventListener('submit', async (e) => {
           e.preventDefault();
           const email = field.value.trim();

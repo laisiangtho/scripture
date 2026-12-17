@@ -863,8 +863,8 @@ body[data-phone] .ph-nav { z-index: 46; }
 body[data-phone] :is(button, [role="button"], .btn):is(:disabled, [aria-disabled="true"]) { opacity: .32; pointer-events: none; }
 
 /* ---- segmented choices: the thumb (shell/phone.js) -------------------------------- */
-body[data-phone] :is(.rp-seg, .ol-scope, .rf-tabs, .lib-seg).has-thumb { position: relative; }
-body[data-phone] :is(.rp-seg, .ol-scope, .rf-tabs, .lib-seg).has-thumb > :is(button, [role="tab"]) { position: relative; z-index: 1; background: none !important; box-shadow: none !important; }
+body[data-phone] :is(.rp-seg, .ol-scope, .rf-tabs, .lib-seg, .ph-bk-seg, .gr-seg, .wk-seg, .cw-seg).has-thumb { position: relative; }
+body[data-phone] :is(.rp-seg, .ol-scope, .rf-tabs, .lib-seg, .ph-bk-seg, .gr-seg, .wk-seg, .cw-seg).has-thumb > :is(button, [role="tab"]) { position: relative; z-index: 1; background: none !important; box-shadow: none !important; }
 body[data-phone] .ph-thumb {
   position: absolute; top: 0; left: 0; z-index: 0; pointer-events: none; border-radius: 8px;
   background: var(--bg-primary); box-shadow: 0 2px 6px rgba(10, 8, 20, .12), 0 0 0 .5px rgba(10, 8, 20, .05);
