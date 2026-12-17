@@ -175,6 +175,14 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   const sheetTrail = h('div', { class: 'ph-sheet-acts is-trail' }, sheetDone);
   const sheetHead = h('div', { class: 'ph-sheet-h' },
     sheetLead, h('div', { class: 'ph-sheet-name' }, sheetTitle, sheetSub), sheetTrail);
+  // A sheet's own controls under its head (the Books sheet's testaments and
+  // kinds): part of the head, never under it, and what the sheet holds
+  // starts below them.
+  const sheetTool = h('div', { class: 'ph-sheet-tool', hidden: true });
+  const sheetTop = h('div', { class: 'ph-sheet-top' }, null);
+  new ResizeObserver(() => {
+    sheetBody.style.paddingTop = sheetTool.hidden ? '' : `${sheetTop.offsetHeight + 6}px`;
+  }).observe(sheetTop);
   /**
    * An action in the sheet's head: a word, or an icon with its name for a
    * screen reader.
@@ -187,7 +195,8 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   }, act.icon ? icon(act.icon) : act.label);
   // The head floats over what the sheet holds, which scrolls on under it.
   const sheet = h('section', { class: 'ph-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'ph-sheet-title', tabindex: '-1' },
-    h('div', { class: 'ph-sheet-top' }, grab, sheetHead), sheetBody);
+    sheetTop, sheetBody);
+  sheetTop.append(grab, sheetHead, sheetTool);
   sheet.inert = true;
   // The second translation's sheet (the reading, upright): its heading, which
   // waits as a strip over the tab bar, and stands on the row's top edge once
@@ -814,11 +823,13 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
    * @param {Node[]} content
    * @param {{ tall?: boolean, closed?: (() => void) | null, sub?: string,
    *           lead?: { label: string, icon?: string, run: () => void }[],
-   *           actions?: { label: string, icon?: string, run: () => void, primary?: boolean }[] }} [options]
+   *           actions?: { label: string, icon?: string, run: () => void, primary?: boolean }[],
+   *           tool?: Node | null }} [options]
    *        `sub`: a line under the name; `lead`: actions at the start of the head;
-   *        `actions`: more at its end, after Done.
+   *        `actions`: more at its end, after Done; `tool`: the sheet's own
+   *        controls, held under the head.
    */
-  function openSheet(title, content, { tall = false, closed = null, sub = '', lead = [], actions = [] } = {}) {
+  function openSheet(title, content, { tall = false, closed = null, sub = '', lead = [], actions = [], tool = null } = {}) {
     if (sheetOpen()) onClose?.();
     else {
       opener = document.activeElement;
@@ -831,6 +842,9 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     sheetSub.hidden = !sub;
     fill(sheetLead, ...lead.map(headAction));
     fill(sheetTrail, sheetDone, ...actions.map(headAction));
+    fill(sheetTool, tool);
+    sheetTool.hidden = !tool;
+    sheetBody.style.paddingTop = tool ? `${sheetTop.offsetHeight + 6}px` : '';
     fill(sheetBody, ...content);
     sheetBody.scrollTop = 0;
     sheet.classList.remove('is-scrolled');
@@ -1119,6 +1133,39 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
 
     const seg = h('div', { class: 'ph-bk-seg', role: 'tablist', 'aria-label': L('mob.testaments') });
     const kinds = h('div', { class: 'ph-bk-kinds', role: 'list' });
+    // A finger slides the row by itself; a mouse (a desktop's phone view)
+    // drags it the same way, and a wheel turned over it moves it sideways.
+    {
+      let held = null;
+      kinds.addEventListener('pointerdown', (event) => {
+        if (event.pointerType === 'touch' || event.button !== 0) return;
+        held = { x: event.clientX, left: kinds.scrollLeft, moved: false, id: event.pointerId };
+      });
+      kinds.addEventListener('pointermove', (event) => {
+        if (!held || event.pointerId !== held.id) return;
+        const dx = event.clientX - held.x;
+        if (!held.moved && Math.abs(dx) < 5) return;
+        if (!held.moved) { held.moved = true; kinds.setPointerCapture(event.pointerId); kinds.classList.add('is-dragging'); }
+        kinds.scrollLeft = held.left - dx;
+      });
+      const drop = (event) => {
+        if (!held) return;
+        if (held.moved) {
+          // The press that ended a drag is not a press on a kind.
+          kinds.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); }, { capture: true, once: true });
+          setTimeout(() => kinds.classList.remove('is-dragging'), 0);
+        }
+        if (kinds.hasPointerCapture?.(event.pointerId)) kinds.releasePointerCapture(event.pointerId);
+        held = null;
+      };
+      kinds.addEventListener('pointerup', drop);
+      kinds.addEventListener('pointercancel', drop);
+      kinds.addEventListener('wheel', (event) => {
+        if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+        event.preventDefault();
+        kinds.scrollLeft += event.deltaY;
+      }, { passive: false });
+    }
     const bar = h('div', { class: 'ph-bk-bar' }, seg, kinds);
     const list = h('div', { class: 'ph-bk-list' });
 
@@ -1126,7 +1173,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     let jumping = 0;
     const go = (el) => {
       if (!el) return;
-      const by = el.getBoundingClientRect().top - bar.getBoundingClientRect().bottom - 4;
+      const by = el.getBoundingClientRect().top - bar.getBoundingClientRect().bottom - 8;
       clearTimeout(jumping);
       jumping = setTimeout(() => { jumping = 0; }, 700);
       sheetBody.scrollBy({ top: by, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
@@ -1196,19 +1243,19 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     const onScroll = () => { if (ticking) return; ticking = true; requestAnimationFrame(() => { ticking = false; follow(); }); };
     sheetBody.addEventListener('scroll', onScroll, { passive: true });
 
-    openSheet(L('mob.books'), [], {
+    openSheet(L('mob.books'), [list], {
       tall: true,
       sub: `${workspace.bookName(here.book)} ${workspace.number(here.chapter)}`,
+      tool: bar,
       closed: () => sheetBody.removeEventListener('scroll', onScroll),
     });
     paintBooks();
     paintBar();
-    fill(sheetBody, bar, list);
     // The book being read, just under the bar.
     const row = list.querySelector('.ph-book.is-open');
     if (row) {
       const gap = row.getBoundingClientRect().top - bar.getBoundingClientRect().bottom;
-      sheetBody.scrollTop += gap - 12;
+      sheetBody.scrollTop += gap - 44;
     }
   }
 

@@ -392,7 +392,7 @@ test('reading groups: start, invite, join, read and talk', { skip: !(await avail
 });
 
 test('reading groups on a phone: a tab of their own, one part at a time', { skip: !(await available()) }, async (t) => {
-  const app = await launch({ viewport: { width: 390, height: 844 }, phone: true });
+  const app = await launch({ viewport: { width: 390, height: 844 }, phone: true, colorScheme: 'light' });
   const { page } = app;
   const s = await site(page);
   t.after(() => app.close());

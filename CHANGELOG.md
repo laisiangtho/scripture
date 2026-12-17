@@ -274,8 +274,11 @@ first.
   in the middle with a line under it, Done and other actions at the end,
   each a quiet pill or circle centred on the name's line.
 - **The Books sheet**: Old and New Testament, a row of the kinds of book
-  (Law, History, Poetry…) that goes straight to each, and every book with
-  its number, 1 to 66, and its chapters; the book being read is marked.
+  (Law, History, Poetry…) that goes straight to each and slides by finger,
+  mouse or wheel, both held in the sheet's head; every book with its number,
+  1 to 66, and its chapters; the book being read is marked.
+- Groups on the phone draw to the screen's edges with no fade over their
+  heads or the composer; Find and Start are plain icons.
 - **Android and iOS apps** built and sent to the stores from the App workflow
   (Play internal testing, TestFlight), store listings kept in the repository.
 - A phone's own layout throughout: tab bar with the dock, large titles, sheets

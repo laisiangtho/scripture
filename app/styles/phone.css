@@ -225,10 +225,10 @@ body[data-phone] .ph-sheet.is-drag { transition: none; }
   -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), transparent); mask-image: linear-gradient(#000 calc(100% - 26px), transparent);
 }
 .ph-sheet.is-scrolled .ph-sheet-top::before { opacity: 1; }
-.ph-sheet-h { display: grid; grid-template-columns: minmax(64px, 1fr) minmax(0, auto) minmax(64px, 1fr); align-items: center; gap: 10px; min-height: 48px; padding: 0 14px 8px; touch-action: none; }
-.ph-sheet-name { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; }
-.ph-sheet-h h2 { margin: 0; max-width: 100%; font-size: 16px; font-weight: 600; letter-spacing: -.01em; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ph-sheet-sub { margin: 0; max-width: 100%; font-size: 12px; font-weight: 500; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-sheet-h { display: grid; grid-template-columns: minmax(64px, 1fr) minmax(0, auto) minmax(64px, 1fr); align-items: center; gap: 10px; min-height: 44px; padding: 0 14px 8px; touch-action: none; }
+.ph-sheet-name { display: flex; flex-direction: column; align-items: center; gap: 0; min-width: 0; }
+.ph-sheet-h h2 { margin: 0; max-width: 100%; font-size: 16px; font-weight: 600; line-height: 1.2; letter-spacing: -.01em; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-sheet-sub { margin: 0; max-width: 100%; font-size: 12px; font-weight: 500; line-height: 1.3; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ph-sheet-acts { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .ph-sheet-acts.is-lead { justify-content: flex-start; }
 .ph-sheet-acts.is-trail { justify-content: flex-start; flex-direction: row-reverse; }
@@ -1613,16 +1613,25 @@ body[data-phone] .ph-hint::before {
 body[data-phone] .doc-full.groups { position: absolute; inset: 0; }
 body[data-phone] .grc { padding-top: calc(var(--ph-top) + 38px + 8px); padding-bottom: calc(var(--ph-bottom) + 62px); box-sizing: border-box; background: var(--ph-ground); }
 body[data-phone] .grc-veil { top: calc(var(--ph-top) + 38px); }
-body[data-phone][data-phone-view="groups"] .grc { padding-top: calc(var(--ph-top) + 4px); padding-bottom: calc(var(--ph-bottom) + 84px); }
-body[data-phone][data-phone-view="groups"].grc-in .grc { padding-bottom: var(--ph-bottom); }
+/* Each part runs to the screen's edges in its own colour; the room for the
+   status bar and the tab bar is kept inside it, not as a band around it. */
+body[data-phone][data-phone-view="groups"] .grc { padding-top: 0; padding-bottom: 0; }
+body[data-phone][data-phone-view="groups"] .grc > .grc-list { box-sizing: border-box; padding-top: calc(var(--ph-top) + 4px); }
+/* A group's head and the reading's head take the status bar's room in their own colour. */
+body[data-phone][data-phone-view="groups"] .grc > :is(.grc-conv, .grc-side) > .grc-bar:first-child { box-sizing: content-box; padding-top: calc(var(--ph-top) + 4px); }
+body[data-phone][data-phone-view="groups"] .grc > .grc-list { padding-bottom: calc(var(--ph-bottom) + 84px); }
+body[data-phone][data-phone-view="groups"] .grc > :is(.grc-conv, .grc-side) { padding-bottom: var(--ph-bottom); }
 body[data-phone][data-phone-view="groups"] .grc-veil { top: var(--ph-top); }
 body[data-phone][data-phone-view="groups"].grc-in .ph-tabs { transform: translateY(calc(100% + 40px)); opacity: 0; pointer-events: none; }
 body[data-phone][data-phone-view="groups"] .grc-list-head { height: auto; min-height: 0; padding: 14px 16px 8px 20px; gap: 10px; border: 0; background: none; }
 body[data-phone][data-phone-view="groups"] .grc-list-head .grc-bar-title { font-size: 32px; font-weight: 800; letter-spacing: -.02em; }
 body[data-phone][data-phone-view="groups"] .grc-list-head .grc-bar-n { align-self: center; margin-top: 6px; }
-body[data-phone][data-phone-view="groups"] .grc-list-head .grc-tool { width: 38px; height: 38px; border-radius: 50%; background: color-mix(in srgb, var(--text-normal) 8%, transparent); color: var(--text-normal); }
-body[data-phone][data-phone-view="groups"] .grc-list-head .grc-tool:last-child { background: var(--accent); color: var(--text-on-accent); }
-body[data-phone][data-phone-view="groups"] .grc-list-head .grc-tool svg { width: 19px; height: 19px; }
+body[data-phone][data-phone-view="groups"] .grc-list-head .grc-tool { width: 40px; height: 40px; border-radius: 50%; background: none; color: var(--text-normal); }
+body[data-phone][data-phone-view="groups"] .grc-list-head .grc-tool:last-child { color: var(--accent-2); }
+body[data-phone][data-phone-view="groups"] .grc-list-head .grc-tool:active { background: var(--bg-hover); }
+body[data-phone][data-phone-view="groups"] .grc-list-head .grc-tool svg { width: 23px; height: 23px; }
+/* Groups draw their own heads and their own foot: no fade over either. */
+body[data-phone][data-phone-view="groups"] #app::before, body[data-phone][data-phone-view="groups"] #app::after { display: none; }
 body[data-phone][data-phone-view="groups"] .grc-head { min-height: 56px; padding: 4px 6px 6px; gap: 4px; }
 /* A group's one bar: Back, its mark, and its name over how many and today's reading. */
 body[data-phone][data-phone-view="groups"] .grc-head .grc-who { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 10px; row-gap: 1px; justify-items: start; align-items: center; text-align: start; height: auto; padding: 2px 8px 2px 2px; flex: 1 1 auto; }
@@ -1648,26 +1657,32 @@ body[data-phone][data-phone-view="groups"] .grc-rows .grc-row { padding: 11px 18
 .ph-tab { position: relative; }
 .ph-tab.has-dot::after { content: ""; position: absolute; top: 10px; left: calc(50% + 8px); width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--ph-ground); }
 
-/* Books: the testaments and the kinds of book over the list, held under the
-   sheet's head as it scrolls (a sticky box is held inside the sheet's
-   padding, which already makes room for the head); each book with its
-   number in the canon. */
-.ph-bk-bar {
-  position: sticky; top: -4px; z-index: 1; margin: -6px -10px 4px; padding: 6px 14px 10px;
-  background: var(--ph-ground);
-  -webkit-mask-image: linear-gradient(#000 calc(100% - 8px), transparent); mask-image: linear-gradient(#000 calc(100% - 8px), transparent);
-}
+/* A sheet's own controls, under its name in the head (openSheet's `tool`):
+   on the head's glass once what the sheet holds scrolls under it. */
+.ph-sheet-tool { padding: 0 14px 10px; touch-action: pan-x; }
+.ph-sheet-tool[hidden] { display: none; }
+/* Books: the testaments and the kinds of book in the head; each book with
+   its number in the canon. */
+.ph-bk-bar { display: flex; flex-direction: column; gap: 10px; }
 .ph-bk-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 3px; border-radius: 12px; background: color-mix(in srgb, var(--text-normal) 7%, transparent); }
 .ph-bk-seg button { height: 32px; border-radius: 9px; font-size: 14px; font-weight: 500; color: var(--text-muted); transition: background .2s, color .2s; }
-.ph-bk-seg button[aria-selected="true"] { background: color-mix(in srgb, var(--text-normal) 15%, var(--ph-ground)); color: var(--text-normal); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }
-.ph-bk-kinds { display: flex; gap: 6px; margin: 10px -14px 0; padding: 0 14px; overflow-x: auto; scrollbar-width: none; scroll-padding: 0 14px; }
+.ph-bk-seg button[aria-selected="true"] { background: var(--bg-primary); color: var(--text-normal); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12), 0 0 0 .5px rgba(0, 0, 0, .04); }
+html[data-theme="dark"] .ph-bk-seg button[aria-selected="true"] { background: color-mix(in srgb, var(--text-normal) 15%, var(--ph-ground)); box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+.ph-bk-kinds {
+  display: flex; gap: 6px; margin: 0 -14px; padding: 0 14px; overflow-x: auto; overscroll-behavior-x: contain;
+  scrollbar-width: none; scroll-padding: 0 14px; touch-action: pan-x; cursor: grab;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 22px), transparent);
+}
+.ph-bk-kinds.is-dragging { cursor: grabbing; }
+.ph-bk-kinds.is-dragging button { pointer-events: none; }
 .ph-bk-kinds::-webkit-scrollbar { display: none; }
 .ph-bk-kinds button { flex: none; height: 30px; padding: 0 13px; border-radius: 15px; font-size: 13.5px; font-weight: 500; color: var(--text-muted); background: color-mix(in srgb, var(--text-normal) 6%, transparent); transition: background .2s, color .2s; }
 .ph-bk-kinds button[aria-pressed="true"] { background: var(--text-normal); color: var(--ph-ground); font-weight: 600; }
 .ph-bk-sec { display: flex; flex-direction: column; gap: 2px; margin: 22px 6px 8px; }
 .ph-bk-sec b { margin-bottom: 8px; font-size: 22px; font-weight: 700; letter-spacing: -.015em; color: var(--text-normal); }
 .ph-bk-sec span { font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text-muted); }
-.ph-bk-list > .ph-bk-sec:first-child { margin-top: 6px; }
+.ph-bk-list > .ph-bk-sec:first-child { margin-top: 2px; }
 .ph-bk-books .ph-row { min-height: 50px; padding: 11px 16px 11px 10px; gap: 10px; }
 .ph-bk-n { flex: 0 0 26px; text-align: end; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-faint); }
 .ph-bk-books .ph-row-v { font-size: 13.5px; color: var(--text-faint); }
