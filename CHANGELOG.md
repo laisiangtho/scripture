@@ -2,8 +2,11 @@
 
 Lai Siangtho is a Bible reader and study workspace for the web (an installable
 PWA at laisiangtho.github.io), the desktop (Windows, macOS, Linux) and phones
-(Android, iOS), built from one codebase. Versions are dates: `26.09.30.3` is the third build of
-30 September 2026. Every release on GitHub is tagged `v` plus that version.
+(Android, iOS), and a website at laisiangtho.com, built from one codebase.
+Versions are a date and a build number: `26.12.17.231` is build 231, made on
+17 December 2026 (`package.json` keeps it as `26.12.17+231`). The build number
+is one counter for every platform and only goes up; the stores read it as the
+build. Every release on GitHub is tagged `v` plus that version.
 
 The first part lists what the application does. The second lists each release,
 newest first.
@@ -129,11 +132,46 @@ newest first.
   and Linux the window buttons are drawn in the band's colours; on macOS the
   traffic lights sit inset in it. The empty end of the tab strip is the handle
   to move the window.
-- Installers that need nothing else installed: Windows installer and portable
-  executable; macOS disk image and zip for Apple silicon and Intel; Linux
-  AppImage (no libfuse needed), `.deb`, `.rpm` and `.tar.gz`. Software centres
-  list the app, so it uninstalls like any other.
-- Update check against GitHub releases, once a day and on request.
+- Built with Tauri: the system's own webview, so the installers are a few
+  megabytes. Windows installer; macOS disk image for Apple silicon and Intel;
+  Linux AppImage, `.deb` and `.rpm`. Software centres list the app, so it
+  uninstalls like any other.
+- Updates itself: a signed update is checked, installed and the app started
+  again (Windows, macOS, AppImage); a `.deb` or `.rpm` is left to the system's
+  package manager.
+
+### Phones
+
+- Android and iOS apps from the same build, for Google Play and the App Store.
+- A phone's own layout: a tab bar, large titles, sheets that follow the
+  finger, pages turned and taken back by a swipe, Search and the Library as
+  whole pages, two translations side by side when the phone is on its side,
+  text size by pinching.
+
+### Accounts and the website
+
+- laisiangtho.com, served by a Cloudflare Worker (beta.laisiangtho.com from
+  the `dev` branch), with privacy and contact pages.
+- Sign in with Google, GitHub or Apple; the apps sign in by a code approved on
+  the website. An account can be deleted, in the app or on the site.
+- Workspace for owners and admins: Members, Inbox, Overview of the app's use
+  (counted in Cloudflare Analytics Engine, no Google Analytics), Groups,
+  Corrections and site settings.
+- Test accounts for trying the site at every level, and invites by email or
+  link.
+
+### Reading together
+
+- Reading groups: a conversation around a reading plan, with today's reading
+  at its top and the text beside the chat; prayer requests; open groups that
+  can be found, private ones by invite; Report and Hide.
+- Inviting: a join code to read out (`KX7M-4QPA`), the share sheet, a QR code,
+  people already known from other groups, or an email address; nobody joins
+  without saying yes.
+- Corrections to a translation suggested from a verse and answered by the
+  site; accepted ones go to the translation's source.
+- Notifications with a bell, Web Push to browsers, and a daily reading
+  reminder.
 
 ### Web
 
@@ -155,6 +193,81 @@ newest first.
 ## Releases
 
 ### Unreleased
+
+Everything since 26.10.18.1, built and tried on beta; not yet released. Newest
+first.
+
+#### Reading groups (behind the site switch `groups.enabled`)
+
+- **Inviting people:** from a group's info, *Invite people* asks people the
+  leader already shares another group with, by name and the groups in common,
+  or an email address typed whole. Nobody's address is shown to a leader, and
+  the answer is the same whether an address belongs to a member or not. The
+  one asked sees the invite above their groups and in notifications, with
+  *Join the group* and *No thanks*; an emailed link lets someone new sign up
+  even with sign-ups closed. At most 40 invites a day, 15 by email.
+- **Join codes:** eight capitals and digits, shown as `KX7M-4QPA`, typed in
+  *Find a group* in any case; *New code* makes another. *Share* through the
+  phone's share sheet, a *QR code* to scan from the screen or save as an image
+  to print, and *Copy*.
+- **Notifications:** a list with a bell (answers, prayers, asking to join, let
+  in, invited, corrections answered, a group listed or paused), Web Push to
+  browsers, and a daily reading reminder at the reader's hour.
+- **Corrections to the texts:** suggested from a verse's menu, answered in the
+  Workspace with a note the reader sees in Account, and exported for the
+  translation's source. A correction never changes the text in the app.
+- **Open groups:** *Private*, *Asks to join* or *Anyone can join*; open ones
+  appear in *Find a group* once the site has looked at them (Workspace ›
+  Groups), with reports passed on there.
+- **Prayer requests:** *I'll pray* and *I prayed* with a count, answered by the
+  one who asked; for the leaders only, or without a name, as the group allows.
+- **The group as a conversation:** today's reading at the top with the week
+  around it, the text beside the chat, a pinned verse or message, *What stood
+  out* from a verse, reactions and answers, and *Today* across every group.
+  Marks drawn from each group's name; the columns resize by dragging.
+
+#### Accounts, the website and the Workspace
+
+- **Test accounts:** owners and admins mark an account as a test one, and on
+  beta add test people and sign in as them, with the way back on the account
+  button (in the apps too). Test accounts are left out of counts and *Find a
+  group*, and removed together.
+- **Invites to the site** by email (Cloudflare Email Service) or a link, at a
+  member's or an admin's level.
+- **Overview of the app's use** counted by the app itself in Cloudflare
+  Analytics Engine: readers, reading time, devices, cities, a live view; owners
+  choose what is counted, each admin arranges the Overview. Google Analytics is
+  gone.
+- **Members** in one line each, last seen by use, apps by kind, actions in a
+  menu; the **Inbox** of messages from the contact page.
+- **Sign in** with Google, GitHub or Apple on laisiangtho.com; the apps sign in
+  by a code approved on the website. Delete the account in the app or on the
+  site. Privacy and contact pages.
+- **The website** is a Cloudflare Worker: beta.laisiangtho.com follows `dev`,
+  laisiangtho.com stays on the old site until it is ready.
+
+#### Reading
+
+- **Highlight colours with names**, the same on every device; ink stays on its
+  verse.
+- **Read aloud** lights the verse being read, shows a player, and goes on into
+  the next chapter; says when it cannot read the text on screen; voices
+  filtered by language.
+- The verse menu on the right mouse button; tabs keep their own chapters.
+- Reading text from 10 to 96 px.
+- The window's bar takes the frame's colour, following the theme.
+
+#### Phones
+
+- **Android and iOS apps** built and sent to the stores from the App workflow
+  (Play internal testing, TestFlight), store listings kept in the repository.
+- A phone's own layout throughout: tab bar with the dock, large titles, sheets
+  that follow the finger, Back that slides the page away, Search and the
+  Library redesigned as whole pages, two translations side by side on its
+  side, text size by pinching, the board, graph, card studio and projects as
+  places to work.
+
+#### Desktop
 
 - **The app is now built with Tauri instead of Electron**, and the same build
   makes Android and iOS apps. The app shows the same page in the system's own
