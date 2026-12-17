@@ -1186,11 +1186,10 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     };
     const onScrollEnd = () => { if (jumping) landed(); };
     sheetBody.addEventListener('scrollend', onScrollEnd);
-    // The bar's buttons are made once (the kinds again only when the
-    // testament shown changes) and otherwise only marked: the testaments'
-    // thumb slides from one to the other, and nothing is drawn anew while the
-    // list moves.
-    let kindsOf = null;
+    // The bar's buttons are made once and otherwise only marked: the
+    // testaments' thumb slides from one to the other, and nothing is drawn
+    // anew while the list moves. The row of kinds holds every kind of both
+    // testaments, as the list does; a kind pressed brings its testament along.
     const paintBar = () => {
       if (!seg.childElementCount) {
         fill(seg, testaments.map((t) => h('button', {
@@ -1201,17 +1200,19 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
             go(list.querySelector(`.ph-bk-sec[data-testament="${t.id}"]`));
           },
         }, workspace.testamentName(t.id))));
+        fill(kinds, ...testaments.flatMap((t, i) => [
+          i ? h('span', { class: 'ph-bk-kinds-div', 'aria-hidden': 'true' }) : null,
+          ...sectionsOf(t.id).map((sec) => h('button', {
+            type: 'button', role: 'listitem', dataset: { section: sec.id, testament: t.id },
+            onclick: () => {
+              kind = sec.id; shown = t.id; paintBar();
+              go(list.querySelector(`.ph-bk-sec[data-section="${sec.id}"]`));
+            },
+          }, short(sec.name))),
+        ]));
       }
       for (const b of seg.querySelectorAll('button')) b.setAttribute('aria-selected', String(Number(b.dataset.testament) === shown));
-      if (kindsOf !== shown) {
-        kindsOf = shown;
-        fill(kinds, sectionsOf(shown).map((sec) => h('button', {
-          type: 'button', role: 'listitem', dataset: { section: sec.id },
-          onclick: () => { kind = sec.id; paintBar(); go(list.querySelector(`.ph-bk-sec[data-section="${sec.id}"]`)); },
-        }, short(sec.name))));
-        kinds.scrollLeft = 0;
-      }
-      for (const b of kinds.querySelectorAll('button')) b.setAttribute('aria-pressed', String(Number(b.dataset.section) === kind));
+      for (const b of kinds.querySelectorAll('button')) b.setAttribute('aria-pressed', String(Number(b.dataset.section) === kind && Number(b.dataset.testament) === shown));
       // The kind shown kept in view along its row (by the row alone: the list is not moved).
       const on = kinds.querySelector('[aria-pressed="true"]');
       if (on) {

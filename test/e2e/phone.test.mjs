@@ -101,6 +101,10 @@ test('the phone shell', options, async (t) => {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await page.waitForFunction(() => document.querySelector('.ph-bk-kinds').scrollLeft > 20);
     }
+    // Every kind of both testaments is in the row; one of the other testament brings it along.
+    assert.equal(await page.locator('.ph-bk-kinds button').count(), 11);
+    await page.locator('.ph-bk-kinds button', { hasText: 'Gospels' }).click();
+    await page.waitForFunction(() => document.querySelector('.ph-bk-seg [aria-selected="true"]')?.dataset.testament === '2');
     // A kind pressed takes the list to it.
     await page.locator('.ph-bk-kinds button', { hasText: 'Poetry' }).click();
     await page.waitForFunction(() => {

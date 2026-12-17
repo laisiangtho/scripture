@@ -1678,6 +1678,7 @@ html[data-theme="dark"] .ph-bk-seg button[aria-selected="true"] { background: co
 .ph-bk-kinds.is-dragging button { pointer-events: none; }
 .ph-bk-kinds::-webkit-scrollbar { display: none; }
 .ph-bk-kinds button { flex: none; height: 30px; padding: 0 13px; border-radius: 15px; font-size: 13.5px; font-weight: 500; color: var(--text-muted); background: color-mix(in srgb, var(--text-normal) 6%, transparent); transition: background .2s, color .2s; }
+.ph-bk-kinds-div { flex: none; align-self: center; width: 1px; height: 16px; margin: 0 4px; background: color-mix(in srgb, var(--text-normal) 16%, transparent); }
 .ph-bk-kinds button[aria-pressed="true"] { background: var(--text-normal); color: var(--ph-ground); font-weight: 600; }
 .ph-bk-sec { display: flex; flex-direction: column; gap: 2px; margin: 22px 6px 8px; }
 .ph-bk-sec b { margin-bottom: 8px; font-size: 22px; font-weight: 700; letter-spacing: -.015em; color: var(--text-normal); }
