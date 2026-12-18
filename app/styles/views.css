@@ -3035,7 +3035,7 @@ body[data-phone] .grc-grip { display: none; }
 .grc-chapters button[aria-pressed="true"] { background: var(--accent); color: #fff; font-weight: 700; }
 .grc-span { display: flex; align-items: center; gap: 8px; }
 .grc-span[hidden] { display: none; }
-.groups .grc-span input { width: 80px; }
+:is(.groups, .grc-dialog) .grc-span input { width: 80px; }
 .grc-fills { display: flex; flex-wrap: wrap; gap: 6px; }
 .grc-readings { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 46vh; overflow-y: auto; }
 .grc-readings:empty, .grc-dialog > .gr-faint:empty { display: none; }
@@ -3071,12 +3071,13 @@ body[data-phone] .grc-grip { display: none; }
 .gr-report { padding: 10px; border-radius: 10px; background: color-mix(in srgb, var(--c-red, #e5484d) 8%, var(--bg-secondary)); }
 .gr-report p { margin: 0 0 6px; }
 .acct-avatar.tiny { width: 24px; height: 24px; font-size: 10.5px; }
-.groups input[type="text"], .groups input[type="date"], .groups input[type="number"], .groups textarea, .groups select {
+/* A dialog on a phone is the shell's sheet, outside the page: the same fields there. */
+:is(.groups, .grc-dialog) :is(input[type="text"], input[type="date"], input[type="number"], textarea, select) {
   font: 400 16px/1.5 var(--font-ui); color: var(--text-normal); padding: 9px 12px; border: 1px solid var(--border);
   border-radius: 12px; background: var(--bg-primary); box-sizing: border-box; width: 100%; color-scheme: light dark;
 }
-.groups textarea { resize: vertical; }
-.groups input:focus, .groups textarea:focus, .groups select:focus { outline: none; border-color: var(--accent-line); }
+:is(.groups, .grc-dialog) textarea { resize: vertical; }
+:is(.groups, .grc-dialog) :is(input, textarea, select):focus { outline: none; border-color: var(--accent-line); }
 /* On a phone, opened as a page, the bar above carries the page's name (as
    the Groups tab, the list has its own: phone.css). */
 body[data-phone]:not([data-phone-view="groups"]) .grc-list-head .grc-bar-title, body[data-phone]:not([data-phone-view="groups"]) .grc-list-head .grc-bar-n { display: none; }

@@ -550,7 +550,7 @@ export default {
     function drawConv() {
       const g = open.group;
       const head = h('header', { class: 'grc-bar grc-head' },
-        narrow ? h('button', { type: 'button', class: 'grc-tool', 'aria-label': L('doc.groups'), onclick: () => { open = null; side = null; clearInterval(poller); drawList(); drawNoGroup(); } }, icon('chev-back')) : null,
+        narrow ? h('button', { type: 'button', class: 'grc-tool is-back', 'aria-label': L('doc.groups'), onclick: () => { open = null; side = null; clearInterval(poller); drawList(); drawNoGroup(); } }, icon('chev-back')) : null,
         h('button', { type: 'button', class: 'grc-who', onclick: () => toggleSide('info') },
           mark(g.name, 'small'),
           h('b', {}, g.name),
@@ -1067,7 +1067,7 @@ export default {
 
     function sideHead(title, sub) {
       return h('header', { class: 'grc-bar grc-side-head' },
-        narrow ? h('button', { type: 'button', class: 'grc-tool', 'aria-label': L('cmd.close'), onclick: () => toggleSide(side) }, icon('chev-back')) : null,
+        narrow ? h('button', { type: 'button', class: 'grc-tool is-back', 'aria-label': L('mob.back'), onclick: () => toggleSide(side) }, icon('chev-back')) : null,
         h('b', { class: 'grc-bar-title' }, title),
         sub ? h('small', { class: 'grc-bar-sub' }, sub) : null,
         h('span', { class: 'spacer' }),
@@ -1436,11 +1436,13 @@ export default {
       let tab = 'known';
       const tabs = h('div', { class: 'gr-seg', role: 'tablist' });
       const body = h('div', { class: 'grc-people-body' });
-      const close = h('button', { type: 'button', class: 'btn' }, L('gr.done'));
+      const close = h('button', { type: 'button', class: 'btn is-dismiss' }, L('gr.done'));
       const d = dialog('grc-people', L('gr.invitePeopleDo'),
         h('header', { class: 'grc-dialog-head' }, h('h2', {}, L('gr.inviteTo', { name }))),
         tabs, body, h('div', { class: 'gr-actions' }, close));
-      close.addEventListener('click', () => { d.close(); drawInfo(); });
+      // Put away by its Done or the sheet's: the info shows who was asked.
+      d.onclose = () => { if (side === 'info') drawInfo(); };
+      close.addEventListener('click', () => d.close());
       const paint = () => {
         fill(tabs, [['known', L('gr.peopleKnown')], ['email', L('gr.byEmail')]].map(([id, label]) => h('button', {
           type: 'button', role: 'tab', 'aria-selected': String(tab === id), 'aria-pressed': String(tab === id),
@@ -1558,7 +1560,7 @@ export default {
           shell.notify(L('msg.saved', { name: file }));
         }, 'image/png');
       });
-      const done = h('button', { type: 'button', class: 'btn primary' }, L('gr.done'));
+      const done = h('button', { type: 'button', class: 'btn primary is-dismiss' }, L('gr.done'));
       const d = dialog('is-small grc-qr', L('gr.qr'),
         h('h2', {}, name),
         h('p', { class: 'gr-faint' }, L('gr.qrLede')),
@@ -1686,15 +1688,66 @@ export default {
 
     // ------------------------------------------------------------ dialogs, drawn over the page
 
+    /**
+     * A dialog: a box over the page, or on a phone the shell's sheet, with
+     * its head (the title in the middle, Done at the side) in place of the
+     * box's own heading and Cancel. A dialog opened from another stands in
+     * front of it, and the one under comes back when it is put away.
+     * @returns {{ box: HTMLElement, close(): void, onclose: null | (() => void) }}
+     */
     function dialog(className, label, ...content) {
       const box = h('div', { class: `grc-dialog ${className}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': label }, ...content);
+      if (shell.phone?.on) return sheetDialog(box, className, label);
       const veil = h('div', { class: 'grc-veil' }, box);
-      const close = () => { veil.remove(); document.removeEventListener('keydown', onKey, true); };
-      const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
-      veil.addEventListener('pointerdown', (e) => { if (e.target === veil) close(); });
+      const d = {
+        box,
+        onclose: null,
+        close: () => { veil.remove(); document.removeEventListener('keydown', onKey, true); d.onclose?.(); },
+      };
+      const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); d.close(); } };
+      veil.addEventListener('pointerdown', (e) => { if (e.target === veil) d.close(); });
       document.addEventListener('keydown', onKey, true);
       root.append(veil);
-      return { box, close };
+      return d;
+    }
+
+    /** The dialogs open as the phone's sheet, the last in front. */
+    const sheets = [];
+
+    function sheetDialog(box, className, label) {
+      box.removeAttribute('role');
+      box.removeAttribute('aria-modal');
+      box.classList.add('is-sheet');
+      // The box's heading is the sheet's title.
+      const heading = box.querySelector('h2');
+      const title = heading?.textContent || label;
+      if (heading) heading.hidden = true;
+      const tall = /\b(is-picker|grc-people|is-readings)\b/.test(className);
+      const d = { box, onclose: null, shut: false, covered: false };
+      const show = (one) => shell.phone.openSheet(one.title, [one.box], { tall: one.tall, closed: () => gone(one) });
+      Object.assign(d, { title, tall });
+      function gone(one) {
+        // Another dialog came in front of it: it waits underneath.
+        if (one.covered) return;
+        one.shut = true;
+        sheets.splice(sheets.indexOf(one), 1);
+        one.onclose?.();
+        const under = sheets.at(-1);
+        if (under) setTimeout(() => { if (!under.shut && sheets.at(-1) === under) { under.covered = false; show(under); } }, 0);
+      }
+      d.close = () => {
+        if (d.shut) return;
+        if (sheets.at(-1) === d) { shell.phone.closeSheet(); return; }
+        // Put away from underneath (a step finished in front of it).
+        d.shut = true;
+        sheets.splice(sheets.indexOf(d), 1);
+        d.onclose?.();
+      };
+      const front = sheets.at(-1);
+      if (front) front.covered = true;
+      sheets.push(d);
+      show(d);
+      return d;
     }
 
     function newGroup() {
@@ -1703,7 +1756,7 @@ export default {
       const result = h('p', { class: 'gr-result', role: 'alert' });
       const create = h('button', { type: 'submit', class: 'btn primary' }, L('gr.create'));
       const form = h('form', { class: 'grc-form' }, h('h2', {}, L('gr.newGroup')), name, about, h('small', { class: 'gr-faint' }, L('gr.privateNote')), result,
-        h('div', { class: 'gr-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => d.close() }, L('cmd.cancel')), create));
+        h('div', { class: 'gr-actions' }, h('button', { type: 'button', class: 'btn is-dismiss', onclick: () => d.close() }, L('cmd.cancel')), create));
       const d = dialog('is-small', L('gr.newGroup'), form);
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -1766,7 +1819,7 @@ export default {
         d.close(); done(r);
       });
       const d = dialog('is-picker', title, h('h2', {}, title), typed, bookSel, h('span', { class: 'gr-label' }, L('gr.chapter')), chapters, whole, span,
-        h('div', { class: 'gr-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => d.close() }, L('cmd.cancel')), add));
+        h('div', { class: 'gr-actions' }, h('button', { type: 'button', class: 'btn is-dismiss', onclick: () => d.close() }, L('cmd.cancel')), add));
       draw();
       requestAnimationFrame(() => typed.focus());
     }
@@ -1838,7 +1891,7 @@ export default {
         const sel = h('select', {}, category.books.map((b) => h('option', { value: b.id }, shell.workspace.bookName(b.id))));
         const go = h('button', { type: 'button', class: 'btn primary' }, L('gr.add'));
         const inner = dialog('is-small', L('gr.bookADay'), h('h2', {}, L('gr.bookADay')), sel, h('p', { class: 'gr-faint' }, L('gr.bookADayNote')),
-          h('div', { class: 'gr-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => inner.close() }, L('cmd.cancel')), go));
+          h('div', { class: 'gr-actions' }, h('button', { type: 'button', class: 'btn is-dismiss', onclick: () => inner.close() }, L('cmd.cancel')), go));
         go.addEventListener('click', () => {
           const b = category.books.find((x) => x.id === Number(sel.value));
           ready = null;
@@ -1869,7 +1922,7 @@ export default {
         h('div', { class: 'gr-field' }, h('span', {}, L('gr.readingDays')), restRow, h('small', { class: 'gr-faint' }, L('gr.restNote'))));
       const d = dialog('is-readings', L('gr.whatReads', { name: open.group.name }),
         h('header', { class: 'grc-dialog-head' }, h('h2', {}, L('gr.whatReads', { name: open.group.name })),
-          h('span', { class: 'gr-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => d.close() }, L('cmd.cancel')), save)),
+          h('span', { class: 'gr-actions' }, h('button', { type: 'button', class: 'btn is-dismiss', onclick: () => d.close() }, L('cmd.cancel')), save)),
         fills, note, listEl2, more);
       draw();
     }

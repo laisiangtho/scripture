@@ -280,6 +280,12 @@ first.
 
 #### Phones
 
+- **Groups fit the phone**: choosing a passage, inviting people, the join
+  code, a new group and the readings open as the phone's own sheet, with its
+  title and Done, not as boxes over the page; with the keyboard up the
+  conversation stands above it and still scrolls; the group's info has a
+  Back that can be reached under the status bar, and Back looks and sits as
+  it does everywhere else; Android's Back steps back within a group.
 - **New icons for Read and Groups**: a book with a page turning, and three
   people gathered round an open book; the tab bar's icons all drawn in the
   same fine line.

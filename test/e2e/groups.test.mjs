@@ -447,6 +447,22 @@ test('reading groups on a phone: a tab of their own, one part at a time', { skip
   await shot(page, 'groups-phone-read');
   await page.locator('.grc-side-head .grc-tool').tap();
   await page.locator('.grc-conv').waitFor();
+  // A dialog is the phone's own sheet: its head has the title and Done, no box over the page.
+  await page.locator('.grc-plus').tap();
+  await page.locator('.ph-sheet .menu-item', { hasText: 'Choose a passage' }).tap();
+  await page.locator('.ph-sheet .grc-dialog.is-sheet.is-picker').waitFor();
+  assert.match(await page.locator('.ph-sheet-name').innerText(), /Choose a passage/);
+  assert.equal(await page.locator('.grc-veil').count(), 0);
+  assert.equal(await page.locator('.ph-sheet .grc-dialog .is-dismiss').isVisible(), false, 'Cancel is the sheet\'s Done');
+  await shot(page, 'groups-phone-pick');
+  await page.locator('.ph-sheet .grc-dialog .btn.primary').tap();
+  // Chosen: the sheet goes (with no translation here, nothing is quoted).
+  await page.waitForFunction(() => !document.querySelector('.ph-sheet.is-on'));
+  // The info, and back from it by its own round Back.
+  await page.locator('.grc-head .grc-who').tap();
+  await page.locator('.grc-info').waitFor();
+  await page.locator('.grc-side-head .grc-tool.is-back').tap();
+  await page.locator('.grc-conv').waitFor();
   await page.locator('.grc-head .grc-tool').first().tap();
   await page.locator('.grc-list .grc-row').waitFor();
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.ph-tabs')).opacity === '1', null, { timeout: 3000 });

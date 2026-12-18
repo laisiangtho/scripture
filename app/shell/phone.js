@@ -397,6 +397,11 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     const now = view();
     if (now === 'read') return false;
     if (now === 'search' || now === 'library') { go('read'); return true; }
+    // In a group: a step back within it (the info, then the conversation, then the list).
+    if (now === 'groups') {
+      const step = [...document.querySelectorAll('.grc .grc-tool.is-back')].find((b) => b.offsetParent !== null);
+      if (step) { step.click(); return true; }
+    }
     back();
     return true;
   }
@@ -1931,7 +1936,15 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   // top of it, not under it.
   const vv = window.visualViewport;
   if (vv) {
-    const kb = () => body.style.setProperty('--ph-kb', `${Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop))}px`);
+    // --ph-kb: how much of the foot the keyboard covers; --ph-vv-top: how far
+    // the system has scrolled the page up to show what is typed in (iOS),
+    // so a page that fills the screen can keep its head in sight.
+    const kb = () => {
+      const covered = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      body.style.setProperty('--ph-kb', `${covered}px`);
+      body.style.setProperty('--ph-vv-top', `${Math.max(0, Math.round(vv.offsetTop))}px`);
+      body.classList.toggle('ph-kb-up', covered > 80);
+    };
     vv.addEventListener('resize', kb);
     vv.addEventListener('scroll', kb);
     kb();

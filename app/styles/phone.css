@@ -1630,6 +1630,31 @@ body[data-phone][data-phone-view="groups"] .grc-list-head .grc-tool { width: 40p
 body[data-phone][data-phone-view="groups"] .grc-list-head .grc-tool:last-child { color: var(--accent-2); }
 body[data-phone][data-phone-view="groups"] .grc-list-head .grc-tool:active { background: var(--bg-hover); }
 body[data-phone][data-phone-view="groups"] .grc-list-head .grc-tool svg { width: 23px; height: 23px; }
+/* With the keyboard up, the group stands above it, its head in sight and its
+   conversation scrolling in what is left (--ph-kb, --ph-vv-top: phone.js). */
+body[data-phone][data-phone-view="groups"] .doc-full.groups { top: var(--ph-vv-top, 0px); bottom: var(--ph-kb, 0px); }
+body[data-phone][data-phone-view="groups"].ph-kb-up .grc > :is(.grc-conv, .grc-side) { padding-bottom: 0; }
+/* Back, as everywhere on the phone: a round button of its own at the head's start. */
+body[data-phone][data-phone-view="groups"] .grc-tool.is-back {
+  flex: none; width: 38px; height: 38px; border-radius: 99px; color: var(--text-normal);
+  background: var(--ph-glass); border: .5px solid color-mix(in srgb, var(--border) 70%, transparent); box-shadow: 0 1px 2px rgba(10, 8, 20, .05);
+}
+body[data-phone][data-phone-view="groups"] .grc-tool.is-back svg { width: 22px; height: 22px; transform: translateX(-1px); }
+[dir="rtl"] body[data-phone] .grc-tool.is-back svg { transform: scaleX(-1); }
+/* The info and the reading beside a group: their head under the status bar's
+   room, kept at the top while what is under it scrolls; the title centred. */
+body[data-phone][data-phone-view="groups"] .grc-side .grc-side-head {
+  position: sticky; top: 0; z-index: 3; box-sizing: content-box; padding: calc(var(--ph-top) + 4px) 8px 6px; min-height: 44px; gap: 8px;
+}
+body[data-phone][data-phone-view="groups"] .grc-side-head .grc-bar-title { flex: 1 1 auto; min-width: 0; text-align: center; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body[data-phone][data-phone-view="groups"] .grc-side-head .spacer { flex: 0 0 38px; }
+/* A dialog as the phone's sheet: the sheet's head holds its title and Done,
+   so the box's own heading and Cancel step aside; what it does stays. */
+.grc-dialog.is-sheet { width: auto; min-height: 0; max-height: none; overflow: visible; padding: 4px 16px 18px; border-radius: 0; background: none; box-shadow: none; }
+.grc-dialog.is-sheet .is-dismiss { display: none; }
+.grc-dialog.is-sheet .gr-actions:not(:has(> :not(.is-dismiss))) { display: none; }
+.grc-dialog.is-sheet .gr-actions > .btn.primary { flex: 1 1 auto; justify-content: center; min-height: 44px; border-radius: 12px; }
+.grc-dialog.is-sheet .grc-dialog-head:not(:has(> :not([hidden]))) { display: none; }
 /* Groups draw their own heads and their own foot: no fade over either. */
 body[data-phone][data-phone-view="groups"] #app::before, body[data-phone][data-phone-view="groups"] #app::after { display: none; }
 body[data-phone][data-phone-view="groups"] .grc-head { min-height: 56px; padding: 4px 6px 6px; gap: 4px; }
