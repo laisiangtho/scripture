@@ -249,8 +249,11 @@ test('the Workspace on a phone, for an admin', { skip: !(await available()) }, a
     await page.locator('.wk-msg-actions .btn.primary').tap();
     await page.waitForFunction(() => document.querySelectorAll('.wk-msg').length === 1);
     assert.equal(state.marks.at(-1).answer, 'Fixed in the next build.');
-    await page.locator('.wk-back').tap();
-    assert.equal(await page.locator('.wk-list-col').isVisible(), true, 'back to the list');
+    // Back is the page's, where every page has it: the message first, the list stays.
+    assert.equal(await page.locator('.wk-back').isVisible(), false, 'no Back of its own');
+    await page.locator('.ph-nav .ph-back').tap();
+    await page.locator('.wk-list-col').waitFor();
+    assert.equal(await page.evaluate(() => document.body.dataset.phoneView), 'page', 'still the Inbox');
   });
 
   await t.test('a visitor is answered by email, to the address left', async () => {

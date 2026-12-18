@@ -173,7 +173,7 @@ export default {
           start();
           const off = account.onChange(() => start());
           const offWidths = state.subscribe(widths);
-          return () => { off(); offWidths(); stop(); page = null; document.body.classList.remove('grc-in'); };
+          return () => { off(); offWidths(); stop(); page = null; document.body.classList.remove('grc-in'); shell.phone?.head?.(null); };
         },
       });
       registry.command({
@@ -231,6 +231,56 @@ export default {
       // One part at a time and in a group (or finding one): the phone's tab
       // bar steps aside for the composer, as in any messaging app (phone.css).
       document.body.classList.toggle('grc-in', Boolean(page) && narrow && root.dataset.show !== 'list');
+      phoneHead();
+    }
+
+    /** What the reading beside the chat is called, for the phone's bar. */
+    let sideTitle = null;
+    /** Groups whose conversation has been longer than the screen: their name stays in the bar. */
+    const longChats = new Set();
+
+    /** Out of the open group's conversation, back to the list (not closing the group: closeGroup). */
+    function leaveConversation() { open = null; side = null; clearInterval(poller); drawList(); drawNoGroup(); }
+    function stopFinding() { finding = false; drawList(); drawNoGroup(); }
+
+    /**
+     * On a phone the bar at the top is the shell's, the same as every
+     * page's (shell/phone.js `head`): this says what it holds for the part
+     * on show. The parts' own heads are the desktop's.
+     */
+    function phoneHead() {
+      if (!shell.phone?.head) return;
+      if (!page || !shell.phone.on || !narrow) { shell.phone.head(null); return; }
+      const show = root.dataset.show;
+      const find = (selector) => root.querySelector(selector);
+      if (finding) {
+        shell.phone.head({ title: L('gr.find'), back: stopFinding, scroller: find('.grc-find') });
+      } else if (show === 'list') {
+        shell.phone.head({
+          title: L('doc.groups'), count: mine.length ? String(mine.length) : '', scroller: find('.grc-rows'),
+          trail: [
+            { icon: 'search', label: L('gr.codeOrFind'), run: () => findGroups() },
+            ...(canStart ? [{ icon: 'plus', label: L('gr.newGroup'), run: () => newGroup() }] : []),
+          ],
+        });
+      } else if (show === 'side' && side === 'info' && open) {
+        shell.phone.head({ title: open.group.name, back: () => toggleSide('info'), scroller: find('.grc-info') });
+      } else if (show === 'side' && open) {
+        shell.phone.head({ title: sideTitle?.title ?? L('gr.read'), sub: sideTitle?.sub ?? '', back: () => toggleSide(side), scroller: find('.grc-passage') });
+      } else if (open) {
+        const g = open.group;
+        // A conversation opens at its newest: once it is longer than the
+        // screen, its name is in the bar from the start (and stays there).
+        const msgs = find('.grc-msgs');
+        if (msgs && msgs.scrollHeight > msgs.clientHeight + 4) longChats.add(g.id);
+        shell.phone.head({
+          title: g.name, sub: `${L('gr.nPeople', { n: open.people.length })} · ${todayLine() ?? L(`gr.role.${g.role}`)}`,
+          small: longChats.has(g.id), back: leaveConversation,
+          trail: [{ icon: 'info', label: L('gr.info'), run: () => toggleSide('info') }],
+        });
+      } else {
+        shell.phone.head({ title: L('doc.groups'), count: mine.length ? String(mine.length) : '', scroller: find('.grc-today') });
+      }
     }
 
     function signIn() {
@@ -326,7 +376,7 @@ export default {
       const search = h('input', { type: 'search', class: 'grc-find-q', value: q, placeholder: L('gr.findPh'), 'aria-label': L('gr.findPh') });
       const results = h('div', { class: 'grc-find-cards', 'aria-live': 'polite' });
       const head = h('header', { class: 'grc-bar' },
-        narrow ? h('button', { type: 'button', class: 'grc-tool', 'aria-label': L('doc.groups'), onclick: () => { finding = false; drawList(); drawNoGroup(); } }, icon('chev-back')) : null,
+        narrow ? h('button', { type: 'button', class: 'grc-tool is-back', 'aria-label': L('doc.groups'), onclick: stopFinding }, icon('chev-back')) : null,
         h('b', { class: 'grc-bar-title' }, L('gr.find')),
         h('span', { class: 'spacer' }),
         narrow ? null : h('button', { type: 'button', class: 'grc-tool', 'aria-label': L('cmd.close'), title: L('cmd.close'), onclick: () => { finding = false; drawList(); drawNoGroup(); } }, icon('x')));
@@ -550,7 +600,7 @@ export default {
     function drawConv() {
       const g = open.group;
       const head = h('header', { class: 'grc-bar grc-head' },
-        narrow ? h('button', { type: 'button', class: 'grc-tool is-back', 'aria-label': L('doc.groups'), onclick: () => { open = null; side = null; clearInterval(poller); drawList(); drawNoGroup(); } }, icon('chev-back')) : null,
+        narrow ? h('button', { type: 'button', class: 'grc-tool is-back', 'aria-label': L('doc.groups'), onclick: leaveConversation }, icon('chev-back')) : null,
         h('button', { type: 'button', class: 'grc-who', onclick: () => toggleSide('info') },
           mark(g.name, 'small'),
           h('b', {}, g.name),
@@ -566,7 +616,11 @@ export default {
       fill(convEl, head, top(),
         g.status === 'paused' ? h('p', { class: 'gr-paused' }, L('gr.pausedNote'), g.status_note ? ` ${g.status_note}` : '') : null,
         msgs, composer());
-      requestAnimationFrame(() => { msgs.scrollTop = msgs.scrollHeight; });
+      requestAnimationFrame(() => {
+        msgs.scrollTop = msgs.scrollHeight;
+        // Grown past the screen: the name goes into the phone's bar.
+        if (!longChats.has(g.id) && msgs.scrollHeight > msgs.clientHeight + 4) phoneHead();
+      });
     }
 
     /** Today's reading of the open group, for its head: "Psalm 23 today". */
@@ -1066,6 +1120,7 @@ export default {
     }
 
     function sideHead(title, sub) {
+      sideTitle = { title, sub: sub ?? '' };
       return h('header', { class: 'grc-bar grc-side-head' },
         narrow ? h('button', { type: 'button', class: 'grc-tool is-back', 'aria-label': L('mob.back'), onclick: () => toggleSide(side) }, icon('chev-back')) : null,
         h('b', { class: 'grc-bar-title' }, title),

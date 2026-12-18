@@ -156,7 +156,7 @@ body[data-phone] .ph-screen {
   background: var(--ph-ground); color: var(--text-normal); font-family: var(--font-ui);
 }
 body[data-phone] .ph-screen[hidden] { display: none; }
-.ph-big { margin: 14px 4px 14px; font-size: 32px; font-weight: 800; letter-spacing: -.02em; }
+.ph-big { margin: 14px 4px 14px; font-size: 32px; font-weight: 800; letter-spacing: -.02em; text-align: center; }
 .ph-group-h { margin: 20px 6px 6px; font-size: 12.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); }
 .ph-list { background: var(--bg-primary); border-radius: 14px; overflow: hidden; }
 .ph-list + .ph-list { margin-top: 14px; }
@@ -295,12 +295,16 @@ body[data-phone] .ph-root-title:not(:empty) {
   display: block; position: fixed; z-index: 44; left: 20px; right: 20px; margin: 0;
   top: calc(14px + env(safe-area-inset-top, 0px));
   font-family: var(--font-ui); font-size: 32px; font-weight: 800; letter-spacing: -.02em; color: var(--text-normal);
+  text-align: center; pointer-events: none;
 }
+/* Beside the title, how many (Groups 9); under it, a line (6 people · Psalm 23 today). */
+.ph-root-title .ph-count { display: inline-block; margin-inline-start: 8px; padding: 0 8px; border-radius: 99px; background: color-mix(in srgb, var(--text-normal) 9%, transparent); font-size: 14px; font-weight: 600; line-height: 22px; letter-spacing: 0; color: var(--text-muted); vertical-align: 7px; }
+.ph-root-title small { display: block; margin-top: 4px; font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* The large title is the top of the page, and leaves with it, fading as it
    goes under the bar, where its name takes its place (.ph-titled). */
 body[data-phone] .ph-root-title:not(:empty) { transform: translateY(calc(var(--ph-y, 0) * -1px)); opacity: calc(1 - var(--ph-y, 0) / 44); z-index: 45; }
-/* A page's large title stands under its Back, left-aligned with its content. */
-body[data-phone][data-phone-view="page"] .ph-root-title:not(:empty) { top: calc(var(--ph-top) + 38px + 8px); font-size: 30px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A page's large title stands under its Back, centred, as big as a tab's. */
+body[data-phone]:is([data-phone-view="page"], [data-phone-view="groups"]) .ph-root-title:not(:empty) { top: calc(var(--ph-top) + 38px + 8px); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* The bar of every place but the reading: a place either side the width of a
    button, and the name between them, in the middle of the screen whatever
@@ -314,9 +318,13 @@ body[data-phone]:not([data-phone-view="read"]) .ph-nav > .ph-title {
   font-size: 17px; font-weight: 650; letter-spacing: -.01em; line-height: 38px;
   opacity: 0; transform: translateY(6px); transition: opacity .2s ease, transform .25s cubic-bezier(.2, .8, .2, 1);
 }
-body[data-phone].ph-titled .ph-nav > .ph-title, body[data-phone].ph-canvas .ph-nav > .ph-title { opacity: 1; transform: none; }
+body[data-phone].ph-titled .ph-nav > .ph-title, body[data-phone]:is(.ph-canvas, .ph-fixed-title) .ph-nav > .ph-title { opacity: 1; transform: none; }
+body[data-phone] .ph-nav > .ph-title.has-sub { display: flex; flex-direction: column; align-items: center; line-height: 1.15; }
+.ph-nav > .ph-title .ph-title-t { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-nav > .ph-title small { max-width: 100%; font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body[data-phone] .ph-nav > .ph-trail-set { display: flex; gap: 8px; justify-self: end; }
 /* Under the bar, the fade that lets its name be read over the page. */
-body[data-phone]:is([data-phone-view="list"], [data-phone-view="root"]).ph-titled #app::before { opacity: 1; height: var(--ph-fade-full); }
+body[data-phone]:is([data-phone-view="list"], [data-phone-view="root"], [data-phone-view="page"], [data-phone-view="groups"]).ph-titled #app::before { opacity: 1; height: var(--ph-fade-full); }
 
 /* What only a desktop has is not offered on a phone. */
 body[data-phone] .desk-only { display: none !important; }
@@ -570,9 +578,8 @@ body[data-phone].ph-tracking .ph-nav { transition: none; }
 @media (prefers-reduced-motion: reduce) { body[data-phone] .ph-nav { transition: none; } }
 /* A page (one opened from a list) keeps its back button and its name where
    they are: the way out is never scrolled away. */
-body[data-phone][data-phone-view="page"] .ph-nav { transform: none; opacity: 1; }
+body[data-phone]:is([data-phone-view="page"], [data-phone-view="groups"]) .ph-nav { transform: none; opacity: 1; }
 /* A page keeps its controls, and so its fade. */
-body[data-phone][data-phone-view="page"] #app::before { opacity: 1; height: var(--ph-fade-full); }
 /* Back: a circle of glass. */
 body[data-phone] .ph-group:has(> .ph-back:only-child) { padding: 0; }
 body[data-phone] .ph-nav .ph-back { width: 38px; min-width: 38px; height: 38px; }
@@ -588,6 +595,8 @@ body[data-phone] .ph-badge {
 }
 /* On a phone that button opens the Workspace's menu; the page's own is not needed. */
 body[data-phone][data-phone-view="page"] .wk-menu-btn { display: none; }
+/* The inbox's way back from a message is the page's Back (features/workspace). */
+body[data-phone] .wk-back { display: none !important; }
 /* Going in and coming back slide the page (shell/phone.js); what is under it
    must not show through its edge. */
 body[data-phone] .workspace { background: var(--ph-under); }
@@ -1616,38 +1625,27 @@ body[data-phone] .grc-veil { top: calc(var(--ph-top) + 38px); }
 /* Each part runs to the screen's edges in its own colour; the room for the
    status bar and the tab bar is kept inside it, not as a band around it. */
 body[data-phone][data-phone-view="groups"] .grc { padding-top: 0; padding-bottom: 0; }
-body[data-phone][data-phone-view="groups"] .grc > .grc-list { box-sizing: border-box; padding-top: calc(var(--ph-top) + 4px); }
-/* A group's head and the reading's head take the status bar's room in their own colour. */
-body[data-phone][data-phone-view="groups"] .grc > :is(.grc-conv, .grc-side) > .grc-bar:first-child { box-sizing: content-box; padding-top: calc(var(--ph-top) + 4px); }
+/* The bar at the top is the shell's, as on every page (phone.js `head`):
+   each part's own head is the desktop's. Each part keeps room at its top
+   for the bar and the large title, inside what scrolls, so the title goes
+   under the bar with the page; a part with a line under its title keeps a
+   little more. A conversation opens at its newest, so once it is longer
+   than the screen its name is in the bar from the start (.ph-fixed-title). */
+body[data-phone][data-phone-view="groups"] .grc :is(.grc-list-head, .grc-head, .grc-side-head),
+body[data-phone][data-phone-view="groups"] .grc > .grc-conv > .grc-bar:first-child { display: none; }
+body[data-phone][data-phone-view="groups"] { --grc-room: calc(var(--ph-top) + 38px + 58px); }
+body[data-phone][data-phone-view="groups"] .grc :is(.grc-rows, .grc-info, .grc-find, .grc-today) { padding-top: var(--grc-room); }
+body[data-phone][data-phone-view="groups"] .grc .grc-passage { padding-top: calc(var(--grc-room) + 22px); }
+body[data-phone][data-phone-view="groups"] .grc > .grc-conv { padding-top: calc(var(--grc-room) + 22px); transition: padding-top .3s cubic-bezier(.2, .8, .2, 1); }
+body[data-phone][data-phone-view="groups"].ph-fixed-title .grc > .grc-conv { padding-top: calc(var(--ph-top) + 38px + 10px); }
 body[data-phone][data-phone-view="groups"] .grc > .grc-list { padding-bottom: calc(var(--ph-bottom) + 84px); }
 body[data-phone][data-phone-view="groups"] .grc > :is(.grc-conv, .grc-side) { padding-bottom: var(--ph-bottom); }
 body[data-phone][data-phone-view="groups"] .grc-veil { top: var(--ph-top); }
 body[data-phone][data-phone-view="groups"].grc-in .ph-tabs { transform: translateY(calc(100% + 40px)); opacity: 0; pointer-events: none; }
-body[data-phone][data-phone-view="groups"] .grc-list-head { height: auto; min-height: 0; padding: 14px 16px 8px 20px; gap: 10px; border: 0; background: none; }
-body[data-phone][data-phone-view="groups"] .grc-list-head .grc-bar-title { font-size: 32px; font-weight: 800; letter-spacing: -.02em; }
-body[data-phone][data-phone-view="groups"] .grc-list-head .grc-bar-n { align-self: center; margin-top: 6px; }
-body[data-phone][data-phone-view="groups"] .grc-list-head .grc-tool { width: 40px; height: 40px; border-radius: 50%; background: none; color: var(--text-normal); }
-body[data-phone][data-phone-view="groups"] .grc-list-head .grc-tool:last-child { color: var(--accent-2); }
-body[data-phone][data-phone-view="groups"] .grc-list-head .grc-tool:active { background: var(--bg-hover); }
-body[data-phone][data-phone-view="groups"] .grc-list-head .grc-tool svg { width: 23px; height: 23px; }
 /* With the keyboard up, the group stands above it, its head in sight and its
    conversation scrolling in what is left (--ph-kb, --ph-vv-top: phone.js). */
 body[data-phone][data-phone-view="groups"] .doc-full.groups { top: var(--ph-vv-top, 0px); bottom: var(--ph-kb, 0px); }
 body[data-phone][data-phone-view="groups"].ph-kb-up .grc > :is(.grc-conv, .grc-side) { padding-bottom: 0; }
-/* Back, as everywhere on the phone: a round button of its own at the head's start. */
-body[data-phone][data-phone-view="groups"] .grc-tool.is-back {
-  flex: none; width: 38px; height: 38px; border-radius: 99px; color: var(--text-normal);
-  background: var(--ph-glass); border: .5px solid color-mix(in srgb, var(--border) 70%, transparent); box-shadow: 0 1px 2px rgba(10, 8, 20, .05);
-}
-body[data-phone][data-phone-view="groups"] .grc-tool.is-back svg { width: 22px; height: 22px; transform: translateX(-1px); }
-[dir="rtl"] body[data-phone] .grc-tool.is-back svg { transform: scaleX(-1); }
-/* The info and the reading beside a group: their head under the status bar's
-   room, kept at the top while what is under it scrolls; the title centred. */
-body[data-phone][data-phone-view="groups"] .grc-side .grc-side-head {
-  position: sticky; top: 0; z-index: 3; box-sizing: content-box; padding: calc(var(--ph-top) + 4px) 8px 6px; min-height: 44px; gap: 8px;
-}
-body[data-phone][data-phone-view="groups"] .grc-side-head .grc-bar-title { flex: 1 1 auto; min-width: 0; text-align: center; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-body[data-phone][data-phone-view="groups"] .grc-side-head .spacer { flex: 0 0 38px; }
 /* A dialog as the phone's sheet: the sheet's head holds its title and Done,
    so the box's own heading and Cancel step aside; what it does stays. */
 .grc-dialog.is-sheet { width: auto; min-height: 0; max-height: none; overflow: visible; padding: 4px 16px 18px; border-radius: 0; background: none; box-shadow: none; }
@@ -1655,15 +1653,14 @@ body[data-phone][data-phone-view="groups"] .grc-side-head .spacer { flex: 0 0 38
 .grc-dialog.is-sheet .gr-actions:not(:has(> :not(.is-dismiss))) { display: none; }
 .grc-dialog.is-sheet .gr-actions > .btn.primary { flex: 1 1 auto; justify-content: center; min-height: 44px; border-radius: 12px; }
 .grc-dialog.is-sheet .grc-dialog-head:not(:has(> :not([hidden]))) { display: none; }
-/* Groups draw their own heads and their own foot: no fade over either. */
-body[data-phone][data-phone-view="groups"] #app::before, body[data-phone][data-phone-view="groups"] #app::after { display: none; }
-body[data-phone][data-phone-view="groups"] .grc-head { min-height: 56px; padding: 4px 6px 6px; gap: 4px; }
-/* A group's one bar: Back, its mark, and its name over how many and today's reading. */
-body[data-phone][data-phone-view="groups"] .grc-head .grc-who { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 10px; row-gap: 1px; justify-items: start; align-items: center; text-align: start; height: auto; padding: 2px 8px 2px 2px; flex: 1 1 auto; }
-body[data-phone][data-phone-view="groups"] .grc-head .grc-who > .grc-mark { grid-row: 1 / span 2; width: 36px; height: 36px; border-radius: 10px; }
-body[data-phone][data-phone-view="groups"] .grc-head .grc-who b { font-size: 16px; line-height: 1.2; }
-body[data-phone][data-phone-view="groups"] .grc-head .grc-who small { font-size: 12.5px; line-height: 1.25; color: var(--text-muted); }
-body[data-phone][data-phone-view="groups"] .grc-head .spacer { display: none; }
+/* The foot is the composer's in a group: no fade over it. */
+body[data-phone][data-phone-view="groups"].grc-in #app::after { display: none; }
+/* A conversation's name in the bar from the start: the page runs under it. */
+body[data-phone][data-phone-view="groups"].ph-fixed-title #app::before { opacity: 1; height: var(--ph-fade-full); }
+/* The group's name is the title: the info shows its mark and what it is under it, not the name again. */
+body[data-phone][data-phone-view="groups"] .grc-info-top > b { display: none; }
+/* Messages at the reading's size (Settings → Reading). */
+body[data-phone] .grc-msg .grc-text { font-size: var(--fs-text, 18px); line-height: 1.5; }
 body[data-phone][data-phone-view="groups"] .grc-rows .grc-row { padding: 11px 18px; }
 
 /* Study, at the top of More while Groups has its place in the bar: tiles,

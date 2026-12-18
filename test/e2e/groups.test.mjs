@@ -14,7 +14,7 @@ import worker from '../../worker/index.js';
 import { memberFor } from '../../worker/routes/auth.js';
 import { startSession } from '../../worker/lib/session.js';
 import { d1 } from '../d1.js';
-import { available, installFromLibrary, launch } from './harness.mjs';
+import { available, headOf, installFromLibrary, launch } from './harness.mjs';
 
 const SHOTS = process.env.E2E_SHOTS ?? null;
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
@@ -412,15 +412,39 @@ test('reading groups on a phone: a tab of their own, one part at a time', { skip
   await page.locator('.ph-study .ph-tile').first().waitFor();
   assert.equal(await page.locator('.ph-screen .ph-row', { hasText: /^Groups$/ }).count(), 0, 'not listed in More as well');
   await shot(page, 'groups-phone-more');
+  // A page's Back, to hold Groups' to (phone-heads.test.mjs walks every other page).
+  await page.locator('.ph-screen .ph-row', { hasText: 'Settings' }).first().tap();
+  await page.waitForFunction(() => document.body.dataset.phoneView === 'page');
+  await page.waitForTimeout(500); // the page slides in
+  const pageBack = (await headOf(page)).back;
+  await page.locator('.ph-nav .ph-back').tap();
+  await page.waitForFunction(() => document.body.dataset.phoneView !== 'page');
   await page.locator('.ph-tab[data-tab="groups"]').tap();
   await page.locator('.grc-row', { hasText: 'Tuesday group' }).waitFor();
-  assert.equal(await page.locator('.ph-nav').innerText(), '', 'no bar from the shell: the list has its own large title');
+  {
+    const head = await headOf(page);
+    assert.deepEqual(head.strays, [], 'no Back of its own');
+    assert.ok(Math.abs(head.middle - head.width / 2) <= 2, `the title in the middle (${head.middle})`);
+  }
+  // The bar is the shell's, as on every page: the large title centred, Find and Start at the end.
+  assert.match(await page.locator('.ph-root-title').innerText(), /Groups/);
+  assert.equal(await page.locator('.ph-nav .ph-trail-btn').count(), 2, 'Find and Start');
+  assert.equal(await page.locator('.ph-nav .ph-back').count(), 0, 'the list is a tab: no Back');
+  assert.equal(await page.locator('.grc-list-head').isVisible(), false, 'its own head is the desktop\'s');
   await shot(page, 'groups-phone-list');
   await page.locator('.grc-row', { hasText: 'Tuesday group' }).tap();
   await page.locator('.grc-reading').waitFor();
   // In the group, the tab bar steps aside for the composer.
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.ph-tabs')).opacity === '0');
-  assert.match(await page.locator('.grc-head .grc-who small').innerText(), /1 person · Today: Psalm/);
+  assert.match(await page.locator('.ph-nav .ph-title small').innerText(), /1 person · Today: Psalm/);
+  {
+    const head = await headOf(page);
+    assert.deepEqual(head.back, pageBack, 'Back where every page\'s is');
+    assert.deepEqual(head.strays, [], 'no Back of its own');
+  }
+  assert.match(await page.locator('.ph-nav .ph-title').innerText(), /Tuesday group/);
+  // Thirty messages are longer than the screen: the name is in the bar from the start.
+  assert.ok(await page.evaluate(() => document.body.classList.contains('ph-fixed-title')));
   await page.locator('.grc-pin.is-verse').waitFor();
   // A phone opens with the top folded, a line each; a press opens it, and going up folds it again.
   await page.locator('.grc-top.is-folded').waitFor();
@@ -445,7 +469,7 @@ test('reading groups on a phone: a tab of their own, one part at a time', { skip
   await page.locator('.grc-side .grc-passage').waitFor();
   assert.equal(await page.locator('.grc-conv').isVisible(), false, 'the reading takes the screen');
   await shot(page, 'groups-phone-read');
-  await page.locator('.grc-side-head .grc-tool').tap();
+  await page.locator('.ph-nav .ph-back').tap();
   await page.locator('.grc-conv').waitFor();
   // A dialog is the phone's own sheet: its head has the title and Done, no box over the page.
   await page.locator('.grc-plus').tap();
@@ -459,11 +483,12 @@ test('reading groups on a phone: a tab of their own, one part at a time', { skip
   // Chosen: the sheet goes (with no translation here, nothing is quoted).
   await page.waitForFunction(() => !document.querySelector('.ph-sheet.is-on'));
   // The info, and back from it by its own round Back.
-  await page.locator('.grc-head .grc-who').tap();
+  await page.locator('.ph-nav .ph-trail-btn[aria-label="Group info"]').tap();
   await page.locator('.grc-info').waitFor();
-  await page.locator('.grc-side-head .grc-tool.is-back').tap();
+  assert.equal(await page.locator('.ph-root-title').innerText(), 'Tuesday group', 'the info\'s title is the group\'s name');
+  await page.locator('.ph-nav .ph-back').tap();
   await page.locator('.grc-conv').waitFor();
-  await page.locator('.grc-head .grc-tool').first().tap();
+  await page.locator('.ph-nav .ph-back').tap();
   await page.locator('.grc-list .grc-row').waitFor();
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.ph-tabs')).opacity === '1', null, { timeout: 3000 });
 });

@@ -919,6 +919,12 @@ export default {
         for (const r of list.querySelectorAll('[aria-current]')) r.removeAttribute('aria-current');
         rowEl.setAttribute('aria-current', 'true');
         box.classList.add('is-reading');
+        // On a phone the page's one Back (the shell's) takes the message away first.
+        shell.phone?.onBack(() => {
+          if (!box.isConnected || !box.classList.contains('is-reading') || !shell.phone.on) return false;
+          back();
+          return true;
+        }, () => box.isConnected && box.classList.contains('is-reading'));
         fill(pane, detail(m, rowEl));
         pane.scrollIntoView?.({ block: 'nearest' });
         // Opened is read: the count of new ones goes down.
@@ -989,6 +995,7 @@ export default {
       /** On a narrow page the message covers the list; this brings the list back. */
       function back() {
         box.classList.remove('is-reading');
+        shell.phone?.onBack(null);
         selected = null;
         for (const r of list.querySelectorAll('[aria-current]')) r.removeAttribute('aria-current');
         fill(pane, h('p', { class: 'acct-note wk-pane-empty' }, L('ws.pickOne')));

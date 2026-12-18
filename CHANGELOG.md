@@ -280,6 +280,15 @@ first.
 
 #### Phones
 
+- **One head on every page**: the large title in the middle, as big as a
+  tab's, rising into the bar as the page scrolls and settling whole or in
+  the bar when let go; nothing behind the bar at rest, a glass fade once
+  the page runs under it. Back is one round button in one place on every
+  page, Groups and the Inbox included, and a swipe from the edge takes any
+  of them back. In a group the name is the title (Info opens the info), a
+  long conversation keeps it in the bar, and messages are at the reading's
+  size. A test walks every page and fails if a Back or a title is out of
+  place.
 - **Groups fit the phone**: choosing a passage, inviting people, the join
   code, a new group and the readings open as the phone's own sheet, with its
   title and Done, not as boxes over the page; with the keyboard up the

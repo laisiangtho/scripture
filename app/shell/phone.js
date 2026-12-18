@@ -333,9 +333,38 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
    * side with what it goes back to coming in from behind, as when it is
    * taken back by the finger.
    */
+  // ---- a place that draws its own parts (Groups) -----------------------------
+  //
+  // Groups shows one part at a time (its list, a group, the group's info),
+  // and says for each what the bar holds (`head` in the API below): the
+  // title, a line under it, Back (or none) and the buttons at the end. The
+  // bar and the large title are the same as every page's, so Back stands
+  // where every Back stands, and a swipe from the edge takes the part back.
+  /** @type {null | { key: string, title: string, count?: string, sub?: string, small?: boolean, back?: (() => void) | null, trail?: { icon: string, label: string, run: (b: HTMLElement) => void, badge?: number }[] }} */
+  let ownHead = null;
+  function paintOwnNav() {
+    const head = ownHead;
+    fill(nav,
+      head.back ? glass(navButton(L('mob.back'), icon('chev-back'), tapBack, 'ph-back')) : h('span', { class: 'ph-slot' }),
+      h('div', { class: `ph-title${head.sub ? ' has-sub' : ''}`, role: 'heading', 'aria-level': '1' },
+        h('span', { class: 'ph-title-t' }, head.title), head.sub ? h('small', {}, head.sub) : null),
+      head.trail?.length
+        ? h('span', { class: 'ph-trail-set' }, ...head.trail.map((t) => {
+          const b = navButton(t.label, [icon(t.icon), t.badge ? h('span', { class: 'ph-badge' }, t.badge > 99 ? '99+' : String(t.badge)) : null], () => t.run(b), 'ph-trail-btn');
+          return glass(b);
+        }))
+        : h('span', { class: 'ph-slot ph-trail' }));
+  }
+  function paintOwnTitle() {
+    const head = ownHead;
+    if (!head || head.small) { fill(rootTitle); return; }
+    fill(rootTitle, head.title, head.count ? h('span', { class: 'ph-count' }, head.count) : null, head.sub ? h('small', {}, head.sub) : null);
+    rootTitle.classList.toggle('has-sub', Boolean(head.sub));
+  }
+
   function tapBack() {
     if (turning) return;
-    if (still.matches || body.dataset.phoneView !== 'page') { back(); return; }
+    if (still.matches || !(body.dataset.phoneView === 'page' || (view() === 'groups' && ownHead?.back))) { back(); return; }
     underFor();
     backing = takeBack(rtlShell() ? -0.001 : 0.001, true).finally(() => { backing = null; });
   }
@@ -365,6 +394,8 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   function back() {
     const quiet = hush;
     hush = false;
+    // A place that draws its own parts (Groups) goes back within itself.
+    if (view() === 'groups' && ownHead?.back) { ownHead.back(); return; }
     if (backHook?.()) return;
     moving = quiet ? null : 'pop';
     const tab = workspace.activeTab;
@@ -397,10 +428,11 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     const now = view();
     if (now === 'read') return false;
     if (now === 'search' || now === 'library') { go('read'); return true; }
-    // In a group: a step back within it (the info, then the conversation, then the list).
+    // Groups: a step back within it (the info, then the conversation, then
+    // the list); from its list, the reading, as from Search and Library.
     if (now === 'groups') {
-      const step = [...document.querySelectorAll('.grc .grc-tool.is-back')].find((b) => b.offsetParent !== null);
-      if (step) { step.click(); return true; }
+      if (ownHead?.back) back(); else go('read');
+      return true;
     }
     back();
     return true;
@@ -508,14 +540,17 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     // stands in the middle whatever is beside it.
     const named = list ? L(list === 'study' ? 'mob.study' : 'mob.more')
       : doc ? doc.title
-        : !reading && !own && now !== 'search' ? TABS.find((t) => t.id === now)?.name() ?? '' : '';
+        : own ? ownHead?.title ?? ''
+          : !reading && now !== 'search' ? TABS.find((t) => t.id === now)?.name() ?? '' : '';
     // The page's own button, opposite Back, when it has one (registry.doc's `trail`).
     const trail = paged && typeof doc?.trail === 'function' ? doc.trail() : null;
     const drawn = reading && tab ? `read|${playing ? 'np' : ''}|${workspace.primaryName()}|${workspace.bookName(book)}|${workspace.number(chapter)}|${workspace.lang()}|${second() ? 2 : 1}|${state.get().syncScroll ? 'linked' : ''}`
-      : named ? `${paged ? 'page' : 'top'}|${named}|${trail ? `${trail.icon}:${trail.badge ?? 0}` : ''}` : '';
+      : own && ownHead ? `own|${ownHead.key}`
+        : named ? `${paged ? 'page' : 'top'}|${named}|${trail ? `${trail.icon}:${trail.badge ?? 0}` : ''}` : '';
     if (drawn !== nav.dataset.drawn) {
       nav.dataset.drawn = drawn;
       if (reading && tab) paintReadNav();
+      else if (own && ownHead) paintOwnNav();
       else if (named) {
         fill(nav,
           paged ? glass(navButton(L('mob.back'), icon('chev-back'), tapBack, 'ph-back')) : h('span', { class: 'ph-slot' }),
@@ -536,7 +571,9 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     holdRoom(canvas ? chrome.panes.querySelector(TOOLS) : null);
     // The large title: Search and Library's own, and every page's (a list
     // has its own, in the list).
-    rootTitle.textContent = !list && !reading && !canvas && !own ? (paged ? named : TABS.find((t) => t.id === now)?.name() ?? '') : '';
+    if (own) paintOwnTitle();
+    else rootTitle.textContent = !list && !reading && !canvas ? (paged ? named : TABS.find((t) => t.id === now)?.name() ?? '') : '';
+    body.classList.toggle('ph-fixed-title', own && Boolean(ownHead?.small));
 
     const listWas = !screen.hidden;
     screen.hidden = !list;
@@ -1707,7 +1744,24 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     const was = off;
     setOff(off > TRAVEL / 2 ? TRAVEL : 0);
     if (driver?.isConnected) follow(driver, was, true);
+    snapTitle();
   };
+  /**
+   * A large title is never left half under the bar: let go part way and the
+   * page goes on until it is in the bar, or back until it is whole.
+   */
+  let scrolled = null;
+  function snapTitle() {
+    const el = scrolled;
+    if (!el?.isConnected || view() === 'read' || body.classList.contains('ph-canvas') || body.classList.contains('ph-fixed-title')) return;
+    if (!(list ? true : rootTitle.textContent)) return;
+    const y = el.scrollTop;
+    const gone = NAMED_AT + 14;
+    if (y <= 0 || y >= gone) return;
+    // A page too short to put its title away keeps it whole.
+    const short = el.scrollHeight - el.clientHeight < gone;
+    el.scrollTo({ top: short || y < gone / 2 ? 0 : gone, behavior: still.matches ? 'instant' : 'smooth' });
+  }
   /**
    * Two translations side by side, each scrolled on its own: the bar is the
    * top of the whole page, so as it goes the other column goes up with it
@@ -1728,7 +1782,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   // a page (a chapter, a document, Study and More) runs under the controls,
   // and the tab bar gets out of its way going down and comes back going up.
   // A pane shown as a page (Search, the Guide, Bookmarks) scrolls in its body.
-  const SCROLLERS = '.leaf-scroll, .leaf-pane > .pane-view > .pane-body, .ph-screen';
+  const SCROLLERS = '.leaf-scroll, .leaf-pane > .pane-view > .pane-body, .ph-screen, .grc-rows, .grc-info, .grc-find, .grc-passage, .grc-today';
   const pageScroller = (target) => (target instanceof Element && target.matches(SCROLLERS) ? target : null);
   /** Past the top of a page by more than its own heading: what floats there is on its own. */
   const DEEP = 150;
@@ -1766,6 +1820,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     if (scroller.closest('.panes.is-rows > .leaf[data-role="compare"]')) return;
     const y = scroller.scrollTop;
     const max = scroller.scrollHeight - scroller.clientHeight;
+    scrolled = scroller;
     // How far the page has moved, for what moves away with it (a large
     // title) and what comes to float once it has (a search field).
     mark(y);
@@ -1782,6 +1837,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   chrome.panes.addEventListener('scroll', onScroll, { capture: true, passive: true });
   screen.addEventListener('scroll', onScroll, { passive: true });
   for (const type of ['touchstart', 'touchend', 'touchcancel']) {
+    chrome.panes.addEventListener(type, () => { touching = type === 'touchstart'; if (!touching) { clearTimeout(idle); idle = setTimeout(settle, 140); } }, { capture: true, passive: true });
     screen.addEventListener(type, () => { touching = type === 'touchstart'; if (!touching) { clearTimeout(idle); idle = setTimeout(settle, 140); } }, { passive: true });
   }
 
@@ -1973,7 +2029,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     if (!on() || sheetOpen() || turning) return null;
     const now = view();
     if (now === 'read') return 'turn';
-    return body.dataset.phoneView === 'page' ? 'back' : null;
+    return body.dataset.phoneView === 'page' || (now === 'groups' && ownHead?.back) ? 'back' : null;
   };
   function pageAt(dx) {
     chrome.panes.style.transform = dx ? `translateX(${dx}px)` : '';
@@ -2057,7 +2113,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   function underFor() {
     if (under) return under;
     // Back within the page has no list to show underneath: the page alone moves.
-    if (backWithin?.()) { under = { from: null }; return under; }
+    if (backWithin?.() || (view() === 'groups' && ownHead?.back)) { under = { from: null }; return under; }
     const tab = workspace.activeTab;
     const from = (tab && origin.get(tab.id)) ?? 'more';
     const was = list;
@@ -2503,6 +2559,24 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
      */
     /** `fn` takes Back first (true when it did); `within` says, before, whether it would. */
     onBack(fn, within = null) { backHook = fn; backWithin = fn ? within : null; },
+    /**
+     * What the bar holds for a place that draws its own parts (Groups): the
+     * title (large at the top of the part, small in the bar once scrolled),
+     * a count beside it, a line under it, Back, and the buttons at the end.
+     * `small`: the title in the bar from the start (a conversation, which
+     * opens at its newest). `scroller`: what scrolls in the part, for the
+     * title to follow. Null: nothing of its own.
+     */
+    head(spec) {
+      const key = spec ? JSON.stringify([spec.title, spec.count, spec.sub, spec.small, Boolean(spec.back), (spec.trail ?? []).map((t) => [t.icon, t.label, t.badge ?? 0])]) : '';
+      ownHead = spec ? { ...spec, key } : null;
+      if (!on()) return;
+      paint();
+      // A new part starts with its title where its scroll puts it.
+      const y = spec?.small ? 0 : spec?.scroller?.scrollTop ?? 0;
+      mark(y);
+      setOff(0);
+    },
     /** The verse bar is the desktop's; on a phone its job is a sheet's. */
     verseBar: { show: (anchor, passage, options) => (on() ? openVerse(passage) : verseBar.show(anchor, passage, options)) },
   };
