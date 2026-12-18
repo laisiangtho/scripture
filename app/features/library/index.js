@@ -23,7 +23,7 @@ import { openMenu } from '../../shell/menu.js';
 import { currentLocale, L, when } from '../../shell/i18n.js';
 import { requestPersistence, storageStatus } from '../../services/store.js';
 
-/** Where Get more can take a translation from, in the order they are offered. */
+/** Where Translations can take a translation from, in the order they are offered. */
 const SOURCE_IDS = Object.freeze(['catalog', 'getbible', 'ebible', 'url', 'file']);
 const SOURCE_ICON = Object.freeze({ catalog: 'library', getbible: 'db', ebible: 'book', url: 'link', file: 'files' });
 /**
@@ -33,7 +33,7 @@ const SOURCE_ICON = Object.freeze({ catalog: 'library', getbible: 'db', ebible: 
  * is reachable by scrolling and each heading counts all of its own.
  */
 const LIST_STEP = 150;
-/** The feature record: which source Get more was last on. */
+/** The feature record: which source Translations was last on. */
 const KEY = 'library';
 
 
@@ -840,7 +840,7 @@ export default {
         repaint = run;
         /**
          * Two pages in one tab. "On this device" is the home: only what is
-         * here, so it stays short and calm. "Get more" is the studio for
+         * here, so it stays short and calm. "Translations" is the studio for
          * bringing translations in, one source at a time. The home is where
          * the Library opens whenever something is here; with nothing here,
          * there is nothing to show but where to get it.
@@ -1231,7 +1231,7 @@ export default {
           }
         }
 
-        // --- Get more ----------------------------------------------------------
+        // --- Translations ----------------------------------------------------------
 
         function paintMore(rows, here) {
           const heldRows = here.map((row) => row.held);

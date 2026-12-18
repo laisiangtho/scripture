@@ -251,6 +251,8 @@ first.
 
 #### Reading
 
+- **Library: *Get more* is now *Translations*** (Oversettelser, Teikhiatna
+  te, ဘာသာပြန်များ).
 - **Imported cross-references in the translation's own numerals**: under a
   verse, an OpenBible.info link reads ကမ္ဘာ ၂:၄ in a Burmese translation, not
   ကမ္ဘာ 2:4. The numerals are the translation's own table, or its

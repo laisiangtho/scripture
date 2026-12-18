@@ -1,5 +1,5 @@
 /**
- * The Library as a studio: a home that lists only what is here, and Get more,
+ * The Library as a studio: a home that lists only what is here, and Translations,
  * which brings translations in from the catalog, getBible, eBible.org, a web
  * address or a file — and says which ones are already here.
  */
@@ -22,7 +22,7 @@ test('the Library', options, async (t) => {
   const tab = (id) => page.locator(`.lib-tab[data-page="${id}"]`);
   const src = (id) => page.locator(`.lib-src[data-source="${id}"]`);
 
-  await t.test('with nothing here, it opens on Get more', async () => {
+  await t.test('with nothing here, it opens on Translations', async () => {
     assert.equal(await tab('more').getAttribute('aria-selected'), 'true');
     assert.equal(await src('catalog').getAttribute('aria-selected'), 'true');
     await page.locator('[data-identify="kjv1611"] .library-actions .btn').click();

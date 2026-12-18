@@ -1188,7 +1188,7 @@ export default {
   'guide.data.remove': 'Remove',
   'guide.data.removed': 'The downloaded answers are removed.',
   'lib.tab.home': 'On this device',
-  'lib.tab.more': 'Get more',
+  'lib.tab.more': 'Translations',
   'lib.tab.study': 'Study data',
   'sd.unavailable': 'Study data cannot be kept on this device.',
   'sd.readAs': 'Read this work as',

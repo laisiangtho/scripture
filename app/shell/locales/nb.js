@@ -1200,7 +1200,7 @@ export default {
   'guide.data.remove': 'Fjern',
   'guide.data.removed': 'De nedlastede svarene er fjernet.',
   'lib.tab.home': 'På denne enheten',
-  'lib.tab.more': 'Hent flere',
+  'lib.tab.more': 'Oversettelser',
   'lib.tab.study': 'Studiedata',
   'sd.unavailable': 'Studiedata kan ikke lagres på denne enheten.',
   'sd.readAs': 'Les dette verket som',
