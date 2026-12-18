@@ -235,16 +235,21 @@ export default {
     }
 
     /**
-     * Writing, on a phone, as a messaging app has it: the box stays one line
-     * at the foot, over the keyboard, and grows with what is written; the
-     * conversation stays in sight above it, with the day's reading put away
-     * while the keyboard is up to give it the room.
+     * Writing, on a phone: the box goes to the top, under the bar, as
+     * Search's field does when it is taken, where no keyboard can cover it
+     * however the system reports the keyboard; it stays one line that grows
+     * with the words, and the newest messages are under it. It ends when the
+     * box lets go of the keyboard (a moment later, so a press that brought it
+     * back is not lost), not on a press of + or Send, which keep it.
      */
     let writing = false;
+    let letGo = 0;
     function setWriting(on) {
+      clearTimeout(letGo);
       if (writing === on) return;
       writing = on;
       convEl.classList.toggle('is-writing', on);
+      phoneHead();
       if (on) {
         const input = convEl.querySelector('.grc-input');
         input?.focus({ preventScroll: true });
@@ -295,7 +300,7 @@ export default {
         if (msgs && msgs.scrollHeight > msgs.clientHeight + 4) longChats.add(g.id);
         shell.phone.head({
           title: g.name, sub: `${L('gr.nPeople', { n: open.people.length })} · ${todayLine() ?? L(`gr.role.${g.role}`)}`,
-          small: longChats.has(g.id), back: leaveConversation,
+          small: longChats.has(g.id) || writing, back: leaveConversation,
           trail: [{ icon: 'info', label: L('gr.info'), run: () => toggleSide('info') }],
         });
       } else {
@@ -1045,7 +1050,9 @@ export default {
       input.addEventListener('input', grow);
       // On a phone, writing while the box has the keyboard (setWriting).
       input.addEventListener('focus', () => { if (shell.phone?.on) setWriting(true); });
-      input.addEventListener('blur', () => setWriting(false));
+      input.addEventListener('blur', () => { clearTimeout(letGo); letGo = setTimeout(() => { if (document.activeElement !== input) setWriting(false); }, 220); });
+      // + and Send leave the keyboard where it is: a press on them is not the box let go.
+      for (const b of [plus, sendButton]) b.addEventListener('pointerdown', (e) => { if (shell.phone?.on && document.activeElement === input) e.preventDefault(); });
       input.addEventListener('keydown', (e) => {
         // Enter sends on a keyboard; a phone's Enter is a new line, and its button sends.
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !document.body.dataset.phone) { e.preventDefault(); form.requestSubmit(); }

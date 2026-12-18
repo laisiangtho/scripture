@@ -1685,10 +1685,19 @@ body[data-phone][data-phone-view="groups"].ph-kb-up .grc > :is(.grc-conv, .grc-s
 body[data-phone][data-phone-view="groups"].grc-in #app::after { display: none; }
 /* A conversation's name in the bar from the start: the page runs under it. */
 body[data-phone][data-phone-view="groups"].ph-fixed-title #app::before { opacity: 1; height: var(--ph-fade-full); }
-/* Writing, on a phone (features/groups setWriting): the box stays at the foot
-   and grows with the words; the day's reading steps aside for the room. */
+/* Writing, on a phone (features/groups setWriting): the box goes to the top,
+   under the bar, where no keyboard covers it, and the newest messages run
+   under it; the day's reading steps aside for the room. */
+body[data-phone] .grc > .grc-conv.is-writing { display: flex; flex-direction: column; }
 body[data-phone] .grc-conv.is-writing > :is(.grc-top, .gr-paused) { display: none; }
-body[data-phone] .grc-box .grc-input { font-size: 17px; max-height: 40vh; }
+body[data-phone] .grc-conv.is-writing > .grc-box { order: -1; padding: 6px 12px 8px; }
+body[data-phone] .grc-conv.is-writing > .grc-msgs { order: 0; }
+body[data-phone] .grc-box .grc-input { font-size: 17px; max-height: 32vh; }
+/* What scrolls in a group fades out at its top and foot rather than being cut. */
+body[data-phone] .grc-msgs {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 14px), transparent 100%);
+}
 /* The group's name is the title: the info shows its mark and what it is under it, not the name again. */
 body[data-phone][data-phone-view="groups"] .grc-info-top > b { display: none; }
 /* Messages at the reading's size (Settings → Reading). */

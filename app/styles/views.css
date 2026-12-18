@@ -2923,20 +2923,21 @@ body[data-phone] .grc-grip { display: none; }
 .grc-older { align-self: center; margin: 4px 0 10px; }
 .grc-day { display: flex; justify-content: center; margin: 14px 0 8px; }
 .grc-day span { padding: 3px 10px; border-radius: 99px; background: var(--bg-secondary); color: var(--text-faint); font: 600 11.5px var(--font-ui); }
-.grc-msg { position: relative; display: flex; align-items: flex-end; gap: 8px; max-width: 100%; margin-top: 8px; }
+.grc-msg { position: relative; display: flex; align-items: flex-start; gap: 8px; max-width: 100%; margin-top: 8px; }
 .grc-msg.is-run { margin-top: 2px; }
 .grc-msg.is-mine { flex-direction: row-reverse; }
 .grc-msg .acct-avatar, .grc-gap { flex: none; width: 32px; align-self: flex-start; }
 .grc-body { display: flex; flex-direction: column; min-width: 0; max-width: min(560px, 78%); }
 .grc-msg.is-mine .grc-body { align-items: flex-end; }
 .grc-bubble {
-  position: relative; padding: 8px 13px 6px; border-radius: 18px 18px 18px 6px; color: var(--text-normal);
+  position: relative; padding: 8px 13px 6px; border-radius: 6px 18px 18px 18px; color: var(--text-normal);
   background: var(--bg-primary); box-shadow: 0 1px 1px rgba(10, 8, 20, .05), 0 2px 10px rgba(10, 8, 20, .06);
 }
 html[data-theme="dark"] .grc-bubble { background: color-mix(in srgb, var(--bg-primary) 82%, #fff 8%); box-shadow: 0 1px 2px rgba(0, 0, 0, .35); }
 .grc-msg.is-run .grc-bubble { border-radius: 6px 18px 18px 6px; }
+/* The corner that points is the one beside the name and the face, at the top. */
 .grc-msg.is-mine .grc-bubble {
-  border-radius: 18px 18px 6px 18px; color: #fff;
+  border-radius: 18px 6px 18px 18px; color: #fff;
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff 12%), var(--accent));
   box-shadow: 0 1px 1px rgba(10, 8, 20, .08), 0 3px 10px color-mix(in srgb, var(--accent) 22%, transparent);
 }

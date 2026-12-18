@@ -284,12 +284,15 @@ first.
   Search opens the Books, Library adds a file and checks for updates, More
   opens Settings; their titles stand under the bar's row, at the same
   height as every page's.
-- **Writing in a group, as a messaging app has it**: the box is one rounded
-  container holding +, the words and Send, with no line over it; one line
-  that grows with what is written, over the keyboard, with the conversation
-  still in sight and the day's reading put away while the keyboard is up.
-  A group opened on a phone no longer brings the keyboard up by itself.
-  Messages are softer bubbles with a light shadow.
+- **Writing in a group**: the box is one rounded container holding +, the
+  words and Send, one line that grows with what is written. Taken, it goes
+  to the top under the bar, as Search's field does, where no keyboard can
+  cover it, with the newest messages under it; it keeps the keyboard after
+  Send for the next message and goes back to the foot when the keyboard is
+  put away. A group opened on a phone no longer brings the keyboard up by
+  itself. Messages are softer bubbles with a light shadow, their pointed
+  corner at the top beside the name and face, and the conversation fades
+  at its top and foot rather than being cut.
 - **Groups on a phone on its side**: the list and the group side by side;
   the group starts at the very top, beside the tab bar, with its name, Info
   and the day's reading in one row, and the rest of the height for the

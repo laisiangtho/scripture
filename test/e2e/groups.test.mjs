@@ -465,6 +465,15 @@ test('reading groups on a phone: a tab of their own, one part at a time', { skip
   await page.locator('.grc-input').fill('Good morning');
   await page.locator('.grc-send').tap();
   await page.locator('.grc-msg.is-mine:not(.is-sending)', { hasText: 'Good morning' }).waitFor();
+  // Writing, the box stands at the top and keeps the keyboard after Send, for the next.
+  assert.ok(await page.evaluate(() => document.querySelector('.grc-conv').classList.contains('is-writing')), 'still writing after Send');
+  const writer = await page.locator('.grc-box').boundingBox();
+  const msgs = await page.locator('.grc-msgs').boundingBox();
+  assert.ok(writer.y < msgs.y, 'the box over the conversation, where no keyboard covers it');
+  await shot(page, 'groups-phone-writing');
+  // The keyboard put away: the box goes back to the foot, the day's reading comes back.
+  await page.evaluate(() => document.activeElement.blur());
+  await page.waitForFunction(() => !document.querySelector('.grc-conv').classList.contains('is-writing'));
   await shot(page, 'groups-phone');
   await page.locator('.grc-reading .btn.primary').tap();
   await page.locator('.grc-side .grc-passage').waitFor();
