@@ -280,6 +280,18 @@ first.
 
 #### Phones
 
+- **Search, Library and More have buttons in their bar** like every page:
+  Search opens the Books, Library adds a file and checks for updates, More
+  opens Settings; their titles stand under the bar's row, at the same
+  height as every page's.
+- **Writing in a group is a page of its own**: tap the box and it takes the
+  screen above the keyboard, with Back and Send in the bar; replying and
+  asking for prayer open it too. The box is one rounded container holding
+  +, the words and Send, with no line over it; messages are softer
+  bubbles with a light shadow.
+- **Groups on a phone on its side**: the list and the group side by side,
+  each with its own head under the tab bar's row, and the day's reading
+  folded so the conversation has room.
 - **One head on every page**: the large title in the middle, as big as a
   tab's, rising into the bar as the page scrolls and settling whole or in
   the bar when let go; nothing behind the bar at rest, a glass fade once

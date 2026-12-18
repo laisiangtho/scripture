@@ -2929,10 +2929,18 @@ body[data-phone] .grc-grip { display: none; }
 .grc-msg .acct-avatar, .grc-gap { flex: none; width: 32px; align-self: flex-start; }
 .grc-body { display: flex; flex-direction: column; min-width: 0; max-width: min(560px, 78%); }
 .grc-msg.is-mine .grc-body { align-items: flex-end; }
-.grc-bubble { position: relative; padding: 8px 12px 6px; border-radius: 16px 16px 16px 6px; background: var(--bg-secondary); box-shadow: inset 0 0 0 1px var(--border); color: var(--text-normal); }
-.grc-msg.is-run .grc-bubble { border-radius: 6px 16px 16px 6px; }
-.grc-msg.is-mine .grc-bubble { border-radius: 16px 16px 6px 16px; background: var(--accent); color: #fff; box-shadow: none; }
-.grc-msg.is-mine.is-run .grc-bubble { border-radius: 16px 6px 6px 16px; }
+.grc-bubble {
+  position: relative; padding: 8px 13px 6px; border-radius: 18px 18px 18px 6px; color: var(--text-normal);
+  background: var(--bg-primary); box-shadow: 0 1px 1px rgba(10, 8, 20, .05), 0 2px 10px rgba(10, 8, 20, .06);
+}
+html[data-theme="dark"] .grc-bubble { background: color-mix(in srgb, var(--bg-primary) 82%, #fff 8%); box-shadow: 0 1px 2px rgba(0, 0, 0, .35); }
+.grc-msg.is-run .grc-bubble { border-radius: 6px 18px 18px 6px; }
+.grc-msg.is-mine .grc-bubble {
+  border-radius: 18px 18px 6px 18px; color: #fff;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff 12%), var(--accent));
+  box-shadow: 0 1px 1px rgba(10, 8, 20, .08), 0 3px 10px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.grc-msg.is-mine.is-run .grc-bubble { border-radius: 18px 6px 6px 18px; }
 .grc-msg.is-sending .grc-bubble { opacity: .6; }
 .grc-msg.is-flash .grc-bubble { animation: grc-flash 1.2s ease; }
 @keyframes grc-flash { 0%, 40% { box-shadow: 0 0 0 3px var(--accent-line); } 100% { box-shadow: inset 0 0 0 1px var(--border); } }
@@ -2971,7 +2979,7 @@ body[data-phone] .grc-grip { display: none; }
 .grc-big { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 20px; background: var(--accent-fade); color: var(--accent-2); }
 .grc-big svg { width: 28px; height: 28px; }
 
-.grc-box { padding: 8px 12px 12px; border-top: 1px solid var(--border); }
+.grc-box { padding: 6px 12px 12px; }
 .grc-extra { display: flex; flex-direction: column; gap: 6px; }
 .grc-extra:not(:empty) { margin-bottom: 8px; }
 .grc-pending { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 10px; border-radius: 10px; background: var(--bg-secondary); border-inline-start: 3px solid var(--text-faint); }
@@ -2982,13 +2990,20 @@ body[data-phone] .grc-grip { display: none; }
 .grc-pending small { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grc-pending button { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--text-faint); flex: none; }
 .grc-pending button svg { width: 15px; height: 15px; }
-.grc-box-row { display: flex; align-items: flex-end; gap: 8px; }
-.grc-plus, .grc-send { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; }
-.grc-plus { color: var(--text-muted); background: var(--bg-secondary); }
+.grc-box-row {
+  display: flex; align-items: flex-end; gap: 4px; padding: 4px; border-radius: 24px;
+  background: var(--bg-primary); box-shadow: inset 0 0 0 1px var(--border), 0 2px 12px rgba(10, 8, 20, .06);
+  transition: box-shadow .15s ease;
+}
+.grc-box-row:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent-line, var(--accent)), 0 2px 14px rgba(10, 8, 20, .08); }
+.grc-plus, .grc-send { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; }
+.grc-plus { color: var(--text-muted); background: none; }
 .grc-plus:hover { color: var(--text-normal); background: var(--bg-hover); }
 .grc-send { background: var(--accent); color: #fff; }
 .grc-plus svg, .grc-send svg { width: 19px; height: 19px; }
-.groups .grc-input { flex: 1; min-height: 40px; max-height: 160px; padding: 8px 14px; border-radius: 20px; resize: none; background: var(--bg-secondary); line-height: 1.45; font-size: 15px; }
+/* Inside the one container: no box of its own (the fields' rule draws one). */
+.groups .grc-box .grc-input { flex: 1; min-height: 38px; max-height: 160px; padding: 8px 6px; border: 0; border-radius: 0; resize: none; background: none; box-shadow: none; line-height: 1.45; font-size: 15px; }
+.groups .grc-box .grc-input:focus { outline: none; border: 0; }
 
 .grc-passage { flex: 1; overflow-y: auto; padding: 14px 20px 20px; font-family: var(--font-text, Georgia, serif); font-size: 17px; line-height: 1.7; }
 .grc-passage h3 { font: 650 14px var(--font-ui); color: var(--text-muted); margin: 18px 0 6px; }

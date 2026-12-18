@@ -45,7 +45,7 @@ body[data-phone] .panes { margin: 0; border-radius: 0; }
 body[data-phone] .leaf-scroll, body[data-phone] .leaf-pane > .pane-view > .pane-body { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 body[data-phone][data-phone-view="read"] .leaf-scroll { padding-top: calc(46px + env(safe-area-inset-top, 0px)); }
 body[data-phone][data-phone-view="page"] .leaf-scroll, body[data-phone][data-phone-view="page"] .leaf-pane > .pane-view > .pane-body { padding-top: calc(var(--ph-top) + 38px + 58px); }
-body[data-phone][data-phone-view="root"] .leaf-scroll, body[data-phone][data-phone-view="root"] .leaf-pane > .pane-view > .pane-body { padding-top: calc(64px + env(safe-area-inset-top, 0px)); }
+body[data-phone][data-phone-view="root"] .leaf-scroll, body[data-phone][data-phone-view="root"] .leaf-pane > .pane-view > .pane-body { padding-top: calc(var(--ph-top) + 38px + 58px); }
 body[data-phone]:not([data-phone-view="read"]) .panes, body[data-phone]:not([data-phone-view="read"]) .leaf,
 body[data-phone]:not([data-phone-view="read"]) .leaf-scroll, body[data-phone]:not([data-phone-view="read"]) .leaf-pane { background: var(--ph-ground); }
 body[data-phone] { --ph-under: var(--ph-ground); }
@@ -152,11 +152,11 @@ body[data-phone].ph-tracking #app::after { transition: none; }
 /* Study and More: a large title and grouped rows */
 body[data-phone] .ph-screen {
   display: block; position: fixed; inset: 0; z-index: 43; overflow-y: auto; -webkit-overflow-scrolling: touch;
-  padding: calc(18px + env(safe-area-inset-top, 0px)) 16px calc(100px + env(safe-area-inset-bottom, 0px));
+  padding: calc(var(--ph-top) + 38px + 8px - 14px) 16px calc(100px + env(safe-area-inset-bottom, 0px));
   background: var(--ph-ground); color: var(--text-normal); font-family: var(--font-ui);
 }
 body[data-phone] .ph-screen[hidden] { display: none; }
-.ph-big { margin: 14px 4px 14px; font-size: 32px; font-weight: 800; letter-spacing: -.02em; text-align: center; }
+.ph-big { margin: 14px 4px 14px; font-size: 32px; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; text-align: center; }
 .ph-group-h { margin: 20px 6px 6px; font-size: 12.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); }
 .ph-list { background: var(--bg-primary); border-radius: 14px; overflow: hidden; }
 .ph-list + .ph-list { margin-top: 14px; }
@@ -304,7 +304,7 @@ body[data-phone] .ph-root-title:not(:empty) {
    goes under the bar, where its name takes its place (.ph-titled). */
 body[data-phone] .ph-root-title:not(:empty) { transform: translateY(calc(var(--ph-y, 0) * -1px)); opacity: calc(1 - var(--ph-y, 0) / 44); z-index: 45; }
 /* A page's large title stands under its Back, centred, as big as a tab's. */
-body[data-phone]:is([data-phone-view="page"], [data-phone-view="groups"]) .ph-root-title:not(:empty) { top: calc(var(--ph-top) + 38px + 8px); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body[data-phone]:is([data-phone-view="page"], [data-phone-view="groups"], [data-phone-view="root"]) .ph-root-title:not(:empty) { top: calc(var(--ph-top) + 38px + 8px); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* The bar of every place but the reading: a place either side the width of a
    button, and the name between them, in the middle of the screen whatever
@@ -473,9 +473,9 @@ body[data-phone] .leaf-pane > .pane-view { max-width: none; }
 body[data-phone] .search-pane { overflow: visible; }
 body[data-phone] .search-pane .search-top {
   /* Measured from the inside of the scroller's padding, which is the room
-     kept for the large title (64px and the safe area): 8px under the top
-     edge of the screen is 56px above that. */
-  position: sticky; top: -56px; z-index: 6;
+     kept for the bar and the large title (the bar's row and 58px): it
+     floats just under the bar's row, where Search's own buttons stay. */
+  position: sticky; top: -50px; z-index: 6;
 }
 body[data-phone] .search-pane .search-field {
   transition: margin .28s cubic-bezier(.2, .8, .2, 1), border-radius .28s ease, background-color .28s ease, box-shadow .28s ease, min-height .28s ease, border-color .28s ease;
@@ -1208,7 +1208,7 @@ body[data-phone].ph-scrolled .search-pane:is([data-phase="focus"], [data-phase="
 
 /* The field taken: the page rises to the top, the large title and the tabs step aside. */
 body[data-phone][data-phone-view="root"]:has(.search-pane:is([data-phase="focus"], [data-phase="typing"])) .leaf-pane > .pane-view > .pane-body { padding-top: max(12px, calc(var(--ph-safe-top) + 6px)); }
-body[data-phone]:has(.search-pane:is([data-phase="focus"], [data-phase="typing"])) .ph-root-title { opacity: 0 !important; visibility: hidden; }
+body[data-phone]:has(.search-pane:is([data-phase="focus"], [data-phase="typing"])) :is(.ph-root-title, .ph-nav) { opacity: 0 !important; visibility: hidden; }
 body[data-phone]:has(.search-pane:is([data-phase="focus"], [data-phase="typing"])) .ph-tabs { transform: translateY(140%); opacity: 0; pointer-events: none; }
 /* Taken, the field stays where it is while what is under it scrolls: the
    page's ground carried up behind it to the top of the screen. */
@@ -1631,13 +1631,19 @@ body[data-phone][data-phone-view="groups"] .grc { padding-top: 0; padding-bottom
    under the bar with the page; a part with a line under its title keeps a
    little more. A conversation opens at its newest, so once it is longer
    than the screen its name is in the bar from the start (.ph-fixed-title). */
-body[data-phone][data-phone-view="groups"] .grc :is(.grc-list-head, .grc-head, .grc-side-head),
-body[data-phone][data-phone-view="groups"] .grc > .grc-conv > .grc-bar:first-child { display: none; }
+body[data-phone][data-phone-view="groups"] .grc.is-narrow :is(.grc-list-head, .grc-head, .grc-side-head),
+body[data-phone][data-phone-view="groups"] .grc.is-narrow > .grc-conv > .grc-bar:first-child { display: none; }
 body[data-phone][data-phone-view="groups"] { --grc-room: calc(var(--ph-top) + 38px + 58px); }
-body[data-phone][data-phone-view="groups"] .grc :is(.grc-rows, .grc-info, .grc-find, .grc-today) { padding-top: var(--grc-room); }
-body[data-phone][data-phone-view="groups"] .grc .grc-passage { padding-top: calc(var(--grc-room) + 22px); }
-body[data-phone][data-phone-view="groups"] .grc > .grc-conv { padding-top: calc(var(--grc-room) + 22px); transition: padding-top .3s cubic-bezier(.2, .8, .2, 1); }
-body[data-phone][data-phone-view="groups"].ph-fixed-title .grc > .grc-conv { padding-top: calc(var(--ph-top) + 38px + 10px); }
+body[data-phone][data-phone-view="groups"] .grc.is-narrow :is(.grc-rows, .grc-info, .grc-find, .grc-today) { padding-top: var(--grc-room); }
+body[data-phone][data-phone-view="groups"] .grc.is-narrow .grc-passage { padding-top: calc(var(--grc-room) + 22px); }
+body[data-phone][data-phone-view="groups"] .grc.is-narrow > .grc-conv { padding-top: calc(var(--grc-room) + 22px); transition: padding-top .3s cubic-bezier(.2, .8, .2, 1); }
+body[data-phone][data-phone-view="groups"].ph-fixed-title .grc.is-narrow > .grc-conv { padding-top: calc(var(--ph-top) + 38px + 10px); }
+/* On its side a phone shows the list and a group side by side, each with its
+   own head, under the row the tab bar stands in. */
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) { padding-top: calc(var(--ph-top) + var(--ph-bar-h, 38px) + 6px); }
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > :is(.grc-list, .grc-conv, .grc-side) { padding-bottom: var(--ph-bottom); }
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) .grc-bar { background: none; border-bottom: 0; }
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > .grc-list { border-inline-end: 1px solid var(--border); }
 body[data-phone][data-phone-view="groups"] .grc > .grc-list { padding-bottom: calc(var(--ph-bottom) + 84px); }
 body[data-phone][data-phone-view="groups"] .grc > :is(.grc-conv, .grc-side) { padding-bottom: var(--ph-bottom); }
 body[data-phone][data-phone-view="groups"] .grc-veil { top: var(--ph-top); }
@@ -1657,6 +1663,16 @@ body[data-phone][data-phone-view="groups"].ph-kb-up .grc > :is(.grc-conv, .grc-s
 body[data-phone][data-phone-view="groups"].grc-in #app::after { display: none; }
 /* A conversation's name in the bar from the start: the page runs under it. */
 body[data-phone][data-phone-view="groups"].ph-fixed-title #app::before { opacity: 1; height: var(--ph-fade-full); }
+/* Writing, on a phone: the box is the page, above the keyboard; the bar has
+   Back and Send (features/groups setWriting). What is answered, quoted or
+   asked for stays over the words. */
+body[data-phone] .grc-conv.is-writing > :not(.grc-box) { display: none; }
+body[data-phone] .grc-conv.is-writing > .grc-box { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 4px 12px 10px; }
+body[data-phone] .grc-conv.is-writing .grc-box-row { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: auto 1fr; grid-template-rows: minmax(0, 1fr) auto; align-items: stretch; border-radius: 20px; }
+body[data-phone] .grc-conv.is-writing .grc-box .grc-input { grid-column: 1 / -1; grid-row: 1; align-self: stretch; height: 100% !important; max-height: none; padding: 12px 14px; font-size: var(--fs-text, 18px); line-height: 1.5; }
+body[data-phone] .grc-conv.is-writing .grc-plus { align-self: end; }
+body[data-phone] .grc-conv.is-writing .grc-plus { grid-row: 2; grid-column: 1; margin: 2px; }
+body[data-phone] .grc-conv.is-writing .grc-send { display: none; }
 /* The group's name is the title: the info shows its mark and what it is under it, not the name again. */
 body[data-phone][data-phone-view="groups"] .grc-info-top > b { display: none; }
 /* Messages at the reading's size (Settings → Reading). */

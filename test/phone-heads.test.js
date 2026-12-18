@@ -18,8 +18,8 @@ const DESKTOP_ONLY = {
   'features/groups/index.js': {
     count: 3,
     hidden: [
-      'body[data-phone][data-phone-view="groups"] .grc :is(.grc-list-head, .grc-head, .grc-side-head)',
-      'body[data-phone][data-phone-view="groups"] .grc > .grc-conv > .grc-bar:first-child { display: none; }',
+      'body[data-phone][data-phone-view="groups"] .grc.is-narrow :is(.grc-list-head, .grc-head, .grc-side-head)',
+      'body[data-phone][data-phone-view="groups"] .grc.is-narrow > .grc-conv > .grc-bar:first-child { display: none; }',
     ],
   },
   'features/workspace/index.js': { count: 1, hidden: ['body[data-phone] .wk-back { display: none !important; }'] },

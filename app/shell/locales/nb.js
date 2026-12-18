@@ -2363,4 +2363,5 @@ export default {
   'nt.kind.invited': 'Jeg blir invitert til en gruppe',
   'ws.sortBy': 'Sorter etter {col}',
   'mob.testaments': 'Testamenter',
+  'gr.writeTo': 'Skriv til {name}',
 };

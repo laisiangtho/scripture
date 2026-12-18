@@ -342,18 +342,34 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   // where every Back stands, and a swipe from the edge takes the part back.
   /** @type {null | { key: string, title: string, count?: string, sub?: string, small?: boolean, back?: (() => void) | null, trail?: { icon: string, label: string, run: (b: HTMLElement) => void, badge?: number }[] }} */
   let ownHead = null;
+  /**
+   * The buttons at the end of a tab's bar and a list's, so every place has
+   * its title and its tools in the same row: what the place is used for
+   * most, a press away. Each is a command the build has (registry), left out
+   * when it has not.
+   */
+  const TOP_BUTTONS = {
+    search: () => [{ icon: 'book-open', label: L('mob.books'), run: () => openPicker() }],
+    library: () => [command('library.import', 'plus'), command('library.check', 'download')],
+    more: () => [command('settings.open', 'settings')],
+  };
+  function command(id, glyph) {
+    const found = registry.commands().find((c) => c.id === id);
+    return found ? { icon: glyph ?? found.icon, label: found.title, run: () => found.run() } : null;
+  }
+  const topButtons = (place) => (TOP_BUTTONS[place]?.() ?? []).filter(Boolean);
+  const trailSet = (buttons) => h('span', { class: 'ph-trail-set' }, ...buttons.map((t) => {
+    const b = navButton(t.label, [icon(t.icon), t.badge ? h('span', { class: 'ph-badge' }, t.badge > 99 ? '99+' : String(t.badge)) : null], () => t.run(b), 'ph-trail-btn');
+    return glass(b);
+  }));
+
   function paintOwnNav() {
     const head = ownHead;
     fill(nav,
       head.back ? glass(navButton(L('mob.back'), icon('chev-back'), tapBack, 'ph-back')) : h('span', { class: 'ph-slot' }),
       h('div', { class: `ph-title${head.sub ? ' has-sub' : ''}`, role: 'heading', 'aria-level': '1' },
         h('span', { class: 'ph-title-t' }, head.title), head.sub ? h('small', {}, head.sub) : null),
-      head.trail?.length
-        ? h('span', { class: 'ph-trail-set' }, ...head.trail.map((t) => {
-          const b = navButton(t.label, [icon(t.icon), t.badge ? h('span', { class: 'ph-badge' }, t.badge > 99 ? '99+' : String(t.badge)) : null], () => t.run(b), 'ph-trail-btn');
-          return glass(b);
-        }))
-        : h('span', { class: 'ph-slot ph-trail' }));
+      head.trail?.length ? trailSet(head.trail) : h('span', { class: 'ph-slot ph-trail' }));
   }
   function paintOwnTitle() {
     const head = ownHead;
@@ -541,12 +557,14 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     const named = list ? L(list === 'study' ? 'mob.study' : 'mob.more')
       : doc ? doc.title
         : own ? ownHead?.title ?? ''
-          : !reading && now !== 'search' ? TABS.find((t) => t.id === now)?.name() ?? '' : '';
+          : !reading ? TABS.find((t) => t.id === now)?.name() ?? '' : '';
     // The page's own button, opposite Back, when it has one (registry.doc's `trail`).
     const trail = paged && typeof doc?.trail === 'function' ? doc.trail() : null;
+    // A tab's and a list's own buttons at the end of the bar (TOP_BUTTONS).
+    const tops = !paged && !reading && !own ? topButtons(list ?? now) : [];
     const drawn = reading && tab ? `read|${playing ? 'np' : ''}|${workspace.primaryName()}|${workspace.bookName(book)}|${workspace.number(chapter)}|${workspace.lang()}|${second() ? 2 : 1}|${state.get().syncScroll ? 'linked' : ''}`
       : own && ownHead ? `own|${ownHead.key}`
-        : named ? `${paged ? 'page' : 'top'}|${named}|${trail ? `${trail.icon}:${trail.badge ?? 0}` : ''}` : '';
+        : named ? `${paged ? 'page' : 'top'}|${named}|${trail ? `${trail.icon}:${trail.badge ?? 0}` : ''}|${tops.map((t) => t.icon).join(',')}` : '';
     if (drawn !== nav.dataset.drawn) {
       nav.dataset.drawn = drawn;
       if (reading && tab) paintReadNav();
@@ -560,7 +578,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
               const b = navButton(trail.label, [icon(trail.icon), trail.badge ? h('span', { class: 'ph-badge' }, trail.badge > 99 ? '99+' : String(trail.badge)) : null], () => trail.run(b), 'ph-trail-btn');
               return b;
             })())
-            : h('span', { class: 'ph-slot ph-trail' }));
+            : tops.length ? trailSet(tops) : h('span', { class: 'ph-slot ph-trail' }));
       } else fill(nav);
     }
     // A page that is a canvas (the link graph, the study board, the cards)

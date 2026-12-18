@@ -2326,6 +2326,7 @@
     "nt.invited": "{name} က {group} သို့ သင့်ကို ဖိတ်သည်",
     "nt.kind.invited": "အုပ်စုသို့ ဖိတ်ခံရသည်",
     "ws.sortBy": "{col} ဖြင့် စီရန်",
-    "mob.testaments": "ဓမ္မဟောင်း၊ ဓမ္မသစ်"
+    "mob.testaments": "ဓမ္မဟောင်း၊ ဓမ္မသစ်",
+    "gr.writeTo": "{name} သို့ ရေးရန်"
   }
 }

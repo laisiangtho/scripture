@@ -234,6 +234,22 @@ export default {
       phoneHead();
     }
 
+    /**
+     * Writing, on a phone: the box takes the screen above the keyboard, a
+     * page of its own (the bar: Back, "Write to …", Send), as Search does
+     * when its field is taken. It ends with Back or once sent, not when the
+     * keyboard goes, so a press on Send is never taken from under the finger.
+     */
+    let writing = false;
+    function setWriting(on) {
+      if (writing === on) return;
+      writing = on;
+      convEl.classList.toggle('is-writing', on);
+      phoneHead();
+      if (!on) convEl.querySelector('.grc-input')?.blur();
+      else convEl.querySelector('.grc-input')?.focus({ preventScroll: true });
+    }
+
     /** What the reading beside the chat is called, for the phone's bar. */
     let sideTitle = null;
     /** Groups whose conversation has been longer than the screen: their name stays in the bar. */
@@ -267,6 +283,11 @@ export default {
         shell.phone.head({ title: open.group.name, back: () => toggleSide('info'), scroller: find('.grc-info') });
       } else if (show === 'side' && open) {
         shell.phone.head({ title: sideTitle?.title ?? L('gr.read'), sub: sideTitle?.sub ?? '', back: () => toggleSide(side), scroller: find('.grc-passage') });
+      } else if (open && writing) {
+        shell.phone.head({
+          title: L('gr.writeTo', { name: open.group.name }), small: true, back: () => setWriting(false),
+          trail: [{ icon: 'arrow-up', label: L('gr.send'), run: () => convEl.querySelector('.grc-box')?.requestSubmit() }],
+        });
       } else if (open) {
         const g = open.group;
         // A conversation opens at its newest: once it is longer than the
@@ -599,6 +620,8 @@ export default {
 
     function drawConv() {
       const g = open.group;
+      writing = false;
+      convEl.classList.remove('is-writing');
       const head = h('header', { class: 'grc-bar grc-head' },
         narrow ? h('button', { type: 'button', class: 'grc-tool is-back', 'aria-label': L('doc.groups'), onclick: leaveConversation }, icon('chev-back')) : null,
         h('button', { type: 'button', class: 'grc-who', onclick: () => toggleSide('info') },
@@ -720,7 +743,9 @@ export default {
      */
     function top() {
       // A phone starts folded: the conversation is what it has room for.
-      const box = h('div', { class: `grc-top${narrow ? ' is-folded' : ''}` }, pinCard(), readingCard());
+      // Folded where the height is short: one part at a time, or a phone on its side.
+      const short = narrow || (Boolean(shell.phone?.on) && window.innerHeight < 520);
+      const box = h('div', { class: `grc-top${short ? ' is-folded' : ''}` }, pinCard(), readingCard());
       // Folded, a press anywhere but a button opens it.
       box.addEventListener('click', (e) => {
         if (!box.classList.contains('is-folded') || e.target.closest('button')) return;
@@ -746,7 +771,7 @@ export default {
         if (!slot) return;
         const fromFoot = list.scrollHeight - list.scrollTop - list.clientHeight;
         if (fromFoot > 240) slot.classList.add('is-folded');
-        else if (fromFoot < 48 && !narrow) slot.classList.remove('is-folded');
+        else if (fromFoot < 48 && !narrow && !(shell.phone?.on && window.innerHeight < 520)) slot.classList.remove('is-folded');
       }, { passive: true });
     }
 
@@ -998,7 +1023,7 @@ export default {
       plus.addEventListener('click', () => {
         const items = [
           { id: 'pick', title: L('gr.attachPassage'), icon: 'book', run: () => pickReading({ title: L('gr.attachPassage'), done: (r) => attachReading(r) }) },
-          { id: 'prayer', title: L('gr.askPrayer'), icon: 'heart', run: () => { asking = { private: false, nameless: false }; replyTo = null; drawExtra(); input.focus(); } },
+          { id: 'prayer', title: L('gr.askPrayer'), icon: 'heart', run: () => { asking = { private: false, nameless: false }; replyTo = null; drawExtra(); if (shell.phone?.on && narrow) setWriting(true); else input.focus(); } },
         ];
         const t = todayReading();
         if (t?.reading) items.unshift({ id: 'today', title: L('gr.attachToday', { passage: readingLabel(t.reading) }), icon: 'book-open', run: () => attachReading(t.reading) });
@@ -1008,6 +1033,9 @@ export default {
       const form = h('form', { class: 'grc-box' }, extra, h('div', { class: 'grc-box-row' }, plus, input, sendButton));
       const grow = () => { input.style.height = 'auto'; input.style.height = `${Math.min(input.scrollHeight, 160)}px`; };
       input.addEventListener('input', grow);
+      // On a phone, the box taken by the finger is a page of its own
+      // (setWriting); focus given by the app (a group opened) is not.
+      input.addEventListener('pointerdown', () => { if (shell.phone?.on && narrow) setWriting(true); });
       input.addEventListener('keydown', (e) => {
         // Enter sends on a keyboard; a phone's Enter is a new line, and its button sends.
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !document.body.dataset.phone) { e.preventDefault(); form.requestSubmit(); }
@@ -1033,6 +1061,7 @@ export default {
         list.scrollTo({ top: list.scrollHeight, behavior: 'smooth' });
         input.value = ''; grow();
         replyTo = null; attached = null; asking = null; drawExtra();
+        setWriting(false);
         if (!await attempt(() => api.write(open.id, data))) { pending.remove(); input.value = text; grow(); return; }
         await poll();
         loadList();
@@ -1069,7 +1098,9 @@ export default {
       replyTo = p;
       asking = null;
       drawExtra();
-      convEl.querySelector('.grc-input')?.focus();
+      // Replying is writing: on a phone, its page.
+      if (shell.phone?.on && narrow) setWriting(true);
+      else convEl.querySelector('.grc-input')?.focus();
     }
 
     async function attachReading(r) {

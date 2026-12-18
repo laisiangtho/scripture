@@ -344,7 +344,7 @@ test('the phone shell', options, async (t) => {
     await page.evaluate((sel) => { document.querySelector(sel).scrollTop = 500; }, scroller);
     await page.waitForTimeout(600);
     const floating = await at('.search-pane .search-field');
-    assert.ok(floating.top >= 0 && floating.top < 20, `the field stays under the top edge (${floating.top}px)`);
+    assert.ok(floating.top >= 38 && floating.top < 60, `the field stays just under the bar's row (${floating.top}px)`);
     const capsule = await look();
     assert.ok(capsule.glass && capsule.radius > 20, 'as a capsule of glass');
     assert.ok(await page.evaluate(() => document.querySelector('.sp-v').getBoundingClientRect().top < 0), 'with the results gone under it');

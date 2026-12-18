@@ -2351,4 +2351,5 @@ export default {
   'nt.kind.invited': 'I am invited to a group',
   'ws.sortBy': 'Sort by {col}',
   'mob.testaments': 'Testaments',
+  'gr.writeTo': 'Write to {name}',
 };
