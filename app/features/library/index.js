@@ -28,6 +28,20 @@ const SOURCE_IDS = Object.freeze(['all', 'catalog', 'getbible', 'ebible', 'url',
 const SOURCE_ICON = Object.freeze({ all: 'globe', catalog: 'library', getbible: 'db', ebible: 'book', url: 'link', file: 'files' });
 /** The listed sources All brings together, in the order a translation is taken from when several have it. */
 const LISTED = Object.freeze(['catalog', 'getbible', 'ebible']);
+/**
+ * A language's name as the browser knows it, in a language given by code:
+ * nameOf('my', 'en') is "Burmese", nameOf('my', 'my') is "မြန်မာ". Null
+ * where the browser has no name of its own for it.
+ */
+function nameOf(key, inLanguage) {
+  if (!/^[a-z]{2,3}$/.test(key)) return null;
+  try {
+    const name = new Intl.DisplayNames([inLanguage], { type: 'language', fallback: 'none' }).of(key);
+    return name && name !== key ? name : null;
+  } catch {
+    return null;
+  }
+}
 /** A language's key: its two-letter code where it has one, so eBible.org's `mya` and the catalog's `my` are one. */
 const languageKeyOf = (code, name) => twoLetter(code ?? '') ?? (String(code || name || '').trim().toLowerCase() || '?');
 /**
@@ -882,7 +896,7 @@ export default {
           oninput: (e) => { query = e.currentTarget.value; langHi = query.trim() ? 0 : -1; if (langsNow) langOpen = true; run(); },
           onfocus: () => { if (!onPhone()) openLangs(); },
           // Leaving the field (Tab, a press elsewhere) closes the list.
-          onblur: () => setTimeout(() => { if (!onPhone() && document.activeElement !== filter) closeLangs(); }, 150),
+          onblur: () => setTimeout(() => { if (!onPhone() && document.activeElement !== filter && !langPanel.contains(document.activeElement)) closeLangs(); }, 150),
           // On a phone the field opens the sheet and its field takes the
           // keyboard, in the same press (iOS gives a keyboard only then).
           onpointerdown: (e) => { if (onPhone() && langsNow) e.preventDefault(); },
@@ -890,7 +904,12 @@ export default {
           onkeydown: (e) => langKey(e),
         });
         const chipSlot = h('span', { class: 'lib-lang-slot' });
-        const langPanel = h('div', { class: 'lib-langs', hidden: true, role: 'listbox', 'aria-label': L('lib.langs.label') });
+        // A press anywhere in the list keeps the field's focus, so the list
+        // stays open; only its rows and switches act.
+        const langPanel = h('div', {
+          class: 'lib-langs', hidden: true, role: 'listbox', 'aria-label': L('lib.langs.label'),
+          onpointerdown: (e) => { if (!onPhone() && !e.target.closest('input')) e.preventDefault(); },
+        });
         const langDim = h('div', { class: 'lib-langs-dim', hidden: true, onclick: () => closeLangs() });
         /** A phone's sheet carries its own field: the page's is under the sheet. */
         const sheetInput = h('input', {
@@ -1019,13 +1038,28 @@ export default {
         const outside = (e) => { if (langOpen && !onPhone() && !find.contains(e.target) && !langPanel.contains(e.target)) closeLangs(); };
         document.addEventListener('pointerdown', outside, true);
 
-        /** The languages of a set of rows, counted: { key, label, native } each. */
+        /**
+         * The languages of a set of rows, counted. Each knows the names it
+         * can be found by: the source's, the language's own (the browser's
+         * name for it in itself, עברית for Hebrew, before a source's
+         * spelling), its English name and its name in the app's language, so
+         * "burmese", "myanmar" and "မြန်မာ" all find one language.
+         */
         function countLanguages(items) {
           const out = new Map();
           for (const it of items) {
             const had = out.get(it.key);
             if (had) { had.n += 1; had.native ??= it.native ?? null; continue; }
             out.set(it.key, { key: it.key, label: it.label, native: it.native ?? null, n: 1 });
+          }
+          for (const l of out.values()) {
+            // A browser without the language's own data answers in English:
+            // that is not its own name, and the source's stays.
+            const own = nameOf(l.key, l.key);
+            if (own && own !== l.label && own !== nameOf(l.key, 'en')) l.native = own;
+            if (l.native === l.label) l.native = null;
+            l.names = [l.label, l.native, l.key, nameOf(l.key, 'en'), nameOf(l.key, currentLocale())]
+              .filter(Boolean).map((x) => x.toLowerCase());
           }
           return out;
         }
@@ -1066,7 +1100,7 @@ export default {
           const parts = [];
           const letters = [];
           if (q) {
-            const hit = (l) => [l.label, l.native, l.key].filter(Boolean).map((x) => x.toLowerCase());
+            const hit = (l) => l.names;
             const found = all.filter((l) => hit(l).some((x) => x.includes(q)))
               .sort((a, b) => Number(!hit(a).some((x) => x.startsWith(q))) - Number(!hit(b).some((x) => x.startsWith(q))) || byCount(a, b));
             parts.push(found.length ? h('div', { class: 'lib-langs-list' }, found.slice(0, 60).map((l) => option(l)))
@@ -1128,7 +1162,9 @@ export default {
         function placePanel() {
           const fr = find.getBoundingClientRect();
           const br = bar.getBoundingClientRect();
-          const width = Math.min(br.width - 16, Math.max(fr.width, 360), 440);
+          // The field's own width where it is wide enough to hold a row; a
+          // narrow field gets a list a little wider, still on its left edge.
+          const width = Math.min(br.width - 16, fr.width >= 300 ? fr.width : 360);
           const left = Math.max(8, Math.min(fr.left - br.left, br.width - width - 8));
           langPanel.style.left = `${Math.round(left)}px`;
           langPanel.style.width = `${Math.round(width)}px`;

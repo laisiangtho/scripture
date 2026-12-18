@@ -2351,8 +2351,8 @@
     "lib.langs.words": "စကားလုံးနှင့် ကိုက်ညီသော ဘာသာပြန်: {n}",
     "lib.langs.keys": "↑ ↓ ရွှေ့ · Enter ရွေး · Esc ပိတ်",
     "lib.langs.order": "ဘာသာစကား အစီအစဉ်",
-    "lib.langs.orderYours": "သင့်ဟာ၊ ပြီးနောက် A–Z",
-    "lib.langs.orderMost": "ဘာသာပြန် အများဆုံး",
+    "lib.langs.orderYours": "A–Z",
+    "lib.langs.orderMost": "အများဆုံး",
     "lib.langs.clear": "ဘာသာစကား ဖယ်ရှားရန်",
     "lib.langs.show": "ဘာသာပြန် {n} ခု ပြပါ",
     "lib.langs.done": "ပြီးပြီ"

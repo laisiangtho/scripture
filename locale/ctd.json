@@ -2351,8 +2351,8 @@
     "lib.langs.words": "Kammal tawh kituak teikhiatna: {n}",
     "lib.langs.keys": "↑ ↓ in khin · Enter in teel · Esc in khak",
     "lib.langs.order": "Pau te koihna",
-    "lib.langs.orderYours": "Na pau, tua khit A–Z",
-    "lib.langs.orderMost": "Teikhiatna tam pen",
+    "lib.langs.orderYours": "A–Z",
+    "lib.langs.orderMost": "Tam pen",
     "lib.langs.clear": "Pau phiat",
     "lib.langs.show": "Teikhiatna {n} en in",
     "lib.langs.done": "Zo"

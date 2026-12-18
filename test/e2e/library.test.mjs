@@ -54,9 +54,19 @@ test('the Library', options, async (t) => {
     await panel.locator('.lib-langs-o', { hasText: 'Most' }).click();
     assert.equal(await panel.locator('.lib-lang').first().getAttribute('data-key'), 'en', 'most translations first');
     assert.ok(await panel.locator('.lib-lang-bar').count() > 0);
-    await panel.locator('.lib-langs-o', { hasText: 'Yours' }).click();
+    await panel.locator('.lib-langs-o', { hasText: 'A–Z' }).click();
     assert.ok(await panel.isVisible(), 'the switch keeps the list open');
 
+    // A press on the list where nothing is to be pressed leaves it open.
+    await panel.locator('.lib-langs-head').click({ position: { x: 4, y: 4 } });
+    await page.waitForTimeout(300);
+    assert.ok(await panel.isVisible(), 'a press in the list keeps it open');
+    // A language is found by its other names too.
+    await field.fill('burmese');
+    await page.waitForFunction(() => document.querySelector('.lib-langs .lib-lang')?.dataset.key === 'my');
+    assert.doesNotMatch(await panel.locator('.lib-lang[data-key="my"]').innerText(), /Burmese/, 'found by its English name, shown by its own');
+    await field.fill('עברית');
+    await page.waitForFunction(() => document.querySelectorAll('.lib-langs .lib-lang').length === 1);
     await field.fill('heb');
     await page.waitForFunction(() => document.querySelectorAll('.lib-langs .lib-lang').length === 1);
     assert.deepEqual(await panel.locator('.lib-lang').evaluateAll((els) => els.map((el) => el.dataset.key)), ['he']);

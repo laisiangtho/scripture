@@ -251,6 +251,16 @@ first.
 
 #### Reading
 
+- **Library's language list, finished.** A press anywhere in the list keeps
+  it open (it used to take the field's focus and close it); only its rows and
+  switches act. A language is found by every name it has: the source's, its
+  English name, its name in the app's language and its own (from the
+  browser's language data), so "burmese", "myanmar", "my" and "မြန်မာ" all
+  find one language, shown with its own name beside the source's where the
+  browser has it. The order is two quiet words, *A–Z · Most*, the one in use
+  underlined. The field and its list share their corners and left edge. On a
+  phone, the pages' segmented control fits its track again (a desktop height
+  had reached it), and a row's source keeps its own colour.
 - **Library: one bar, short names, a proper language list.** The band is one
   row again, every part one height (32 px), the filter no wider than it needs
   (at most 340 px). Pages and sources are single words: *Installed*,

@@ -1790,7 +1790,8 @@ body[data-phone] .lib-langs-sheetrow .field { flex: 1; height: 42px; margin: 0; 
 body[data-phone] .lib-langs-sheetrow .field input { font-size: 17px; }
 body[data-phone] .lib-langs-cancel { color: var(--accent-2); font-size: 17px; }
 body[data-phone] .lib-langs-head { padding: 10px 16px 4px; }
-body[data-phone] .lib-langs-o { height: 28px; font-size: 13px; padding: 0 12px; }
+body[data-phone] .lib-langs-o { height: 26px; font-size: 14px; }
+body[data-phone] .lib-langs-order { gap: 18px; }
 body[data-phone] .lib-langs-scroll { padding: 0 34px 16px 10px; }
 body[data-phone] .lib-langs-mine { padding: 4px 6px 12px; gap: 8px; }
 body[data-phone] .lib-lang.is-chip { height: 36px; font-size: 15px; padding: 0 8px 0 14px; border-radius: 18px; }
@@ -1807,3 +1808,8 @@ body[data-phone] .lib-langs-index {
 body[data-phone] .lib-langs-index button { flex: 0 1 18px; min-height: 0; color: inherit; font: inherit; }
 body[data-phone] .lib-bar .lib-find:has(.lib-lang-chip) input::placeholder { color: transparent; }
 body[data-phone] .lib-lang-chip { height: 28px; font-size: 14px; padding-inline-start: 11px; }
+/* A row's source keeps its own colour on a phone, apart from "Your language". */
+body[data-phone] .library-meta .lib-from { background: none; padding: 0; font-weight: 600; }
+body[data-phone] .library-meta .lib-from.is-catalog { color: var(--accent-2); }
+body[data-phone] .library-meta .lib-from.is-getbible { color: var(--c-blue); }
+body[data-phone] .library-meta .lib-from.is-ebible { color: var(--c-orange); }
