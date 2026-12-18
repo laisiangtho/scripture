@@ -1670,6 +1670,11 @@ body[data-phone][data-phone-view="groups"] .grc > .grc-list { padding-bottom: ca
 body[data-phone][data-phone-view="groups"] .grc > :is(.grc-conv, .grc-side) { padding-bottom: var(--ph-bottom); }
 body[data-phone][data-phone-view="groups"] .grc-veil { top: var(--ph-top); }
 body[data-phone][data-phone-view="groups"].grc-in .ph-tabs { transform: translateY(calc(100% + 40px)); opacity: 0; pointer-events: none; }
+/* Taken back by a finger: the part Back goes to is drawn under the one going
+   (features/groups peekBack, shell/phone.js backAt). */
+body[data-phone] .grc.is-narrow:is([data-under="list"]) > .grc-list,
+body[data-phone] .grc.is-narrow:is([data-under="conv"]) > .grc-conv { display: flex; position: absolute; inset: 0; z-index: 0; }
+body[data-phone] .grc.is-narrow > [data-going] { position: relative; z-index: 1; background: var(--ph-ground); will-change: transform; }
 /* With the keyboard up, the group stands above it, its head in sight and its
    conversation scrolling in what is left (--ph-kb, --ph-vv-top: phone.js). */
 /* Its height is what top and bottom leave (a full page's own 100% would keep it under the keyboard). */

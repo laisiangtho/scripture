@@ -14,7 +14,7 @@ import worker from '../../worker/index.js';
 import { memberFor } from '../../worker/routes/auth.js';
 import { startSession } from '../../worker/lib/session.js';
 import { d1 } from '../d1.js';
-import { available, headOf, installFromLibrary, launch } from './harness.mjs';
+import { available, ENGINE, headOf, installFromLibrary, launch } from './harness.mjs';
 
 const SHOTS = process.env.E2E_SHOTS ?? null;
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
@@ -500,7 +500,24 @@ test('reading groups on a phone: a tab of their own, one part at a time', { skip
   await page.locator('.ph-nav .ph-trail-btn[aria-label="Group info"]').tap();
   await page.locator('.grc-info').waitFor();
   assert.equal(await page.locator('.ph-root-title').innerText(), 'Tuesday group', 'the info\'s title is the group\'s name');
-  await page.locator('.ph-nav .ph-back').tap();
+  if (ENGINE === 'chromium') {
+    // Taken back by a finger from the edge: the conversation is drawn under the info as it goes.
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    await page.waitForTimeout(400);
+    await touch('touchStart', 100, 450);
+    for (let i = 1; i <= 10; i += 1) { await touch('touchMove', 100 + 16 * i, 451); await page.waitForTimeout(20); }
+    assert.equal(await page.locator('.grc').getAttribute('data-under'), 'conv', 'the conversation under the info');
+    assert.ok(await page.locator('.grc-conv').isVisible(), 'drawn, not a blank');
+    assert.match(await page.locator('.grc-side').evaluate((el) => el.style.transform), /translateX\(/, 'the info follows the finger');
+    await touch('touchEnd');
+    await page.waitForFunction(() => document.querySelector('.grc').dataset.show === 'conv');
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('.grc').getAttribute('data-under'), null, 'nothing left under');
+    assert.equal(await page.locator('.grc-conv').evaluate((el) => el.style.transform + el.style.filter), '', 'nothing left moved');
+  } else {
+    await page.locator('.ph-nav .ph-back').tap();
+  }
   await page.locator('.grc-conv').waitFor();
   await page.locator('.ph-nav .ph-back').tap();
   await page.locator('.grc-list .grc-row').waitFor();

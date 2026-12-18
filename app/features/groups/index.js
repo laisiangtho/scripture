@@ -271,6 +271,33 @@ export default {
     /** Groups whose conversation has been longer than the screen: their name stays in the bar. */
     const longChats = new Set();
 
+    /**
+     * What Back goes to, drawn under the part going while a finger takes it
+     * back (shell/phone.js): the conversation under its info or reading, the
+     * list under a conversation or Find.
+     */
+    function peekBack() {
+      const top = root.dataset.show === 'side' ? sideEl : convEl;
+      const to = root.dataset.show === 'side' ? 'conv' : 'list';
+      const below = to === 'conv' ? convEl : listEl;
+      return {
+        top,
+        below,
+        start() {
+          root.dataset.under = to;
+          top.dataset.going = '';
+          // A conversation drawn again from hidden starts at its newest, as it was left.
+          const msgs = to === 'conv' ? convEl.querySelector('.grc-msgs') : null;
+          if (msgs) msgs.scrollTop = msgs.scrollHeight;
+        },
+        stop() {
+          delete root.dataset.under;
+          delete top.dataset.going;
+          for (const el of [top, below]) { el.style.transform = ''; el.style.boxShadow = ''; el.style.filter = ''; }
+        },
+      };
+    }
+
     /** Out of the open group's conversation, back to the list (not closing the group: closeGroup). */
     function leaveConversation() { open = null; side = null; clearInterval(poller); drawList(); drawNoGroup(); }
     function stopFinding() { finding = false; drawList(); drawNoGroup(); }
@@ -286,7 +313,7 @@ export default {
       const show = root.dataset.show;
       const find = (selector) => root.querySelector(selector);
       if (finding) {
-        shell.phone.head({ title: L('gr.find'), back: stopFinding, scroller: find('.grc-find') });
+        shell.phone.head({ title: L('gr.find'), back: stopFinding, peek: peekBack, scroller: find('.grc-find') });
       } else if (show === 'list') {
         shell.phone.head({
           title: L('doc.groups'), count: mine.length ? String(mine.length) : '', scroller: find('.grc-rows'),
@@ -296,9 +323,9 @@ export default {
           ],
         });
       } else if (show === 'side' && side === 'info' && open) {
-        shell.phone.head({ title: open.group.name, back: () => toggleSide('info'), scroller: find('.grc-info') });
+        shell.phone.head({ title: open.group.name, back: () => toggleSide('info'), peek: peekBack, scroller: find('.grc-info') });
       } else if (show === 'side' && open) {
-        shell.phone.head({ title: sideTitle?.title ?? L('gr.read'), sub: sideTitle?.sub ?? '', back: () => toggleSide(side), scroller: find('.grc-passage') });
+        shell.phone.head({ title: sideTitle?.title ?? L('gr.read'), sub: sideTitle?.sub ?? '', back: () => toggleSide(side), peek: peekBack, scroller: find('.grc-passage') });
       } else if (open) {
         const g = open.group;
         // A conversation opens at its newest: once it is longer than the
@@ -307,7 +334,7 @@ export default {
         if (msgs && msgs.scrollHeight > msgs.clientHeight + 4) longChats.add(g.id);
         shell.phone.head({
           title: g.name, sub: `${L('gr.nPeople', { n: open.people.length })} · ${todayLine() ?? L(`gr.role.${g.role}`)}`,
-          small: longChats.has(g.id) || writing, back: leaveConversation,
+          small: longChats.has(g.id) || writing, back: leaveConversation, peek: peekBack,
           trail: [{ icon: 'info', label: L('gr.info'), run: () => toggleSide('info') }],
         });
       } else {

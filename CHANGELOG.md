@@ -280,6 +280,10 @@ first.
 
 #### Phones
 
+- **Swiping back in Groups shows where it goes**: the conversation under its
+  info or reading, the list under a conversation or Find, drawn as the
+  finger takes the page, as a list is under a page from More; a page's large
+  title now goes with it.
 - **Search, Library and More have buttons in their bar** like every page:
   Search opens the Books, Library adds a file and checks for updates, More
   opens Settings; their titles stand under the bar's row, at the same

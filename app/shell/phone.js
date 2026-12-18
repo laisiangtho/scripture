@@ -2139,8 +2139,15 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   let under = null;
   function underFor() {
     if (under) return under;
+    // A place of its own parts (Groups) draws the part Back goes to under the one going.
+    if (view() === 'groups' && ownHead?.back) {
+      const own = ownHead.peek?.() ?? null;
+      own?.start();
+      under = { from: null, own };
+      return under;
+    }
     // Back within the page has no list to show underneath: the page alone moves.
-    if (backWithin?.() || (view() === 'groups' && ownHead?.back)) { under = { from: null }; return under; }
+    if (backWithin?.()) { under = { from: null }; return under; }
     const tab = workspace.activeTab;
     const from = (tab && origin.get(tab.id)) ?? 'more';
     const was = list;
@@ -2158,14 +2165,29 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   function backAt(dx) {
     const width = pageWidth();
     const p = Math.max(0, Math.min(1, Math.abs(dx) / width));
+    if (under?.own) {
+      // The part going follows the finger; the one under it comes in from a
+      // little behind the edge, brightening, as a list under a page does.
+      const { top, below } = under.own;
+      top.style.transform = dx ? `translateX(${dx}px)` : '';
+      top.style.boxShadow = dx ? `${rtlShell() ? 12 : -12}px 0 30px rgba(10, 8, 20, ${0.16 * (1 - p)})` : '';
+      below.style.transform = dx ? `translateX(${(rtlShell() ? 1 : -1) * 30 * (1 - p)}%)` : '';
+      below.style.filter = dx ? `brightness(${1 - 0.12 * (1 - p)})` : '';
+      nav.style.opacity = dx ? String(1 - p * 1.4) : '';
+      // The large title is the part's: it goes with it.
+      rootTitle.style.translate = dx ? `${dx}px 0` : '';
+      return;
+    }
     wholePage().style.transform = dx ? `translateX(${dx}px)` : '';
     wholePage().style.boxShadow = dx ? `${rtlShell() ? 12 : -12}px 0 30px rgba(10, 8, 20, ${0.16 * (1 - p)})` : '';
     screen.style.transform = dx ? `translateX(${(rtlShell() ? 1 : -1) * 30 * (1 - p)}%)` : '';
     screen.style.setProperty('--ph-shade', String(0.12 * (1 - p)));
     nav.style.opacity = dx ? String(1 - p * 1.4) : '';
     nav.style.transform = dx ? `translateX(${dx}px)` : '';
+    rootTitle.style.translate = dx ? `${dx}px 0` : '';
   }
   function dropUnder() {
+    under?.own?.stop();
     under = null;
     body.classList.remove('ph-backing');
     screen.style.transform = '';
@@ -2174,6 +2196,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     wholePage().style.transform = '';
     nav.style.opacity = '';
     nav.style.transform = '';
+    rootTitle.style.translate = '';
     if (!list) screen.hidden = true;
   }
   async function takeBack(dx, goes) {
@@ -2196,7 +2219,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     if (goes) {
       // Gone: the list is in front, as Back leaves it, with no slide of its
       // own; back within the page, what it goes back to comes in behind.
-      const inner = !under?.from;
+      const inner = !under?.from && !under?.own;
       backAt(0);
       dropUnder();
       hush = true;
