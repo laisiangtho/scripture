@@ -1768,6 +1768,11 @@ body.has-drawer .scrim-mobile{opacity:1;pointer-events:auto}
   background:var(--base-00);color:var(--text-normal);font-family:var(--font-ui);font-size:var(--fs-ui-m);
 }
 .fd-row input[type=text]:focus{border-color:var(--accent-line);outline:none}
+.fd-row textarea{
+  min-height:96px;padding:8px 10px;border-radius:var(--radius-m);border:1px solid var(--border);resize:vertical;
+  background:var(--base-00);color:var(--text-normal);font-family:var(--font-text, Georgia, serif);font-size:15px;line-height:1.55;
+}
+.fd-row textarea:focus{border-color:var(--accent-line);outline:none}
 /* As many across as fit: seven formats in two columns is a tall dialog, and a
    dialog taller than the window is one whose button you have to hunt for. */
 .fd-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:6px}
@@ -1886,3 +1891,9 @@ body.has-drawer .scrim-mobile{opacity:1;pointer-events:auto}
 /* A command that cannot work on the text on screen (reading aloud with no voice for its language). */
 .rib.is-unready { color: var(--text-faint); }
 .rib.is-unready svg { opacity: .55; }
+/* Something waits behind a ribbon command (new messages in a group). */
+.rib.has-dot { position: relative; }
+.rib.has-dot::after {
+  content: ''; position: absolute; top: 6px; inset-inline-end: 6px; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 0 2px var(--bg-secondary);
+}

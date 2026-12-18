@@ -29,6 +29,7 @@ import { createSearch } from './services/search.js';
 import { createSettings } from './services/settings.js';
 import { openStore, resetStore } from './services/store.js';
 import { createShell } from './shell/shell.js';
+import { takeEntry } from './shell/entry.js';
 import { systemReadingSize } from './shell/systemsize.js';
 import { h } from './shell/dom.js';
 import { addLocale, BUILT_IN, currentLocale, hasLocale, L, resolveLocale, setLocale } from './shell/i18n.js';
@@ -39,6 +40,8 @@ import './styles/views.css';
 import './styles/phone.css';
 
 export async function start({ root, createPlatform, features, config }) {
+  // A readable address (/john/3/16) is taken in before anything is fetched by a relative address.
+  takeEntry();
   // The device's language from the first moment, so even the screen of last
   // resort speaks it; the reader's own choice replaces it once settings load.
   setLocale(resolveLocale(null, globalThis.navigator?.languages ?? []));

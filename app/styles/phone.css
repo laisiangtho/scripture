@@ -45,7 +45,7 @@ body[data-phone] .panes { margin: 0; border-radius: 0; }
 body[data-phone] .leaf-scroll, body[data-phone] .leaf-pane > .pane-view > .pane-body { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 body[data-phone][data-phone-view="read"] .leaf-scroll { padding-top: calc(46px + env(safe-area-inset-top, 0px)); }
 body[data-phone][data-phone-view="page"] .leaf-scroll, body[data-phone][data-phone-view="page"] .leaf-pane > .pane-view > .pane-body { padding-top: calc(var(--ph-top) + 38px + 58px); }
-body[data-phone][data-phone-view="root"] .leaf-scroll, body[data-phone][data-phone-view="root"] .leaf-pane > .pane-view > .pane-body { padding-top: calc(64px + env(safe-area-inset-top, 0px)); }
+body[data-phone][data-phone-view="root"] .leaf-scroll, body[data-phone][data-phone-view="root"] .leaf-pane > .pane-view > .pane-body { padding-top: calc(var(--ph-top) + 38px + 58px); }
 body[data-phone]:not([data-phone-view="read"]) .panes, body[data-phone]:not([data-phone-view="read"]) .leaf,
 body[data-phone]:not([data-phone-view="read"]) .leaf-scroll, body[data-phone]:not([data-phone-view="read"]) .leaf-pane { background: var(--ph-ground); }
 body[data-phone] { --ph-under: var(--ph-ground); }
@@ -81,6 +81,15 @@ body[data-phone].ph-scrolled .ph-nav .ph-glass {
   box-shadow: 0 .5px 0 rgba(10, 8, 20, .05), 0 4px 16px rgba(10, 8, 20, .14);
 }
 html[data-theme="dark"] body[data-phone].ph-scrolled .ph-nav .ph-glass { box-shadow: 0 0 0 .5px rgba(255, 255, 255, .06), 0 6px 18px rgba(0, 0, 0, .45); }
+/* Away from the reading, the head's buttons (Back included) are plain while
+   the page is at rest: an icon on the page's own ground needs no shape. Once
+   the page runs under them the round backing fades in, so a button over text
+   still reads as one. The reading, a canvas and a conversation always have
+   something under their head, so theirs keep the backing. */
+body[data-phone] .ph-nav .ph-glass { transition: background-color .2s ease, border-color .2s ease, box-shadow .2s ease; }
+body[data-phone]:not([data-phone-view="read"]):not(.ph-canvas):not(.ph-fixed-title):not(.ph-scrolled) .ph-nav .ph-glass {
+  background-color: transparent; border-color: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+}
 .ph-group { display: inline-flex; align-items: center; padding: 0 2px; justify-self: start; }
 body[data-phone] .ph-nav > :nth-child(2) { justify-self: center; max-width: 100%; min-width: 0; }
 .ph-group:last-child { justify-self: end; }
@@ -152,11 +161,11 @@ body[data-phone].ph-tracking #app::after { transition: none; }
 /* Study and More: a large title and grouped rows */
 body[data-phone] .ph-screen {
   display: block; position: fixed; inset: 0; z-index: 43; overflow-y: auto; -webkit-overflow-scrolling: touch;
-  padding: calc(18px + env(safe-area-inset-top, 0px)) 16px calc(100px + env(safe-area-inset-bottom, 0px));
+  padding: calc(var(--ph-top) + 38px + 8px - 14px) 16px calc(100px + env(safe-area-inset-bottom, 0px));
   background: var(--ph-ground); color: var(--text-normal); font-family: var(--font-ui);
 }
 body[data-phone] .ph-screen[hidden] { display: none; }
-.ph-big { margin: 14px 4px 14px; font-size: 32px; font-weight: 800; letter-spacing: -.02em; }
+.ph-big { margin: 14px 4px 14px; font-size: 32px; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; text-align: center; }
 .ph-group-h { margin: 20px 6px 6px; font-size: 12.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); }
 .ph-list { background: var(--bg-primary); border-radius: 14px; overflow: hidden; }
 .ph-list + .ph-list { margin-top: 14px; }
@@ -210,8 +219,9 @@ body[data-phone] .ph-sheet.is-drag { transition: none; }
 .ph-grab:focus-visible::before { outline: 2px solid var(--accent-2); outline-offset: 3px; }
 .ph-sheet:focus { outline: none; }
 .ph-grab::before { content: ""; display: block; width: 36px; height: 5px; margin: 0 auto; border-radius: 3px; background: var(--border-strong); }
-/* The head of a sheet: a grabber, then the name between nothing and a round
-   glass Done, on one 36px line. It floats over what the sheet holds, which
+/* The head of a sheet: a grabber, then three places on one line: actions at
+   the start, the name in the middle (with a quieter line under it), Done and
+   any other actions at the end, each centred on the name's line. It floats over what the sheet holds, which
    starts under it at rest and scrolls on beneath it; once it has, the head
    turns to frosted glass that fades out at its foot: what passes under it
    is softened, not cut, and no rule is drawn. */
@@ -224,10 +234,26 @@ body[data-phone] .ph-sheet.is-drag { transition: none; }
   -webkit-mask-image: linear-gradient(#000 calc(100% - 26px), transparent); mask-image: linear-gradient(#000 calc(100% - 26px), transparent);
 }
 .ph-sheet.is-scrolled .ph-sheet-top::before { opacity: 1; }
-.ph-sheet-h { display: grid; grid-template-columns: minmax(56px, 1fr) minmax(0, auto) minmax(56px, 1fr); align-items: center; gap: 8px; padding: 0 12px 8px; touch-action: none; }
-.ph-sheet-h h2 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -.01em; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ph-done { justify-self: end; min-height: 44px; padding: 0 4px; font-size: 17px; font-weight: 600; color: var(--text-normal); white-space: nowrap; }
-.ph-done:active { opacity: .45; }
+.ph-sheet-h { display: grid; grid-template-columns: minmax(64px, 1fr) minmax(0, auto) minmax(64px, 1fr); align-items: center; gap: 10px; min-height: 44px; padding: 0 14px 8px; touch-action: none; }
+.ph-sheet-name { display: flex; flex-direction: column; align-items: center; gap: 0; min-width: 0; }
+.ph-sheet-h h2 { margin: 0; max-width: 100%; font-size: 16px; font-weight: 600; line-height: 1.2; letter-spacing: -.01em; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-sheet-sub { margin: 0; max-width: 100%; font-size: 12px; font-weight: 500; line-height: 1.3; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-sheet-acts { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ph-sheet-acts.is-lead { justify-content: flex-start; }
+.ph-sheet-acts.is-trail { justify-content: flex-start; flex-direction: row-reverse; }
+/* An action: a quiet pill for a word, a circle for an icon, the same height;
+   the finger's target is larger than what is drawn. */
+.ph-hact {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none;
+  height: 32px; padding: 0 13px; border-radius: 16px; white-space: nowrap;
+  background: color-mix(in srgb, var(--text-normal) 8%, transparent); color: var(--text-normal);
+  font-size: 14.5px; font-weight: 600; letter-spacing: -.005em; transition: background .15s, transform .1s;
+}
+.ph-hact::after { content: ""; position: absolute; inset: -6px -4px; }
+.ph-hact.is-icon { width: 32px; padding: 0; }
+.ph-hact.is-icon svg { width: 17px; height: 17px; }
+.ph-hact.is-primary { background: var(--accent); color: var(--text-on-accent); }
+.ph-hact:active { transform: scale(.94); background: color-mix(in srgb, var(--text-normal) 14%, transparent); }
 /* What the sheet holds runs to the very foot of the screen; the home bar's
    room is kept at the end of it, not under it. */
 .ph-sheet-b { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 60px 10px calc(22px + env(safe-area-inset-bottom, 0px)); }
@@ -278,12 +304,16 @@ body[data-phone] .ph-root-title:not(:empty) {
   display: block; position: fixed; z-index: 44; left: 20px; right: 20px; margin: 0;
   top: calc(14px + env(safe-area-inset-top, 0px));
   font-family: var(--font-ui); font-size: 32px; font-weight: 800; letter-spacing: -.02em; color: var(--text-normal);
+  text-align: center; pointer-events: none;
 }
+/* Beside the title, how many (Groups 9); under it, a line (6 people · Psalm 23 today). */
+.ph-root-title .ph-count { display: inline-block; margin-inline-start: 8px; padding: 0 8px; border-radius: 99px; background: color-mix(in srgb, var(--text-normal) 9%, transparent); font-size: 14px; font-weight: 600; line-height: 22px; letter-spacing: 0; color: var(--text-muted); vertical-align: 7px; }
+.ph-root-title small { display: block; margin-top: 4px; font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* The large title is the top of the page, and leaves with it, fading as it
    goes under the bar, where its name takes its place (.ph-titled). */
 body[data-phone] .ph-root-title:not(:empty) { transform: translateY(calc(var(--ph-y, 0) * -1px)); opacity: calc(1 - var(--ph-y, 0) / 44); z-index: 45; }
-/* A page's large title stands under its Back, left-aligned with its content. */
-body[data-phone][data-phone-view="page"] .ph-root-title:not(:empty) { top: calc(var(--ph-top) + 38px + 8px); font-size: 30px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A page's large title stands under its Back, centred, as big as a tab's. */
+body[data-phone]:is([data-phone-view="page"], [data-phone-view="groups"], [data-phone-view="root"]) .ph-root-title:not(:empty) { top: calc(var(--ph-top) + 38px + 8px); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* The bar of every place but the reading: a place either side the width of a
    button, and the name between them, in the middle of the screen whatever
@@ -297,9 +327,13 @@ body[data-phone]:not([data-phone-view="read"]) .ph-nav > .ph-title {
   font-size: 17px; font-weight: 650; letter-spacing: -.01em; line-height: 38px;
   opacity: 0; transform: translateY(6px); transition: opacity .2s ease, transform .25s cubic-bezier(.2, .8, .2, 1);
 }
-body[data-phone].ph-titled .ph-nav > .ph-title, body[data-phone].ph-canvas .ph-nav > .ph-title { opacity: 1; transform: none; }
+body[data-phone].ph-titled .ph-nav > .ph-title, body[data-phone]:is(.ph-canvas, .ph-fixed-title) .ph-nav > .ph-title { opacity: 1; transform: none; }
+body[data-phone] .ph-nav > .ph-title.has-sub { display: flex; flex-direction: column; align-items: center; line-height: 1.15; }
+.ph-nav > .ph-title .ph-title-t { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-nav > .ph-title small { max-width: 100%; font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body[data-phone] .ph-nav > .ph-trail-set { display: flex; gap: 8px; justify-self: end; }
 /* Under the bar, the fade that lets its name be read over the page. */
-body[data-phone]:is([data-phone-view="list"], [data-phone-view="root"]).ph-titled #app::before { opacity: 1; height: var(--ph-fade-full); }
+body[data-phone]:is([data-phone-view="list"], [data-phone-view="root"], [data-phone-view="page"], [data-phone-view="groups"]).ph-titled #app::before { opacity: 1; height: var(--ph-fade-full); }
 
 /* What only a desktop has is not offered on a phone. */
 body[data-phone] .desk-only { display: none !important; }
@@ -362,6 +396,8 @@ body[data-phone] .library-item { display: grid; grid-template-columns: auto minm
 body[data-phone] .library-item + .library-item { border-top: 0; background: linear-gradient(var(--border), var(--border)) no-repeat 64px 0 / 100% .5px; }
 body[data-phone] .library-item:hover { background-color: transparent; }
 body[data-phone] .lib-mark { width: 38px; height: 38px; align-self: start; margin-top: 2px; }
+body[data-phone] .lib-book { width: 34px; height: 45px; }
+body[data-phone] .lib-book-t { font-size: 10px; }
 body[data-phone] .library-meta { display: flex; flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: 2px; }
 body[data-phone] .library-meta strong { font-size: 16px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 body[data-phone] .library-meta .muted { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
@@ -377,8 +413,6 @@ body[data-phone] .library-actions > .muted { max-width: 96px; padding-inline-end
 body[data-phone] .library-actions .btn { width: 36px; height: 36px; min-height: 0; margin: 4px; padding: 0; border-radius: 99px; justify-content: center; gap: 0; font-size: 0; }
 body[data-phone] .library-actions .btn svg { width: 18px; height: 18px; }
 body[data-phone] .sd-what { margin: 0 6px 8px; font-size: 13px; line-height: 1.5; }
-body[data-phone] .sd-sources { margin-top: 10px; }
-body[data-phone] .sd-sources .library-item { border: 0; }
 body[data-phone] .lib-panel { padding: 16px; border-radius: 14px; background: var(--bg-elevated); box-shadow: none; }
 body[data-phone] .lib-url .btn { min-height: 44px; }
 
@@ -448,9 +482,9 @@ body[data-phone] .leaf-pane > .pane-view { max-width: none; }
 body[data-phone] .search-pane { overflow: visible; }
 body[data-phone] .search-pane .search-top {
   /* Measured from the inside of the scroller's padding, which is the room
-     kept for the large title (64px and the safe area): 8px under the top
-     edge of the screen is 56px above that. */
-  position: sticky; top: -56px; z-index: 6;
+     kept for the bar and the large title (the bar's row and 58px): it
+     floats just under the bar's row, where Search's own buttons stay. */
+  position: sticky; top: -50px; z-index: 6;
 }
 body[data-phone] .search-pane .search-field {
   transition: margin .28s cubic-bezier(.2, .8, .2, 1), border-radius .28s ease, background-color .28s ease, box-shadow .28s ease, min-height .28s ease, border-color .28s ease;
@@ -553,9 +587,8 @@ body[data-phone].ph-tracking .ph-nav { transition: none; }
 @media (prefers-reduced-motion: reduce) { body[data-phone] .ph-nav { transition: none; } }
 /* A page (one opened from a list) keeps its back button and its name where
    they are: the way out is never scrolled away. */
-body[data-phone][data-phone-view="page"] .ph-nav { transform: none; opacity: 1; }
+body[data-phone]:is([data-phone-view="page"], [data-phone-view="groups"]) .ph-nav { transform: none; opacity: 1; }
 /* A page keeps its controls, and so its fade. */
-body[data-phone][data-phone-view="page"] #app::before { opacity: 1; height: var(--ph-fade-full); }
 /* Back: a circle of glass. */
 body[data-phone] .ph-group:has(> .ph-back:only-child) { padding: 0; }
 body[data-phone] .ph-nav .ph-back { width: 38px; min-width: 38px; height: 38px; }
@@ -571,6 +604,8 @@ body[data-phone] .ph-badge {
 }
 /* On a phone that button opens the Workspace's menu; the page's own is not needed. */
 body[data-phone][data-phone-view="page"] .wk-menu-btn { display: none; }
+/* The inbox's way back from a message is the page's Back (features/workspace). */
+body[data-phone] .wk-back { display: none !important; }
 /* Going in and coming back slide the page (shell/phone.js); what is under it
    must not show through its edge. */
 body[data-phone] .workspace { background: var(--ph-under); }
@@ -846,8 +881,8 @@ body[data-phone] .ph-nav { z-index: 46; }
 body[data-phone] :is(button, [role="button"], .btn):is(:disabled, [aria-disabled="true"]) { opacity: .32; pointer-events: none; }
 
 /* ---- segmented choices: the thumb (shell/phone.js) -------------------------------- */
-body[data-phone] :is(.rp-seg, .ol-scope, .rf-tabs, .lib-seg).has-thumb { position: relative; }
-body[data-phone] :is(.rp-seg, .ol-scope, .rf-tabs, .lib-seg).has-thumb > :is(button, [role="tab"]) { position: relative; z-index: 1; background: none !important; box-shadow: none !important; }
+body[data-phone] :is(.rp-seg, .ol-scope, .rf-tabs, .lib-seg, .ph-bk-seg, .gr-seg, .wk-seg, .cw-seg).has-thumb { position: relative; }
+body[data-phone] :is(.rp-seg, .ol-scope, .rf-tabs, .lib-seg, .ph-bk-seg, .gr-seg, .wk-seg, .cw-seg).has-thumb > :is(button, [role="tab"]) { position: relative; z-index: 1; background: none !important; box-shadow: none !important; }
 body[data-phone] .ph-thumb {
   position: absolute; top: 0; left: 0; z-index: 0; pointer-events: none; border-radius: 8px;
   background: var(--bg-primary); box-shadow: 0 2px 6px rgba(10, 8, 20, .12), 0 0 0 .5px rgba(10, 8, 20, .05);
@@ -944,10 +979,6 @@ body[data-phone] .library-actions .lib-act { width: 34px; height: 34px; margin-i
 body[data-phone] .library-actions .lib-act svg { width: 18px; height: 18px; }
 
 /* A publisher's edition has no mark of its own: its name says what it is. */
-body[data-phone] .library-item.sd-source > .lib-mark { display: none; }
-body[data-phone] .library-item.sd-source { grid-template-columns: minmax(0, 1fr) auto; }
-body[data-phone] .library-item.sd-source > .library-meta { grid-column: 1; }
-body[data-phone] .library-item.sd-source > .library-actions { grid-column: 2; }
 /* The number named in the sheet's title is not said again under it. */
 body[data-phone] .ph-sheet .in-sheet > .pv-code { display: none; }
 
@@ -1182,7 +1213,7 @@ body[data-phone].ph-scrolled .search-pane:is([data-phase="focus"], [data-phase="
 
 /* The field taken: the page rises to the top, the large title and the tabs step aside. */
 body[data-phone][data-phone-view="root"]:has(.search-pane:is([data-phase="focus"], [data-phase="typing"])) .leaf-pane > .pane-view > .pane-body { padding-top: max(12px, calc(var(--ph-safe-top) + 6px)); }
-body[data-phone]:has(.search-pane:is([data-phase="focus"], [data-phase="typing"])) .ph-root-title { opacity: 0 !important; visibility: hidden; }
+body[data-phone]:has(.search-pane:is([data-phase="focus"], [data-phase="typing"])) :is(.ph-root-title, .ph-nav) { opacity: 0 !important; visibility: hidden; }
 body[data-phone]:has(.search-pane:is([data-phase="focus"], [data-phase="typing"])) .ph-tabs { transform: translateY(140%); opacity: 0; pointer-events: none; }
 /* Taken, the field stays where it is while what is under it scrolls: the
    page's ground carried up behind it to the top of the screen. */
@@ -1589,3 +1620,201 @@ body[data-phone] .ph-hint::before {
 .ph-hint-ok { pointer-events: auto; display: block; margin-inline-start: auto; padding: 7px 16px; border-radius: 99px; background: var(--accent); color: #fff; font-size: 14px; font-weight: 600; }
 @keyframes ph-hint-in { from { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { body[data-phone] .ph-hint { animation: none; } }
+/* Reading groups, a tab of their own: they draw their own heads, from the
+   top of the screen; the list has a large title like every tab's, with
+   Find and Start as round buttons beside it. In a group (or finding one)
+   the tab bar steps aside and the composer sits at the foot. */
+body[data-phone] .doc-full.groups { position: absolute; inset: 0; }
+body[data-phone] .grc { padding-top: calc(var(--ph-top) + 38px + 8px); padding-bottom: calc(var(--ph-bottom) + 62px); box-sizing: border-box; background: var(--ph-ground); }
+body[data-phone] .grc-veil { top: calc(var(--ph-top) + 38px); }
+/* Each part runs to the screen's edges in its own colour; the room for the
+   status bar and the tab bar is kept inside it, not as a band around it. */
+body[data-phone][data-phone-view="groups"] .grc { padding-top: 0; padding-bottom: 0; }
+/* The bar at the top is the shell's, as on every page (phone.js `head`):
+   each part's own head is the desktop's. Each part keeps room at its top
+   for the bar and the large title, inside what scrolls, so the title goes
+   under the bar with the page; a part with a line under its title keeps a
+   little more. A conversation opens at its newest, so once it is longer
+   than the screen its name is in the bar from the start (.ph-fixed-title). */
+body[data-phone][data-phone-view="groups"] .grc.is-narrow :is(.grc-list-head, .grc-head, .grc-side-head),
+body[data-phone][data-phone-view="groups"] .grc.is-narrow > .grc-conv > .grc-bar:first-child { display: none; }
+body[data-phone][data-phone-view="groups"] { --grc-room: calc(var(--ph-top) + 38px + 58px); }
+body[data-phone][data-phone-view="groups"] .grc.is-narrow :is(.grc-rows, .grc-info, .grc-find, .grc-today) { padding-top: var(--grc-room); }
+body[data-phone][data-phone-view="groups"] .grc.is-narrow .grc-passage { padding-top: calc(var(--grc-room) + 22px); }
+body[data-phone][data-phone-view="groups"] .grc.is-narrow > .grc-conv { padding-top: calc(var(--grc-room) + 22px); transition: padding-top .3s cubic-bezier(.2, .8, .2, 1); }
+body[data-phone][data-phone-view="groups"].ph-fixed-title .grc.is-narrow > .grc-conv { padding-top: calc(var(--ph-top) + 38px + 10px); }
+/* On its side a phone shows the list and a group side by side, each with its
+   own head. The tab bar stands over the list's top, so the list starts under
+   it; the group starts at the very top, beside it, and keeps its height for
+   the conversation: its name, the day's reading and Info share one row, the
+   reading folded to a line. */
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) { padding-top: 0; }
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > .grc-list { padding-top: calc(var(--ph-top) + var(--ph-bar-h, 38px) + 6px); }
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > :is(.grc-conv, .grc-side) { padding-top: var(--ph-top); }
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > :is(.grc-list, .grc-conv, .grc-side) { padding-bottom: var(--ph-bottom); }
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > .grc-conv:has(> .grc-head) {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+/* The row is the name and the day's reading: the line under the name and the
+   verse held up (the info and a phone held upright have both) step aside. */
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > .grc-conv > .grc-head .grc-who small,
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > .grc-conv > .grc-top > .grc-pin { display: none; }
+/* Each column has its own head here: the shared fade at the top is not over them. */
+body[data-phone][data-phone-view="groups"]:has(.grc:not(.is-narrow)) #app::before { display: none; }
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > .grc-conv > .grc-head { grid-column: 1; grid-row: 1; min-height: var(--ph-bar-h, 44px); }
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > .grc-conv > .grc-top { grid-column: 2; grid-row: 1; flex-direction: row; align-items: center; gap: 8px; padding: 4px 10px 4px 0; }
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > .grc-conv > .grc-top > * { flex: 1 1 0; min-width: 0; margin: 0; }
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > .grc-conv > .gr-paused { grid-column: 1 / -1; grid-row: 2; }
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > .grc-conv > .grc-msgs { grid-column: 1 / -1; grid-row: 3; }
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > .grc-conv > .grc-box { grid-column: 1 / -1; grid-row: 4; }
+/* With the keyboard up the row stays; the reading steps aside for the room. */
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > .grc-conv.is-writing > .grc-head { grid-column: 1 / -1; }
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) .grc-bar { background: none; border-bottom: 0; }
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > .grc-list { border-inline-end: 1px solid var(--border); }
+body[data-phone][data-phone-view="groups"] .grc > .grc-list { padding-bottom: calc(var(--ph-bottom) + 84px); }
+body[data-phone][data-phone-view="groups"] .grc > :is(.grc-conv, .grc-side) { padding-bottom: var(--ph-bottom); }
+body[data-phone][data-phone-view="groups"] .grc-veil { top: var(--ph-top); }
+body[data-phone][data-phone-view="groups"].grc-in .ph-tabs { transform: translateY(calc(100% + 40px)); opacity: 0; pointer-events: none; }
+/* Taken back by a finger: the part Back goes to is drawn under the one going
+   (features/groups peekBack, shell/phone.js backAt). */
+body[data-phone] .grc.is-narrow:is([data-under="list"]) > .grc-list,
+body[data-phone] .grc.is-narrow:is([data-under="conv"]) > .grc-conv { display: flex; position: absolute; inset: 0; z-index: 0; }
+body[data-phone] .grc.is-narrow > [data-going] { position: relative; z-index: 1; background: var(--ph-ground); will-change: transform; }
+/* With the keyboard up, the group stands above it, its head in sight and its
+   conversation scrolling in what is left (--ph-kb, --ph-vv-top: phone.js). */
+/* Its height is what top and bottom leave (a full page's own 100% would keep it under the keyboard). */
+body[data-phone][data-phone-view="groups"] .doc-full.groups { top: var(--ph-vv-top, 0px); bottom: var(--ph-kb, 0px); height: auto; min-height: 0; }
+body[data-phone][data-phone-view="groups"].ph-kb-up .grc > :is(.grc-conv, .grc-side) { padding-bottom: 0; }
+/* A dialog as the phone's sheet: the sheet's head holds its title and Done,
+   so the box's own heading and Cancel step aside; what it does stays. */
+.grc-dialog.is-sheet { width: auto; min-height: 0; max-height: none; overflow: visible; padding: 4px 16px 18px; border-radius: 0; background: none; box-shadow: none; }
+.grc-dialog.is-sheet .is-dismiss { display: none; }
+.grc-dialog.is-sheet .gr-actions:not(:has(> :not(.is-dismiss))) { display: none; }
+.grc-dialog.is-sheet .gr-actions > .btn.primary { flex: 1 1 auto; justify-content: center; min-height: 44px; border-radius: 12px; }
+.grc-dialog.is-sheet .grc-dialog-head:not(:has(> :not([hidden]))) { display: none; }
+/* The foot is the composer's in a group: no fade over it. */
+body[data-phone][data-phone-view="groups"].grc-in #app::after { display: none; }
+/* A conversation's name in the bar from the start: the page runs under it. */
+body[data-phone][data-phone-view="groups"].ph-fixed-title #app::before { opacity: 1; height: var(--ph-fade-full); }
+/* Writing, on a phone (features/groups setWriting): the box stays at the
+   foot, on the keyboard; the day's reading steps aside for the room. */
+body[data-phone] .grc-conv.is-writing > :is(.grc-top, .gr-paused) { display: none; }
+body[data-phone] .grc-box .grc-input { font-size: 17px; max-height: 32vh; }
+/* What scrolls in a group fades out at its top and foot rather than being cut;
+   the list runs out under the tab bar the way every tab's page does. */
+body[data-phone][data-phone-view="groups"] .grc.is-narrow > .grc-list .grc-rows {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--ph-bottom) - 96px), transparent calc(100% - var(--ph-bottom) - 8px));
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--ph-bottom) - 96px), transparent calc(100% - var(--ph-bottom) - 8px));
+}
+body[data-phone][data-phone-view="groups"] .grc :is(.grc-info, .grc-find, .grc-passage) {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
+body[data-phone] .grc-msgs {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 14px), transparent 100%);
+}
+/* The group's name is the title: the info shows its mark and what it is under it, not the name again. */
+body[data-phone][data-phone-view="groups"] .grc-info-top > b { display: none; }
+/* Messages at the reading's size (Settings → Reading). */
+body[data-phone] .grc-msg .grc-text { font-size: var(--fs-text, 18px); line-height: 1.5; }
+body[data-phone][data-phone-view="groups"] .grc-rows .grc-row { padding: 11px 18px; }
+
+/* Study, at the top of More while Groups has its place in the bar: tiles,
+   four to a row. */
+.ph-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.ph-tile {
+  display: flex; flex-direction: column; align-items: center; gap: 7px; min-height: 84px; padding: 12px 4px 10px;
+  border-radius: 16px; background: var(--bg-primary); color: var(--text-normal); -webkit-tap-highlight-color: transparent;
+  transition: transform .1s, background .15s;
+}
+.ph-tile:active { transform: scale(.96); background: var(--bg-hover); }
+.ph-tile-ic { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: var(--accent-fade); color: var(--accent-2); }
+.ph-tile-ic svg { width: 20px; height: 20px; }
+.ph-tile-t { max-width: 100%; font-size: 12px; font-weight: 500; line-height: 1.25; text-align: center; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+/* The Groups tab: a dot while messages or an invite wait. */
+.ph-tab { position: relative; }
+.ph-tab.has-dot::after { content: ""; position: absolute; top: 10px; left: calc(50% + 8px); width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--ph-ground); }
+
+/* A sheet's own controls, under its name in the head (openSheet's `tool`):
+   on the head's glass once what the sheet holds scrolls under it. */
+.ph-sheet-tool { padding: 0 14px 10px; touch-action: pan-x; }
+.ph-sheet-tool[hidden] { display: none; }
+/* Books: the testaments and the kinds of book in the head; each book with
+   its number in the canon. */
+.ph-bk-bar { display: flex; flex-direction: column; gap: 10px; }
+.ph-bk-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 3px; border-radius: 12px; background: color-mix(in srgb, var(--text-normal) 7%, transparent); }
+.ph-bk-seg button { height: 32px; border-radius: 9px; font-size: 14px; font-weight: 500; color: var(--text-muted); transition: background .2s, color .2s; }
+.ph-bk-seg button[aria-selected="true"] { background: var(--bg-primary); color: var(--text-normal); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12), 0 0 0 .5px rgba(0, 0, 0, .04); }
+html[data-theme="dark"] .ph-bk-seg button[aria-selected="true"] { background: color-mix(in srgb, var(--text-normal) 15%, var(--ph-ground)); box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+.ph-bk-kinds {
+  display: flex; gap: 6px; margin: 0 -14px; padding: 0 14px; overflow-x: auto; overscroll-behavior-x: contain;
+  scrollbar-width: none; scroll-padding: 0 14px; touch-action: pan-x; cursor: grab;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 22px), transparent);
+}
+.ph-bk-kinds.is-dragging { cursor: grabbing; }
+.ph-bk-kinds.is-dragging button { pointer-events: none; }
+.ph-bk-kinds::-webkit-scrollbar { display: none; }
+.ph-bk-kinds button { flex: none; height: 30px; padding: 0 13px; border-radius: 15px; font-size: 13.5px; font-weight: 500; color: var(--text-muted); background: color-mix(in srgb, var(--text-normal) 6%, transparent); transition: background .2s, color .2s; }
+.ph-bk-kinds-div { flex: none; align-self: center; width: 1px; height: 16px; margin: 0 4px; background: color-mix(in srgb, var(--text-normal) 16%, transparent); }
+.ph-bk-kinds button[aria-pressed="true"] { background: var(--text-normal); color: var(--ph-ground); font-weight: 600; }
+.ph-bk-sec { display: flex; flex-direction: column; gap: 2px; margin: 22px 6px 8px; }
+.ph-bk-sec b { margin-bottom: 8px; font-size: 22px; font-weight: 700; letter-spacing: -.015em; color: var(--text-normal); }
+.ph-bk-sec span { font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text-muted); }
+.ph-bk-list > .ph-bk-sec:first-child { margin-top: 2px; }
+.ph-bk-books .ph-row { min-height: 50px; padding: 11px 16px 11px 10px; gap: 10px; }
+.ph-bk-n { flex: 0 0 26px; text-align: end; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-faint); }
+.ph-bk-books .ph-row-v { font-size: 13.5px; color: var(--text-faint); }
+.ph-book.is-reading > .ph-row .ph-row-t { color: var(--accent-2); font-weight: 600; }
+.ph-book.is-reading > .ph-row .ph-bk-n { color: var(--accent-2); }
+.ph-bk-books .ph-chapters { padding-left: 46px; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 7px; }
+.ph-bk-books .ph-chapters button { border-radius: 11px; font-size: 14px; }
+
+/* Library › Translations: the languages as a sheet of their own. It rises
+   from the bottom over a dimmed page, carries its own field (the page's is
+   under it), and ends at the keyboard's top (--ph-kb); the letters down its
+   edge jump the list. */
+body[data-phone] .lib-langs-dim:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 59; background: rgba(0, 0, 0, .4); animation: lib-dim-in .25s ease both; }
+body[data-phone] .lib-langs {
+  position: fixed; left: 0; right: 0; width: auto !important; top: calc(var(--ph-vv-top, 0px) + env(safe-area-inset-top) + 10px); bottom: var(--ph-kb, 0px);
+  z-index: 60; max-height: none; border-radius: 16px 16px 0 0; box-shadow: 0 -10px 40px rgba(0, 0, 0, .35);
+  animation: lib-sheet-in .34s cubic-bezier(.32, .72, 0, 1) both;
+}
+body[data-phone] .lib-langs.is-closing { animation: lib-sheet-out .22s ease-in both; }
+body[data-phone] .lib-langs-dim.is-closing { animation: lib-dim-out .22s ease-in both; }
+@keyframes lib-sheet-in { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes lib-sheet-out { from { transform: none; } to { transform: translateY(100%); } }
+@keyframes lib-dim-in { from { opacity: 0; } }
+@keyframes lib-dim-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { body[data-phone] :is(.lib-langs, .lib-langs-dim) { animation: none !important; } }
+body[data-phone] .lib-langs-sheethead { display: block; padding: 6px 16px 4px; }
+body[data-phone] .lib-langs-grab { display: block; width: 38px; height: 5px; margin: 0 auto 10px; border-radius: 3px; background: var(--border-strong); }
+body[data-phone] .lib-langs-sheetrow { display: flex; align-items: center; gap: 12px; }
+body[data-phone] .lib-langs-sheetrow .field { flex: 1; height: 42px; margin: 0; border-radius: 12px; }
+body[data-phone] .lib-langs-sheetrow .field input { font-size: 17px; }
+body[data-phone] .lib-langs-cancel { color: var(--accent-2); font-size: 17px; }
+body[data-phone] .lib-langs-head { padding: 10px 16px 4px; }
+body[data-phone] .lib-langs-o { height: 26px; font-size: 14px; }
+body[data-phone] .lib-langs-order { gap: 18px; }
+body[data-phone] .lib-langs-scroll { padding: 0 34px 16px 10px; }
+body[data-phone] .lib-langs-mine { padding: 4px 6px 12px; gap: 8px; }
+body[data-phone] .lib-lang.is-chip { height: 36px; font-size: 15px; padding: 0 8px 0 14px; border-radius: 18px; }
+body[data-phone] .lib-lang:not(.is-chip) { height: 48px; padding: 0 10px; font-size: 16.5px; border-radius: 0; border-bottom: .5px solid var(--border); }
+body[data-phone] .lib-lang-nat { font-size: 14px; }
+body[data-phone] .lib-lang-n { font-size: 13px; }
+body[data-phone] .lib-langs-letter { padding: 12px 10px 4px; font-size: 12.5px; }
+body[data-phone] .lib-langs-show { height: 44px; font-size: 15px; border-radius: 12px; }
+body[data-phone] .lib-langs-foot { display: none; }
+body[data-phone] .lib-langs-index {
+  display: flex; flex-direction: column; justify-content: center; position: absolute; right: 2px; top: 48px; bottom: 12px; width: 26px;
+  font-size: 10.5px; font-weight: 700; line-height: 1; color: var(--accent-2); text-align: center; touch-action: none;
+}
+body[data-phone] .lib-langs-index button { flex: 0 1 18px; min-height: 0; color: inherit; font: inherit; }
+body[data-phone] .lib-bar .lib-find:has(.lib-lang-chip) input::placeholder { color: transparent; }
+body[data-phone] .lib-lang-chip { height: 28px; font-size: 14px; padding-inline-start: 11px; }
+/* A row's source keeps its own colour on a phone, apart from "Your language". */
+body[data-phone] .library-meta .lib-from { background: none; padding: 0; font-weight: 600; }
+body[data-phone] .library-meta .lib-from.is-catalog { color: var(--accent-2); }
+body[data-phone] .library-meta .lib-from.is-getbible { color: var(--c-blue); }
+body[data-phone] .library-meta .lib-from.is-ebible { color: var(--c-orange); }

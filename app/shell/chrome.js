@@ -73,7 +73,21 @@ export function createChrome(root, ctx) {
    */
   const ribAccount = h('button', {
     class: 'rib rib-account', hidden: true, title: L('doc.account'), 'aria-label': L('doc.account'),
-    onclick: () => run('account'),
+    onclick: () => {
+      // Signed in as a test account: the way back comes first.
+      const acting = ctx.account?.member?.acting;
+      if (!acting) { run('account'); return; }
+      openMenu(ribAccount, [
+        { kind: 'head', title: L('test.actingAs', { name: ctx.account.member.name }) },
+        { id: 'back', title: L('test.backTo', { name: acting.name }), icon: 'undo', run: async () => {
+          try {
+            await ctx.account.goBack();
+            notify(L('test.backDone', { name: ctx.account.member?.name ?? acting.name }));
+          } catch (err) { notify(/** @type {Error} */ (err).message, 'error'); }
+        } },
+        { id: 'account', title: L('doc.account'), icon: 'user', run: () => run('account') },
+      ]);
+    },
   }, icon('user'));
   const ribFoot = h('div', { class: 'rib-foot' }, ribAccount, ribMore, ribAdd);
   const tabStrip = h('div', { class: 'tabstrip', id: 'tabStrip', role: 'tablist' });
@@ -960,7 +974,8 @@ export function createChrome(root, ctx) {
     const member = account.member;
     ribAccount.classList.toggle('is-signed-in', Boolean(member));
     ribAccount.classList.toggle('is-active', openDocId === 'account');
-    ribAccount.title = member ? member.name : L('doc.account');
+    ribAccount.classList.toggle('is-acting', Boolean(member?.acting));
+    ribAccount.title = member?.acting ? L('test.actingAs', { name: member.name }) : member ? member.name : L('doc.account');
     ribAccount.setAttribute('aria-label', ribAccount.title);
     fill(ribAccount, member ? memberMark(member) : icon('user'));
   }
@@ -996,6 +1011,9 @@ export function createChrome(root, ctx) {
    *   icon      a glyph for right now: a pause bar while it is playing
    *   title     what pressing it would do now, for the tooltip
    *   progress  0…1, drawn as a ring round the button
+   *   dot       something waits there (new messages in a group): a small dot
+   *
+   * An answer without `on` is lit when the page it opens is the one open.
    *
    * The richer answer exists because reading aloud is the one command whose
    * state is a process. A button that looks identical whether it is idle,
@@ -1003,7 +1021,9 @@ export function createChrome(root, ctx) {
    */
   function paintRibButton(button, command, said) {
     const state = said && typeof said === 'object' ? said : { on: Boolean(said) };
+    if (state.on === undefined) state.on = command.opens ? command.opens === openDocId : false;
     button.classList.toggle('is-active', Boolean(state.on));
+    button.classList.toggle('has-dot', Boolean(state.dot));
     // It cannot do its work here (reading aloud with no voice for the
     // language): dimmed, and the tooltip says why. Pressing it still says so.
     button.classList.toggle('is-unready', Boolean(state.unready));

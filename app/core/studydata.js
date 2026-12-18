@@ -152,6 +152,8 @@ function readThml(text, { source, type }) {
   const title = decode(stripTags(/<DC\.Title>([\s\S]*?)<\/DC\.Title>/.exec(text)?.[1] ?? '')).trim()
     || decode(stripTags(/<title>([\s\S]*?)<\/title>/.exec(text)?.[1] ?? '')).trim();
   const published = /<published>([\s\S]*?)<\/published>/.exec(text)?.[1]?.trim() ?? '';
+  // CCEL titles end with a full stop ("Nave's Topical Bible."); a name does not.
+  const titled = title.replace(/\.\s*$/, '');
   const entries = [];
   const pairs = /<term\b[^>]*>([\s\S]*?)<\/term>\s*<def\b[^>]*>([\s\S]*?)<\/def>/g;
   let refs = 0;
@@ -172,7 +174,7 @@ function readThml(text, { source, type }) {
   const guessed = prose / Math.max(refs, 1) < 40 ? 'topics' : 'dictionary';
   const kind = type ?? guessed;
   if (kind === 'crossrefs') fail(source, '$', 'a ThML reference work is a dictionary or a topical index, not a cross-reference list');
-  const name = title || (kind === 'topics' ? 'Topical index' : 'Bible dictionary');
+  const name = titled || (kind === 'topics' ? 'Topical index' : 'Bible dictionary');
   return {
     type: kind,
     format: 'thml',
@@ -181,7 +183,7 @@ function readThml(text, { source, type }) {
     licence: 'The text is public domain; the ThML edition is CCEL\'s',
     count: entries.length,
     entries: kind === 'topics'
-      ? entries.map(({ term, body, refs: list }) => ({ term, note: shortNote(body), refs: list }))
+      ? entries.map(({ term, body, refs: list }) => topicEntry(term, body, list))
       : entries.map(({ term, body }) => ({ term, body })),
   };
 }
@@ -213,6 +215,37 @@ function paragraphs(html) {
     if (kept.some((seg) => typeof seg !== 'string' || seg.trim())) out.push(kept);
   }
   return out;
+}
+
+/**
+ * A topic as kept. A topic in several paragraphs, each a heading with its own
+ * verses (Nave's "–Lineage of Ex 6:16-20; …", "–Marriage of Ex 6:23"), keeps
+ * them as `parts`: [{ label, refs }], in order, so a heading is read with its
+ * verses rather than all of them run together. `refs` is still every verse,
+ * which is what files a topic by verse and counts it. A topic of one paragraph
+ * is a note and its verses, as before.
+ */
+function topicEntry(term, body, refs) {
+  const parts = body
+    .map((para) => ({ ...partLabel(para), refs: para.filter((seg) => typeof seg !== 'string').map((seg) => seg.r) }))
+    .filter((part) => part.label || part.refs.length);
+  // One paragraph that only sends the reader elsewhere is a part too: it is a link.
+  if (parts.length > 1 || (parts.length === 1 && !parts[0].refs.length && /^see\s/i.test(parts[0].label))) {
+    return { term, note: '', refs, parts };
+  }
+  return { term, note: shortNote(body), refs };
+}
+
+/**
+ * A paragraph's own words, without the references and what was left between
+ * them. Nave's marks a heading under a heading with a full stop
+ * (".INSTANCES OF"); that one is `sub: true`, its stop dropped.
+ */
+function partLabel(para) {
+  const text = para.filter((seg) => typeof seg === 'string' && /\p{L}/u.test(seg)).join(' ').replace(/\s+/g, ' ').trim();
+  const sub = /^[–—-]?\s*\./.test(text);
+  const label = text.replace(/^[\s–—.-]+/, '').replace(/[\s;,.:]+$/, '').trim();
+  return sub ? { label, sub: true } : { label };
 }
 
 /** The words of a topic's entry with its references taken out: what a topic says about itself. */

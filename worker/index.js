@@ -15,7 +15,14 @@
  *                            (routes/messages.js)
  *        /api/ping, /api/pulse, /api/stats, /api/live
  *                               how the app is used (routes/usage.js)
+ *        /api/groups…, /api/hidden…
+ *                            reading groups (routes/groups.js)
  *        /api/settings       owners: the site's settings
+ *   GET  /john/3/16          the app's page on a passage, with link-preview
+ *        /g/…, /gi/…         group invites; /.well-known/… for phones'
+ *                            app links (routes/applinks.js)
+ *   GET  /api/fetch?url=     a translation file for this site's pages
+ *                            (routes/relay.js)
  *
  * Accounts need the database (binding APP); a site without it answers the
  * account routes with `unavailable`, naming what is missing. Writes come only
@@ -31,8 +38,14 @@ import { currentMember } from './lib/session.js';
 import { account } from './routes/account.js';
 import { auth, me, providersOffered } from './routes/auth.js';
 import { devices, link } from './routes/link.js';
+import { corrections } from './routes/corrections.js';
+import { invites } from './routes/invites.js';
+import { notifications, remind } from './routes/notifications.js';
+import { groups, hidden } from './routes/groups.js';
 import { members } from './routes/members.js';
 import { inbox, messages } from './routes/messages.js';
+import { relay } from './routes/relay.js';
+import { applinks } from './routes/applinks.js';
 import { rollup } from './lib/usage-rollup.js';
 import { live, ping, pulse, rollupNow, stats } from './routes/usage.js';
 
@@ -57,6 +70,16 @@ export default {
     if ((pathname === '/link' || pathname === '/contact' || pathname === '/account') && (request.method === 'GET' || request.method === 'HEAD')) {
       return env.ASSETS.fetch(new Request(new URL('/', url), request));
     }
+    // A passage by its readable address, the two invites, and what phones ask
+    // before they open these in the app (routes/applinks.js).
+    if (!pathname.startsWith('/api')) {
+      try {
+        const answered = await applinks(request, env);
+        if (answered) return answered;
+      } catch (err) {
+        return errorResponse(err);
+      }
+    }
     if (pathname === '/api' || pathname.startsWith('/api/')) {
       try {
         return await api(request, env, pathname.slice(5).split('/').filter(Boolean));
@@ -76,6 +99,15 @@ export default {
    */
   async scheduled(_controller, env) {
     if (!env.APP) throw new Error('scheduled: the database (binding APP) is missing');
+    // The reading reminder, at each member's own hour (routes/notifications.js);
+    // a failure here is logged and does not stop the totals.
+    try {
+      await remind(env);
+    } catch (err) {
+      console.warn(JSON.stringify({ event: 'remind_failed', detail: String(err?.message ?? err) }));
+    }
+    // Beta shares live's database and runs only for the reminders: the totals are live's to work out.
+    if (env.ENV_NAME === 'beta') return;
     await rollup(env);
   },
 };
@@ -91,15 +123,18 @@ async function api(request, env, parts) {
   if (request.method !== 'GET' && request.method !== 'HEAD' && !appleForm && !trustedWrite(request)) {
     throw new AppError('forbidden', 'Writes come from this site or the Lai Siangtho app.');
   }
+  // Needs no database for the translation sources (routes/relay.js).
+  if (head === 'fetch' && parts.length === 1) return relay(request, env);
   if (!env.APP) throw new AppError('unavailable', 'Accounts are not set up on this site yet: the database (binding APP) is missing (docs/accounts.md).');
 
   if (head === 'site' && parts.length === 1 && request.method === 'GET') {
     const usage = await usageSettings(env);
-    return json({ version: VERSION, env: env.ENV_NAME ?? 'unknown', signin: await providersOffered(env), contact: await getSetting(env, 'contact.open') === 'on', usage: { counting: usage.counting, live: usage.live, pulse: Number(usage.pulse), staff: usage.staff } }, { headers: { 'cache-control': 'no-store' } });
+    return json({ version: VERSION, env: env.ENV_NAME ?? 'unknown', signin: await providersOffered(env), contact: await getSetting(env, 'contact.open') === 'on', groups: await getSetting(env, 'groups.enabled'), corrections: await getSetting(env, 'corrections.open') === 'on', usage: { counting: usage.counting, live: usage.live, pulse: Number(usage.pulse), staff: usage.staff } }, { headers: { 'cache-control': 'no-store' } });
   }
   if (head === 'me' && parts.length === 1 && request.method === 'GET') return me(request, env);
   if (head === 'auth') return auth(request, env, parts);
   if (head === 'link') return link(request, env, parts);
+  if (head === 'invites') return invites(request, env, parts);
   if (head === 'devices') return devices(request, env, parts);
   if (head === 'account') return account(request, env, parts);
   if (head === 'messages') return messages(request, env, parts);
@@ -108,9 +143,13 @@ async function api(request, env, parts) {
     if (request.method === 'POST') return head === 'ping' ? ping(request, env) : pulse(request, env);
     throw new AppError('method_not_allowed', 'The app sends this (POST); it has nothing to show.');
   }
-  if (head === 'members' || head === 'settings' || head === 'inbox' || head === 'stats' || head === 'live') {
+  if (head === 'members' || head === 'settings' || head === 'inbox' || head === 'stats' || head === 'live' || head === 'groups' || head === 'hidden' || head === 'corrections' || head === 'notifications' || head === 'push') {
     const actor = await currentMember(request, env);
     if (!actor) throw new AppError('unauthorized', 'Sign in to do this.');
+    if (head === 'corrections') return corrections(request, env, actor, parts);
+    if (head === 'notifications' || head === 'push') return notifications(request, env, actor, parts);
+    if (head === 'groups') return groups(request, env, actor, parts);
+    if (head === 'hidden') return hidden(request, env, actor, parts);
     if (head === 'members') return members(request, env, actor, parts);
     if (head === 'inbox') return inbox(request, env, actor, parts);
     if (head === 'stats' && parts.length === 1 && request.method === 'GET') return stats(request, env, actor);

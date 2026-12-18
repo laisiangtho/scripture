@@ -106,7 +106,7 @@ export default {
     // --- getting at it -------------------------------------------------------
 
     registry.command({
-      id: 'projects.open', title: L('doc.projects'), icon: 'files', ribbon: true, opens: 'projects',
+      id: 'projects.open', title: L('doc.projects'), icon: 'briefcase', ribbon: true, opens: 'projects',
       run: () => shell.openDoc('projects'),
     });
     registry.command({
@@ -114,14 +114,14 @@ export default {
       run: () => { start(L('proj.untitled')); shell.openDoc('projects'); },
     });
     registry.command({
-      id: 'projects.add', title: L('proj.addHere'), icon: 'plus', needsChapter: true,
+      id: 'projects.add', title: L('proj.addHere'), icon: 'marker', needsChapter: true,
       run: () => {
         const { book, chapter } = state.get();
         collect({ book, chapter, verse: null, to: null });
       },
     });
     registry.verseAction({
-      id: 'projects.add', title: L('proj.add'), icon: 'plus',
+      id: 'projects.add', title: L('proj.add'), icon: 'marker',
       run: (p) => collect(p),
     });
     registry.verb({
@@ -495,7 +495,7 @@ export default {
       id: 'project',
       side: 'right',
       order: 45,
-      icon: 'files',
+      icon: 'briefcase',
       title: L('pane.project'),
       mount(el) {
         function paint() {

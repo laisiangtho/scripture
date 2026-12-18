@@ -129,3 +129,30 @@ Last reviewed at 26.10.01.3.
 22. **A generative model with the reader's own key**, for questions the guide
     cannot answer. Deliberately not done: it needs a network and a trust the
     rest of the app does not ask for. **decide**.
+
+## The phone's Books sheet
+
+Agreed on 17 December 2026, after the row of kinds came to hold both
+testaments. In the order suggested.
+
+23. **Type to find a book.** A search button in the sheet's head; "jo" lists
+    Joshua, Job, Joel, John, 1–3 John and Jonah, and "jn 3" opens John 3.
+    Done when: names and common abbreviations match in every interface
+    language, a reference goes straight to its chapter, and an e2e test types
+    one of each.
+
+24. **Plainer short names for the letters.** In the row of kinds, "Gentiles",
+    "Individuals" and "The Jews" are cut from longer names and do not explain
+    themselves. Short names of their own ("Letters to churches", "Personal
+    letters", "Hebrews") in place of the cut; the section headings in the list
+    keep the full names. Needs Zolai, Norwegian and Burmese wording.
+
+25. **Recently read at the top.** The last three or four books, each opening at
+    the chapter left off.
+
+26. **A grid of the 66 books.** A switch between the list and a grid of short
+    tiles (Gen, Exo…), the whole Bible on one or two screens.
+
+27. **Chapters read.** A dot on each chapter read in the opened chapter grid.
+    **decide**: what counts as read, and whether a reading history is kept
+    (and synced) at all.

@@ -369,17 +369,21 @@ export function createWorkspace(ctx, chrome) {
     return [translation, ...(parallel ?? [])].filter(Boolean);
   }
 
-  /** The chapter `delta` (one, either way) from the one read, across books; null past either end. */
+  /**
+   * The chapter `delta` (one, either way) from the one read, across books,
+   * and round the canon: before Genesis 1 comes Revelation 22, after
+   * Revelation 22 Genesis 1. Null only for a canon with nothing in it.
+   */
   function adjacent(delta) {
     let { book, chapter } = state.get();
+    const { books } = category;
+    if (!books.length) return null;
     chapter += delta;
     if (chapter < 1) {
-      if (!category.hasBook(book - 1)) return null;
-      book -= 1;
+      book = category.hasBook(book - 1) ? book - 1 : books.at(-1).id;
       chapter = category.book(book).chapters;
     } else if (chapter > category.book(book).chapters) {
-      if (!category.hasBook(book + 1)) return null;
-      book += 1;
+      book = category.hasBook(book + 1) ? book + 1 : books[0].id;
       chapter = 1;
     }
     return { book, chapter };
@@ -393,7 +397,7 @@ export function createWorkspace(ctx, chrome) {
   /**
    * The chapter `delta` away, drawn to be looked at only: the leaves of the
    * first `count` translations read, as the reading draws them, for a page
-   * turned by the finger to show what it turns to. Null past either end.
+   * turned by the finger to show what it turns to. Round the canon, as `adjacent`.
    */
   async function preview(delta, count = 1) {
     const at = adjacent(delta);
@@ -956,6 +960,10 @@ export function createWorkspace(ctx, chrome) {
         compare, layout, annotations, strongs, headings, xrefs,
         interlinear: compare ? null : (pane.interlinear ?? null),
         studyRefs: compare ? null : (pane.studyRefs ?? null),
+        // The translation's own numerals, or its language's: imported
+        // cross-references name books in the translation's words, and their
+        // numbers follow the same script.
+        refDigits: pane.meta?.digit?.length ? pane.meta.digit : ctx.langPacks.forMeta(pane.meta)?.digit ?? null,
         primaryVerses: compare ? all[0].verses : null,
         under: compare ? null : (pane.under ?? null),
         // A cross-reference names a verse, and used to arrive at the top of

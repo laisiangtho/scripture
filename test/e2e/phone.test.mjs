@@ -6,7 +6,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { available, installFromLibrary, launch, NO_TOUCH } from './harness.mjs';
+import { available, ENGINE, installFromLibrary, launch, NO_TOUCH } from './harness.mjs';
 
 const ready = await available();
 const options = ready.ok ? {} : { skip: `end-to-end: ${ready.why}` };
@@ -87,6 +87,33 @@ test('the phone shell', options, async (t) => {
     assert.equal(await page.locator('#ph-sheet-title').innerText(), 'Books');
     assert.equal(await page.locator('.ph-book.is-open').getAttribute('data-book'), '1', 'the book being read is open');
     assert.equal(await page.locator('.ph-chapters .is-here').innerText(), '1');
+    // The testaments and the kinds are part of the head, never under it, and the list starts below them.
+    const [name, tool, list] = await page.evaluate(() => ['.ph-sheet-name', '.ph-sheet-tool', '.ph-sheet-b'].map((s) => document.querySelector(s).getBoundingClientRect()).map((r) => ({ top: r.top, bottom: r.bottom })));
+    assert.ok(tool.top >= name.bottom, 'the controls under the name');
+    assert.ok(await page.evaluate(() => getComputedStyle(document.querySelector('.ph-sheet-b')).paddingTop.replace('px', '') * 1) >= tool.bottom - list.top, 'the list starts below the controls');
+    // The row of kinds slides under a finger (a touch drawn through Chromium's own protocol).
+    if (ENGINE === 'chromium') {
+      const row = await page.locator('.ph-bk-kinds').boundingBox();
+      const cdp = await page.context().newCDPSession(page);
+      const y = row.y + row.height / 2;
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 320, y }] });
+      for (let x = 320; x >= 60; x -= 20) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.waitForFunction(() => document.querySelector('.ph-bk-kinds').scrollLeft > 20);
+    }
+    // Every kind of both testaments is in the row; one of the other testament brings it along.
+    assert.equal(await page.locator('.ph-bk-kinds button').count(), 11);
+    await page.locator('.ph-bk-kinds button', { hasText: 'Gospels' }).click();
+    await page.waitForFunction(() => document.querySelector('.ph-bk-seg [aria-selected="true"]')?.dataset.testament === '2');
+    // A kind pressed takes the list to it.
+    await page.locator('.ph-bk-kinds button', { hasText: 'Poetry' }).click();
+    await page.waitForFunction(() => {
+      const sec = document.querySelector('.ph-bk-sec[data-section="3"]').getBoundingClientRect().top;
+      const bar = document.querySelector('.ph-sheet-tool').getBoundingClientRect().bottom;
+      return Math.abs(sec - bar) < 30;
+    });
+    assert.equal(await page.locator('.ph-bk-kinds [aria-pressed="true"]').innerText(), 'Poetry');
+    assert.equal(await page.locator('.ph-book[data-book="19"] .ph-bk-n').innerText(), '19', 'each book with its number');
     await page.locator('.ph-book[data-book="19"] > .ph-row').tap();
     await page.locator('.ph-book[data-book="19"] .ph-chapters button').nth(22).tap();
     await page.waitForFunction(() => / 23$/.test(document.querySelector('.ph-where span')?.textContent ?? ''));
@@ -317,7 +344,7 @@ test('the phone shell', options, async (t) => {
     await page.evaluate((sel) => { document.querySelector(sel).scrollTop = 500; }, scroller);
     await page.waitForTimeout(600);
     const floating = await at('.search-pane .search-field');
-    assert.ok(floating.top >= 0 && floating.top < 20, `the field stays under the top edge (${floating.top}px)`);
+    assert.ok(floating.top >= 38 && floating.top < 60, `the field stays just under the bar's row (${floating.top}px)`);
     const capsule = await look();
     assert.ok(capsule.glass && capsule.radius > 20, 'as a capsule of glass');
     assert.ok(await page.evaluate(() => document.querySelector('.sp-v').getBoundingClientRect().top < 0), 'with the results gone under it');

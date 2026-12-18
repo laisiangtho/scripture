@@ -84,7 +84,11 @@ export function readEbibleCsv(text, { base = 'https://ebible.org/Scriptures/' } 
       identify: `eb-${slugOf(id)}`,
       name: cell(need.title) || id,
       shortname: (cell(opt.short) || id).slice(0, 24),
-      language: { name: cell(opt.lang) || cell(opt.native) || cell(need.code), code: cell(need.code) },
+      language: {
+        name: cell(opt.lang) || cell(opt.native) || cell(need.code), code: cell(need.code),
+        // The language's own name, where it differs: what a reader of it looks for.
+        ...(cell(opt.native) && cell(opt.native) !== cell(opt.lang) ? { native: cell(opt.native) } : {}),
+      },
       direction: /rtl/i.test(cell(opt.direction)) ? 'rtl' : 'ltr',
       license: cell(opt.copyright),
       year: cell(opt.date).slice(0, 4),

@@ -1,3 +1,3 @@
 [default]
-description = "Speak, stop, and list the system's voices."
-permissions = ["allow-speak", "allow-stop", "allow-voices"]
+description = "Speak, stop, and list the system's voices; read whole chapters aloud with the screen off (read, queue, control, tune)."
+permissions = ["allow-speak", "allow-stop", "allow-voices", "allow-read", "allow-queue", "allow-control", "allow-tune"]

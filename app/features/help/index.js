@@ -34,7 +34,7 @@ export default {
     const run = (id) => () => shell.run(id);
 
     registry.command({ id: 'help.open', title: L('doc.help'), icon: 'help', opens: 'help', run: () => shell.openDoc('help') });
-    registry.command({ id: 'help.shortcuts', title: L('doc.shortcuts'), icon: 'cmd', opens: 'shortcuts', run: () => shell.openDoc('shortcuts') });
+    registry.command({ id: 'help.shortcuts', title: L('doc.shortcuts'), icon: 'key', opens: 'shortcuts', run: () => shell.openDoc('shortcuts') });
     registry.command({ id: 'help.about', title: L('doc.about'), icon: 'info', opens: 'about', run: () => shell.openDoc('about') });
     registry.command({ id: 'help.formats', title: L('doc.formats'), icon: 'db', opens: 'formats', run: () => shell.openDoc('formats') });
 

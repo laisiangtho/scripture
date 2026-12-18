@@ -174,7 +174,7 @@ export default {
     registry.command({
       id: 'passage.export',
       title: L('cmd.exportPassage'),
-      icon: 'download',
+      icon: 'share',
       needsChapter: true,
       run: () => {
         const { book, chapter } = state.get();
@@ -185,7 +185,7 @@ export default {
     registry.verseAction({
       id: 'passage.export',
       title: L('cmd.exportPassage'),
-      icon: 'download',
+      icon: 'share',
       run: (p) => guard(p),
     });
 
@@ -193,7 +193,7 @@ export default {
       id: 'passage.export',
       word: 'export',
       title: L('verb.export'),
-      icon: 'download',
+      icon: 'share',
       hint: L('verb.exportHint'),
       run: (p) => guard(p),
     });

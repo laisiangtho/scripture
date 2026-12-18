@@ -2,8 +2,11 @@
 
 Lai Siangtho is a Bible reader and study workspace for the web (an installable
 PWA at laisiangtho.github.io), the desktop (Windows, macOS, Linux) and phones
-(Android, iOS), built from one codebase. Versions are dates: `26.09.30.3` is the third build of
-30 September 2026. Every release on GitHub is tagged `v` plus that version.
+(Android, iOS), and a website at laisiangtho.com, built from one codebase.
+Versions are a date and a build number: `26.12.17.231` is build 231, made on
+17 December 2026 (`package.json` keeps it as `26.12.17+231`). The build number
+is one counter for every platform and only goes up; the stores read it as the
+build. Every release on GitHub is tagged `v` plus that version.
 
 The first part lists what the application does. The second lists each release,
 newest first.
@@ -43,7 +46,8 @@ newest first.
 - An interlinear line: the imported Hebrew or Greek under each verse, a word
   at a time with its gloss.
 - Read aloud with the device's voices, including a voice in another language
-  where the translation's language has none; the ribbon shows progress.
+  where the translation's language has none; the ribbon shows progress; in
+  the system's media controls, with next and previous a chapter at a time.
 - Source view: any chapter as Markdown, this app's JSON, USFM, USX, OSIS,
   Zefania or a spreadsheet, beside the reading.
 
@@ -129,11 +133,46 @@ newest first.
   and Linux the window buttons are drawn in the band's colours; on macOS the
   traffic lights sit inset in it. The empty end of the tab strip is the handle
   to move the window.
-- Installers that need nothing else installed: Windows installer and portable
-  executable; macOS disk image and zip for Apple silicon and Intel; Linux
-  AppImage (no libfuse needed), `.deb`, `.rpm` and `.tar.gz`. Software centres
-  list the app, so it uninstalls like any other.
-- Update check against GitHub releases, once a day and on request.
+- Built with Tauri: the system's own webview, so the installers are a few
+  megabytes. Windows installer; macOS disk image for Apple silicon and Intel;
+  Linux AppImage, `.deb` and `.rpm`. Software centres list the app, so it
+  uninstalls like any other.
+- Updates itself: a signed update is checked, installed and the app started
+  again (Windows, macOS, AppImage); a `.deb` or `.rpm` is left to the system's
+  package manager.
+
+### Phones
+
+- Android and iOS apps from the same build, for Google Play and the App Store.
+- A phone's own layout: a tab bar, large titles, sheets that follow the
+  finger, pages turned and taken back by a swipe, Search and the Library as
+  whole pages, two translations side by side when the phone is on its side,
+  text size by pinching.
+
+### Accounts and the website
+
+- laisiangtho.com, served by a Cloudflare Worker (beta.laisiangtho.com from
+  the `dev` branch), with privacy and contact pages.
+- Sign in with Google, GitHub or Apple; the apps sign in by a code approved on
+  the website. An account can be deleted, in the app or on the site.
+- Workspace for owners and admins: Members, Inbox, Overview of the app's use
+  (counted in Cloudflare Analytics Engine, no Google Analytics), Groups,
+  Corrections and site settings.
+- Test accounts for trying the site at every level, and invites by email or
+  link.
+
+### Reading together
+
+- Reading groups: a conversation around a reading plan, with today's reading
+  at its top and the text beside the chat; prayer requests; open groups that
+  can be found, private ones by invite; Report and Hide.
+- Inviting: a join code to read out (`KX7M-4QPA`), the share sheet, a QR code,
+  people already known from other groups, or an email address; nobody joins
+  without saying yes.
+- Corrections to a translation suggested from a verse and answered by the
+  site; accepted ones go to the translation's source.
+- Notifications with a bell, Web Push to browsers, and a daily reading
+  reminder.
 
 ### Web
 
@@ -156,6 +195,297 @@ newest first.
 
 ### Unreleased
 
+Everything since 26.10.18.1, built and tried on beta; not yet released. Newest
+first.
+
+#### Reading groups (behind the site switch `groups.enabled`)
+
+- **Inviting people:** from a group's info, *Invite people* asks people the
+  leader already shares another group with, by name and the groups in common,
+  or an email address typed whole. Nobody's address is shown to a leader, and
+  the answer is the same whether an address belongs to a member or not. The
+  one asked sees the invite above their groups and in notifications, with
+  *Join the group* and *No thanks*; an emailed link lets someone new sign up
+  even with sign-ups closed. At most 40 invites a day, 15 by email.
+- **Join codes:** eight capitals and digits, shown as `KX7M-4QPA`, typed in
+  *Find a group* in any case; *New code* makes another. *Share* through the
+  phone's share sheet, a *QR code* to scan from the screen or save as an image
+  to print, and *Copy*.
+- **Notifications:** a list with a bell (answers, prayers, asking to join, let
+  in, invited, corrections answered, a group listed or paused), Web Push to
+  browsers, and a daily reading reminder at the reader's hour.
+- **Corrections to the texts:** suggested from a verse's menu, answered in the
+  Workspace with a note the reader sees in Account, and exported for the
+  translation's source. A correction never changes the text in the app.
+- **Open groups:** *Private*, *Asks to join* or *Anyone can join*; open ones
+  appear in *Find a group* once the site has looked at them (Workspace ›
+  Groups), with reports passed on there.
+- **Prayer requests:** *I'll pray* and *I prayed* with a count, answered by the
+  one who asked; for the leaders only, or without a name, as the group allows.
+- **The group as a conversation:** today's reading at the top with the week
+  around it, the text beside the chat, a pinned verse or message, *What stood
+  out* from a verse, reactions and answers, and *Today* across every group.
+  Marks drawn from each group's name; the columns resize by dragging.
+
+#### Accounts, the website and the Workspace
+
+- **Members sort by any column**: name, level, sign-in, apps, joined, last
+  seen; pressed again, the other way.
+- **Test accounts:** owners and admins mark an account as a test one, and on
+  beta add test people and sign in as them, with the way back on the account
+  button (in the apps too). Test accounts are left out of counts and *Find a
+  group*, and removed together.
+- **Invites to the site** by email (Cloudflare Email Service) or a link, at a
+  member's or an admin's level.
+- **Overview of the app's use** counted by the app itself in Cloudflare
+  Analytics Engine: readers, reading time, devices, cities, a live view; owners
+  choose what is counted, each admin arranges the Overview. Google Analytics is
+  gone.
+- **Members** in one line each, last seen by use, apps by kind, actions in a
+  menu; the **Inbox** of messages from the contact page.
+- **Sign in** with Google, GitHub or Apple on laisiangtho.com; the apps sign in
+  by a code approved on the website. Delete the account in the app or on the
+  site. Privacy and contact pages.
+- **The website** is a Cloudflare Worker: beta.laisiangtho.com follows `dev`,
+  laisiangtho.com stays on the old site until it is ready.
+
+#### Reading
+
+- **Links into the app (docs/deep-links.md).** A passage has a readable
+  address: `/john/3/16`, `/john/3/16-18`, `/1-samuel/17`, read back from any
+  of the canon's abbreviations, the book's number or `3:16` too
+  (shared/passagepath.js). The website answers it with the app's page opened
+  on the passage, titled and previewed as the passage ("John 3:16 · Lai
+  Siangtho") in a message or a post. *Copy link* gives that address. Group
+  invites are `/g/{code}` and emailed ones `/gi/{token}`. The apps open
+  these links themselves (tauri-plugin-deep-link): Android App Links and iOS
+  Universal Links for laisiangtho.com and beta, the site publishing what each
+  system asks for, and `laisiangtho://john/3/16` everywhere, a link that
+  starts a second copy on the desktop going to the window already open. One
+  router (shell.openLink) takes every kind of link wherever it comes from.
+  Android's association names Play's app signing certificate
+  (`ANDROID_CERT_SHA256`, beta and live); iOS needs the Associated Domains
+  capability on the App ID before phones trust its association; until then
+  the links open the website.
+- **A right-click menu wherever a passage is named.** A cross-reference, a
+  link in a note or the Reference pane, a bookmark, a search result and a
+  chapter in the Books pane all open one menu: *Open*, *Open in a new tab*,
+  *Read it here*, *Copy reference*, *Copy link* (shell/passagemenu.js; an
+  element names its passage with `data-passage`). A Library row offers what
+  its buttons and its ⋯ menu do (*Read* first, *Remove* last; *Make available
+  offline* or *Get* for one not here; a study set's *Get again*, *Source
+  page* and *Remove*). The keyboard's menu key and Shift+F10 open the same
+  menus under the focused element, with the focus in them; Shift with a
+  press, or a press in a selection, keeps the browser's own menu.
+- **Every command its own icon and a name that says what it does.** Icons
+  shared by unrelated commands are now each their own: checking translations
+  for updates (refresh), checking for a new version (up), exports (share),
+  source mode (code), Strong's numbers, the interlinear line (lines),
+  shortcuts (key), theme (moon), projects (briefcase), a pane as a tab, the
+  card studio (frame), adding a passage to a project (marker), the tour
+  (play), welcome (sun), the quick switcher (target), the Links pane
+  (anchor), synchronised scrolling, version and build (clock), Study data
+  (folder). Only commands that mean one thing still share one: the three
+  imports, the two exports, and a feature with its own pane. Names read out
+  of context now say what they act on: *Close tab*, *Detach tab*, *Text and
+  layout*, *Mark this chapter read*, *Add from a file*, *Version and build*.
+  A browser test keeps both true.
+- **Library rows: each translation as a small book.** The filled square
+  with a short name read as a button. It is now a book: the short name on a
+  cover in the translation's own colour (one of eight muted ones, the same
+  wherever it is listed), a spine down the left and the page edges on the
+  right once it is on this device, an outline until then, and the red ribbon
+  of the app's mark on the one being read. It takes no hover and no pointer.
+- **Study data: one row for each set, and Nave's at last.** The Study page
+  listed a set twice once it was here (what it holds, then the publisher's
+  edition again with *Get again*), each offer behind a download mark that did
+  nothing. Now each is one row: *Get* until it is here, then what it holds
+  and a menu with *Get again*, *Source page* and *Remove*; a set from a file
+  of one's own is a row of its own. Nave's Topical Bible could never be got:
+  ccel.org sits behind a browser check (bunny.net) no app can pass. The
+  catalog repository now holds it as `study/nave.json`, where *Get* finds
+  it. A topic in parts keeps them: each of Nave's headings with its own
+  verses ("Lineage of", "Marriage of", a heading under a heading indented),
+  where they used to run together with the words between them cut out; the
+  Reference pane shows them in order, and "See ARBITRATION" opens that
+  topic. A topic's verses as a whole still file it by verse. CCEL's titles
+  lose their closing full stop.
+- **Library's language list, finished.** A press anywhere in the list keeps
+  it open (it used to take the field's focus and close it); only its rows and
+  switches act. A language is found by every name it has: the source's, its
+  English name, its name in the app's language and its own (from the
+  browser's language data), so "burmese", "myanmar", "my" and "မြန်မာ" all
+  find one language, shown with its own name beside the source's where the
+  browser has it. The order is two quiet words, *A–Z · Most*, the one in use
+  underlined. The field and its list share their corners and left edge. On a
+  phone, the pages' segmented control fits its track again (a desktop height
+  had reached it), and a row's source keeps its own colour.
+- **Library: one bar, short names, a proper language list.** The band is one
+  row again, every part one height (32 px), the filter no wider than it needs
+  (at most 340 px). Pages and sources are single words: *Installed*,
+  *Translations*, *Study*; *Link* and *File* (their full sense stays in the
+  tooltip). The languages open as a narrow list under the field, not a wide
+  grid: the reader's own as chips at the top, the rest one to a row with the
+  letters held in view as it scrolls, and *Show n translations* once
+  something is typed. On a phone they are a sheet of their own that rises
+  over the dimmed page, with its own field holding the keyboard, *Done*, and
+  an A–Z index down its edge. Typing matches names and languages only, so a
+  publisher's name ("Bible Society of Myanmar") no longer pulls in other
+  languages.
+- **Library › Translations: every source in one list, and languages from
+  the field.** *All* (now the first source, and where the page opens) lists
+  the Lai Siangtho catalog, getBible and eBible.org together by language,
+  the reader's own first; a translation more than one has is listed once,
+  from the catalog before getBible before eBible.org, tagged with its source
+  and naming the others. Pressing the filter opens the languages under it
+  (over the keyboard on a phone), each with how many translations it has,
+  in either order: the reader's own then A–Z, or most translations first, a
+  switch at its foot that is remembered. Typing narrows languages and
+  translations together; Enter or a press picks a language, which stays in
+  the field as a chip (× or Backspace clears it) and across a change of
+  source. Arrow keys move through the list; Esc or a press elsewhere closes
+  it. eBible.org's list now keeps each language's own name (עברית beside
+  Hebrew) for the next time it is read.
+- **Library: *Get more* is now *Translations*** (Oversettelser, Teikhiatna
+  te, ဘာသာပြန်များ).
+- **Imported cross-references in the translation's own numerals**: under a
+  verse, an OpenBible.info link reads ကမ္ဘာ ၂:၄ in a Burmese translation, not
+  ကမ္ဘာ 2:4. The numerals are the translation's own table, or its
+  language's where the file carries none, as the breadcrumb already was.
+- **Long source lists show everything**: eBible.org's 1,300 translations
+  were cut at the first 150 rows, which left most languages out and could
+  stop part-way through one. The list is now grouped first, the reader's own
+  languages on top, and drawn a batch of whole languages at a time, the next
+  as the reader scrolls near the end (or presses *Show more languages*).
+  Every language is reachable, and each heading counts all of its own. The
+  warning that eBible.org may refuse a web page is gone with the refusal.
+- **eBible.org on the web and the installed web app**: its translations now
+  download in a browser too. eBible.org does not let a web page read its
+  files, so the website fetches them on the page's behalf
+  (`GET /api/fetch`); nothing is stored by the site, and Cloudflare's own
+  cache keeps a file for up to a day, so eBible.org is asked about once a day
+  per region rather than once per reader. Any other address that refuses a
+  web page goes the same way for a signed-in member. Only files a
+  translation comes as, up to 64 MB, from the site's own pages, 30 a minute
+  per address. The apps still download directly.
+- **Read aloud in the system's media controls**: the lock screen's player,
+  a keyboard's media keys, and the buttons of headphones, a car or a watch.
+  It shows the verse, the translation and the chapter's own art; next and
+  previous go a chapter at a time (previous goes back to the chapter's start
+  once a couple of verses are read); the bar is the whole chapter, worked out
+  from how fast the voice reads, and dragging it goes to a verse. With
+  Chrome's online voices on a desktop, the controls stay with the reading
+  rather than going to Chrome's speech extension at every verse.
+- **Read aloud on Android and iOS goes on with the screen off**: the phone's
+  own player reads whole chapters, on the lock screen, in the notification
+  shade or Control Centre, from headphones and a car; it pauses for a call
+  and when headphones are pulled out. Built only on what each system has.
+- **The art of what is read** is drawn from the app's mark and the chapter:
+  the silver cover and red ribbon, a ring with a stroke for each of the
+  book's chapters and this one in red, the chapter's number and the book.
+- **The chapters go round**: before Genesis 1 comes Revelation 22, and after
+  it Genesis 1 again, by the keys, the buttons and the finger.
+- A slimmer Library icon: books as upright strokes.
+- **Highlight colours with names**, the same on every device; ink stays on its
+  verse.
+- **Read aloud** lights the verse being read, shows a player, and goes on into
+  the next chapter; says when it cannot read the text on screen; voices
+  filtered by language.
+- The verse menu on the right mouse button; tabs keep their own chapters.
+- Reading text from 10 to 96 px.
+- The window's bar takes the frame's colour, following the theme.
+
+#### Phones
+
+- **The head's buttons are plain at rest.** Away from the reading, Back and
+  a page's own buttons (Library's + and refresh, More's Settings, a group's
+  search) are just their icons while the page is at its top; the round
+  backing fades in (0.2 s) once the page runs under them, and goes again at
+  the top. The reading, a canvas and a group's conversation always have
+  something under their head, so theirs keep it.
+
+- **Swiping back in Groups shows where it goes**: the conversation under its
+  info or reading, the list under a conversation or Find, drawn as the
+  finger takes the page, as a list is under a page from More; a page's large
+  title now goes with it.
+- **Search, Library and More have buttons in their bar** like every page:
+  Search opens the Books, Library adds a file and checks for updates, More
+  opens Settings; their titles stand under the bar's row, at the same
+  height as every page's.
+- **Writing in a group**, as a messaging app has it: the box is one rounded
+  container holding +, the words and Send, one line that grows with what is
+  written, sitting right on the keyboard with the newest messages above it;
+  it keeps the keyboard after Send for the next message. The group's page
+  now ends where the keyboard begins (it kept the full height under it
+  before, which hid the box): Android's browsers and app resize the page
+  themselves (interactive-widget), and on iOS the page is fitted to what
+  the keyboard leaves, and put back after iOS 26 leaves it panned. A group
+  opened on a phone no longer brings the keyboard up by itself. Messages
+  are softer bubbles with a light shadow, their pointed corner at the top
+  beside the name and face; the conversation fades at its top and foot,
+  and the list of groups runs out softly above the tab bar.
+- **Groups on a phone on its side**: the list and the group side by side;
+  the group starts at the very top, beside the tab bar, with its name, Info
+  and the day's reading in one row, and the rest of the height for the
+  conversation.
+- **Today, beside the list of groups**, no longer repeats the groups: it has
+  the day's passages, each once with the groups that read it and a Read
+  button, and the verses the groups are holding up.
+- Library's bar: check for updates has the refresh arrows; More's Settings
+  button opens Settings.
+- **One head on every page**: the large title in the middle, as big as a
+  tab's, rising into the bar as the page scrolls and settling whole or in
+  the bar when let go; nothing behind the bar at rest, a glass fade once
+  the page runs under it. Back is one round button in one place on every
+  page, Groups and the Inbox included, and a swipe from the edge takes any
+  of them back. In a group the name is the title (Info opens the info), a
+  long conversation keeps it in the bar, and messages are at the reading's
+  size. A test walks every page and fails if a Back or a title is out of
+  place.
+- **Groups fit the phone**: choosing a passage, inviting people, the join
+  code, a new group and the readings open as the phone's own sheet, with its
+  title and Done, not as boxes over the page; with the keyboard up the
+  conversation stands above it and still scrolls; the group's info has a
+  Back that can be reached under the status bar, and Back looks and sits as
+  it does everywhere else; Android's Back steps back within a group.
+- **New icons for Read and Groups**: a book with a page turning, and three
+  people gathered round an open book; the tab bar's icons all drawn in the
+  same fine line.
+- **Every choice of a few slides**: the Books sheet's testaments, a group's
+  dialogs, the Workspace's levels and the composer's modes have the thumb
+  that slides and can be dragged, as the others did. Pressing New Testament
+  moves the list once and marks Gospels once, with nothing drawn anew on the
+  way.
+- **One box for a field and its button**: a group's join code, an invite by
+  email and the searches in Groups.
+- **Groups in the tab bar**: Read · Search · Library · Groups · More, with a
+  dot while messages or an invite wait. Study moves to the top of More as
+  tiles. Signed out, or without groups, Study keeps its place.
+- **Groups as a tab of their own**: a large title with Find and Start beside
+  it; an open group has one bar (its mark, name, people and today's
+  reading), and the tab bar steps aside for the composer.
+- **Sheet heads** in three places on one line: actions at the start, the name
+  in the middle with a line under it, Done and other actions at the end,
+  each a quiet pill or circle centred on the name's line.
+- **The Books sheet**: Old and New Testament, a row of the kinds of book
+  (Law, History, Poetry…) that goes straight to each and slides by finger,
+  mouse or wheel, both held in the sheet's head; the row holds the kinds of
+  both testaments, and a kind pressed brings its testament along; every book with its number,
+  1 to 66, and its chapters; the book being read is marked.
+- Groups on the phone draw to the screen's edges with no fade over their
+  heads or the composer; Find and Start are plain icons.
+- **Android and iOS apps** built and sent to the stores from the App workflow
+  (Play internal testing, TestFlight), store listings kept in the repository.
+- A phone's own layout throughout: tab bar with the dock, large titles, sheets
+  that follow the finger, Back that slides the page away, Search and the
+  Library redesigned as whole pages, two translations side by side on its
+  side, text size by pinching, the board, graph, card studio and projects as
+  places to work.
+
+#### Desktop
+
+- **Tauri 2.13** (crates and CLI 2.13.1), now that its dialog plugin (2.9)
+  has followed it to the newer GTK bindings; Rust 1.92 or later.
 - **The app is now built with Tauri instead of Electron**, and the same build
   makes Android and iOS apps. The app shows the same page in the system's own
   webview, so the downloads are about a twentieth of the size (a 4 MB `.deb`

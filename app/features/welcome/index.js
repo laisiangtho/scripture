@@ -92,7 +92,7 @@ export default {
     registry.command({
       id: 'welcome.tour',
       title: L('tour.cmd'),
-      icon: 'guide',
+      icon: 'play',
       run: () => takeTour(),
     });
 
@@ -110,7 +110,7 @@ export default {
     registry.command({
       id: 'welcome.open',
       title: L('doc.welcome'),
-      icon: 'spark',
+      icon: 'sun',
       opens: 'welcome',
       run: () => shell.openDoc('welcome'),
     });

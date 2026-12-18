@@ -14,7 +14,19 @@ const ready = await available();
 const options = ready.ok ? {} : { skip: `end-to-end: ${ready.why}` };
 
 test('the app in a browser', options, async (t) => {
-  const app = await launch();
+  // The buttons the app gives the system's media controls, kept where the
+  // test can press them as headphones or a lock screen would.
+  const app = await launch({
+    init: () => {
+      const session = navigator.mediaSession;
+      if (!session) return;
+      window.__media = {};
+      const set = session.setActionHandler.bind(session);
+      session.setActionHandler = (action, run) => { window.__media[action] = run; set(action, run); };
+      const place = session.setPositionState.bind(session);
+      session.setPositionState = (state) => { window.__position = state; place(state); };
+    },
+  });
   const { page } = app;
   t.after(() => app.close());
 
@@ -351,6 +363,25 @@ test('the app in a browser', options, async (t) => {
     assert.match(await page.locator('.crumbs').first().innerText(), /Psalm/);
     await page.locator('.files-pane input').fill('');
     await page.waitForTimeout(300);
+  });
+
+  await t.test('the chapters go round: before Genesis 1 is Revelation 22, after it Genesis 1', async () => {
+    await toChapter();
+    await page.keyboard.press('Control+p');
+    await page.locator('.modal-input').fill('gen 1');
+    await page.waitForTimeout(250);
+    await page.keyboard.press('Enter');
+    // The crumbs end in the book and the chapter (the fixture has no text for Revelation).
+    const at = (book, chapter) => page.waitForFunction(([b, c]) => {
+      const parts = (document.querySelector('.crumbs')?.innerText ?? '').split('\n').map((x) => x.trim()).filter((x) => x && x !== '/');
+      return parts.at(-2) === b && parts.at(-1) === c;
+    }, [book, chapter]);
+    await at('Genesis', '1');
+    await page.locator('.verse').first().click();
+    await page.keyboard.press('Control+ArrowLeft');
+    await at('Revelation', '22');
+    await page.keyboard.press('Control+ArrowRight');
+    await at('Genesis', '1');
   });
 
   await t.test('the interface does not select like a document', async () => {
@@ -1459,7 +1490,7 @@ test('the app in a browser', options, async (t) => {
     ].join('\n');
 
     const chooser = page.waitForEvent('filechooser');
-    await page.locator('.lib-act[title="Add your own"]').click();
+    await page.locator('.lib-act[title="Add from a file"]').click();
     await (await chooser).setFiles({ name: 'philemon.usfm', mimeType: 'text/plain', buffer: Buffer.from(usfm) });
     await page.waitForSelector('.fd', { timeout: 10000 });
 
@@ -1661,10 +1692,49 @@ test('the app in a browser', options, async (t) => {
     // The page turned with it (the crumbs are drawn a moment after the turn).
     await page.waitForFunction(() => /(^|\n)2\s*$/.test(document.querySelector('.crumb.is-current, .crumbs')?.innerText ?? ''), null, { timeout: 5000 });
 
+    // The system's media controls: the place, the translation, the chapter's art.
+    const media = () => page.evaluate(() => ({
+      title: navigator.mediaSession.metadata?.title ?? null,
+      artist: navigator.mediaSession.metadata?.artist ?? null,
+      art: navigator.mediaSession.metadata?.artwork?.[0]?.src ?? '',
+      state: navigator.mediaSession.playbackState,
+      carrier: [...document.querySelectorAll('audio')].some((a) => !a.paused && a.loop),
+    }));
+    await page.waitForFunction(() => navigator.mediaSession.metadata?.artwork?.[0]?.src?.startsWith('blob:'));
+    const shown = await media();
+    assert.match(shown.title, / 2:\d+$/, 'the verse being read');
+    assert.ok(shown.artist, 'and the translation');
+    assert.equal(shown.state, 'playing');
+    assert.ok(shown.carrier, 'held by a sound nobody hears');
+    // Outside buttons: pause and play, then a chapter on and back.
+    await page.evaluate(() => window.__media.pause());
+    await page.waitForFunction(() => navigator.mediaSession.playbackState === 'paused');
+    assert.equal((await media()).carrier, false, 'the carrier stops with the voice');
+    await page.evaluate(() => window.__media.play());
+    await page.waitForFunction(() => navigator.mediaSession.playbackState === 'playing');
+    await page.evaluate(() => window.__media.nexttrack());
+    await page.waitForFunction(() => / 3:\d+$/.test(document.querySelector('.ra-ref')?.textContent ?? ''));
+    await page.waitForFunction(() => / 3:\d+$/.test(navigator.mediaSession.metadata?.title ?? ''));
+    await page.evaluate(() => window.__media.previoustrack());
+    await page.waitForFunction(() => / 2:\d+$/.test(document.querySelector('.ra-ref')?.textContent ?? ''));
+    // No seek buttons (a phone would show "10 seconds" in place of next and previous).
+    assert.equal(await page.evaluate(() => 'seekforward' in window.__media || 'seekbackward' in window.__media), false);
+    // The bar is the chapter: it moves on with the verses, and a drag goes to a verse.
+    const bar = () => page.evaluate(() => window.__position && { ...window.__position });
+    const at = await bar();
+    assert.ok(at.duration > 0 && at.position >= 0 && at.position <= at.duration, JSON.stringify(at));
+    await page.waitForFunction((p) => window.__position.position > p, at.position);
+    await page.evaluate(() => window.__media.seekto({ seekTime: window.__position.duration * 0.999 }));
+    await page.waitForFunction(() => {
+      const v = document.querySelectorAll('.leaf[data-role="primary"] .vblock');
+      return document.querySelector('.verse.is-spoken')?.closest('.vblock') === v[v.length - 1];
+    });
+
     // Stop: nothing left behind.
     await page.locator('.ra-player .ra-stop').click();
     await page.waitForFunction(() => document.querySelector('.ra-player')?.hidden === true);
     assert.equal(await page.locator('.verse.is-spoken').count(), 0);
+    assert.deepEqual(await media(), { title: null, artist: null, art: '', state: 'none', carrier: false }, 'and the system\'s controls let go');
   });
 
   await t.test('the voices on this device are listed only when somebody asks', async () => {
@@ -1851,7 +1921,7 @@ test('the app in a browser', options, async (t) => {
     });
 
     const chooser = page.waitForEvent('filechooser');
-    await page.locator('.lib-act[title="Add your own"]').click();
+    await page.locator('.lib-act[title="Add from a file"]').click();
     await (await chooser).setFiles({
       name: 'engkjvcpb_usfx.zip', mimeType: 'application/zip', buffer: Buffer.from(bundle),
     });

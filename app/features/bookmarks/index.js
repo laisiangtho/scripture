@@ -12,6 +12,7 @@ import { wantsNewTab } from '../../shell/reflink.js';
 import { icon } from '../../shell/icons.js';
 import { L } from '../../shell/i18n.js';
 import { COLOURS, verseRange } from '../../core/annotations.js';
+import { passageAttr } from '../../shell/passagemenu.js';
 
 export default {
   id: 'bookmarks',
@@ -130,7 +131,7 @@ export default {
           body.replaceChildren(...rows.map(({ mark, text }) => h('div', { class: 'mark-row', dataset: mark.colour ? { colour: mark.colour } : {} },
             h('i', { class: `mk-dot mark-dot${mark.colour ? '' : ' is-none'}`, dataset: mark.colour ? { colour: mark.colour } : {}, title: mark.colour ? nameOf(mark.colour) : L('mk.noColour') }),
             h('button', {
-              class: 'mark-open',
+              class: 'mark-open', dataset: { passage: passageAttr({ book: mark.book, chapter: mark.chapter, verse: mark.verse, endVerse: mark.to ?? mark.verse }) },
               onclick: (e) => shell.openVerse(mark.book, mark.chapter, mark.verse, { newTab: wantsNewTab(e) }),
             },
               h('span', { class: 'mark-ref' },

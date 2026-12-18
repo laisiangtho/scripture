@@ -2,15 +2,15 @@
 name = "tauri-plugin-lai-speech"
 version = "0.1.0"
 authors = ["Khen Solomon Lethil"]
-description = "Read aloud through Android's own speech (TextToSpeech): Android's webview has no speechSynthesis."
+description = "Read aloud by the phone's own speech: Android's TextToSpeech for a webview that has none, and whole chapters with the screen off, on the lock screen and from headphones (Android and iOS)."
 license = "MIT"
 edition = "2024"
-rust-version = "1.90"
+rust-version = "1.92"
 publish = false
 links = "tauri-plugin-lai-speech"
 
 [dependencies]
-tauri = { version = "~2.12" }
+tauri = { version = "~2.13" }
 
 [build-dependencies]
 tauri-plugin = { version = "2", features = ["build"] }

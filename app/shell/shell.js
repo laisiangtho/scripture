@@ -18,6 +18,7 @@ import { createTree } from './tree.js';
 import { createReadingPanel, applyReading } from './readingpanel.js';
 import { createVerseBar } from './versebar.js';
 import { createVerseMenu } from './versemenu.js';
+import { createPassageMenu } from './passagemenu.js';
 import { createPhone } from './phone.js';
 import { createWorkspace } from './workspace.js';
 import { fill, formatBytes, h } from './dom.js';
@@ -32,6 +33,8 @@ import { storageStatus } from '../services/store.js';
 import { wordCount } from '../core/markdown.js';
 import { BUILT_AT, VERSION } from '../version.js';
 import { applyAccent, applyTheme, THEME_CYCLE, THEME_ICON } from './theme.js';
+import { entryPath, servedBySite } from './entry.js';
+import { createPassagePaths } from '../../shared/passagepath.js';
 
 export function createShell(root, ctx) {
   const { store } = ctx;
@@ -65,6 +68,9 @@ export function createShell(root, ctx) {
 
   /** Set by the word-study feature: ({ code, identify, book, chapter, verse }) => void. */
   let studyWord = null;
+  /** Passages by readable address (/john/3/16), as the website reads them (shared/passagepath.js). */
+  const passagePaths = createPassagePaths(ctx.category.books);
+
   const shell = {
     /** Run once the shell is up — a feature cannot open a document before then. */
     whenReady(fn) {
@@ -157,6 +163,8 @@ export function createShell(root, ctx) {
      */
     /** A shareable address for a passage (see `passageLink`). */
     passageLink: (passage) => passageLink(passage),
+    /** Opens a link into the app (a passage, an invite, a page); false when it is not one. */
+    openLink: (href) => openLink(href),
     readPassage(text) {
       const [first] = passageItems(text);
       return first ? first.passage : null;
@@ -190,6 +198,7 @@ export function createShell(root, ctx) {
     workspace = createWorkspace(ctx, chrome);
     verseBar = createVerseBar(ctx);
     createVerseMenu(ctx);
+    createPassageMenu(() => shell);
     readingPanel = createReadingPanel(ctx);
     navPop = createNavPop(ctx, {
       bookName: (id) => workspace.bookName(id),
@@ -237,6 +246,10 @@ export function createShell(root, ctx) {
     ctx.lexicons?.on('change', () => { if (ctx.state.get().interlinear) workspace.render(); });
     ctx.study?.on('change', () => workspace.render());
 
+    // Opened at a readable address (/john/3/16): the same as its #/43/3/16.
+    const entered = entryPath();
+    const enteredAt = entered ? passagePaths.read(entered) : null;
+    if (enteredAt) history.replaceState(null, '', hashOf(enteredAt));
     applyHash();
     window.addEventListener('hashchange', applyHash);
 
@@ -247,6 +260,15 @@ export function createShell(root, ctx) {
     tabsRestored = true;
     const linked = readHash();
     if (linked?.verse) workspace.openVerse(linked.book, linked.chapter, linked.verse);
+    // Links the system opens the app with (a phone's app links, the desktop's
+    // laisiangtho://): taken as the page's own; one the app does not know
+    // goes to the browser.
+    ctx.platform.capabilities?.onLinks?.((urls) => {
+      for (const url of urls) {
+        if (openLink(url)) continue;
+        if (/^https:/i.test(url)) ctx.platform.capabilities.openExternal?.(url);
+      }
+    });
 
     for (const fn of ready.splice(0)) {
       try {
@@ -276,26 +298,27 @@ export function createShell(root, ctx) {
     const command = (id, title, run, extra = {}) => registry.command({ id, title, run, ...extra });
 
     command('shell.palette', L('cmd.palette'), openPalette, { keys: 'Mod+p', icon: 'cmd' });
-    command('shell.switcher', L('cmd.switcher'), () => openSwitcher(), { keys: 'Mod+o', icon: 'book-open' });
+    command('shell.switcher', L('cmd.switcher'), () => openSwitcher(), { keys: 'Mod+o', icon: 'target' });
     command('passage.next-chapter', L('cmd.next'), () => workspace.step(1), { keys: 'Mod+ArrowRight', icon: 'arrow-right', needsChapter: true });
     command('passage.prev-chapter', L('cmd.prev'), () => workspace.step(-1), { keys: 'Mod+ArrowLeft', icon: 'arrow-left', needsChapter: true });
     command('reading.add-pane', L('cmd.parallel'), () => workspace.addPane(), { icon: 'add-pane', needsChapter: true });
     command('reading.translation', L('cmd.translation'), () => openTranslationPicker(0), { icon: 'swap', needsChapter: true });
     command('reading.copy', L('cmd.copyRef'), copyPassage, { icon: 'copy', needsChapter: true });
     command('reading.layout', L('cmd.layout'), cycleLayout, { icon: 'lay-para', needsChapter: true });
-    command('reading.sync', L('cmd.sync'), () => toggleFlag('syncScroll', L('cmd.sync')), { icon: 'sync', state: () => ctx.state.get().syncScroll });
+    command('reading.sync', L('cmd.sync'), () => toggleFlag('syncScroll', L('cmd.sync')), { icon: 'sync-scroll', state: () => ctx.state.get().syncScroll });
     command('shell.theme', L('cmd.theme'), cycleTheme, {
+      icon: 'moon',
       menu: () => THEME_CYCLE.map((t) => ({ id: t, title: L(`val.${t}`), icon: THEME_ICON[t] ?? 'monitor', active: ctx.state.get().theme === t, run: () => setTheme(t) })),
     });
-    command('shell.about', L('cmd.about'), showAbout, { icon: 'info', opens: 'about' });
+    command('shell.about', L('cmd.about'), showAbout, { icon: 'clock', opens: 'about' });
     command('shell.left', L('side.left'), () => chrome.toggleSide('left'), { keys: 'Mod+b', icon: 'panel-l', state: () => ctx.state.get().leftSidebar });
     command('shell.right', L('side.right'), () => chrome.toggleSide('right'), { icon: 'panel-r', state: () => ctx.state.get().rightSidebar });
     command('shell.ribbon', L('cmd.ribbon'), () => toggleFlag('ribbon', L('cmd.ribbon')), { icon: 'rail', state: () => ctx.state.get().ribbon });
     command('shell.statusbar', L('cmd.statusBar'), () => toggleFlag('statusBar', L('cmd.statusBar')), { icon: 'min', state: () => ctx.state.get().statusBar });
     command('reading.panel', L('cmd.reading'), () => readingPanel.toggle(document.querySelector('.statusbar .sb-reading') ?? document.body), { icon: 'type' });
-    command('reading.mode', L('cmd.mode'), toggleMode, { keys: 'Mod+e', icon: 'edit', needsChapter: true, state: () => ctx.state.get().mode === 'source' });
-    command('reading.strongs', L('cmd.strongs'), toggleStrongs, { icon: 'tag', needsChapter: true, state: () => ctx.state.get().strongsMode === 'numbers' });
-    command('reading.interlinear', L('cmd.interlinear'), toggleInterlinear, { icon: 'study', needsChapter: true, state: () => ctx.state.get().interlinear });
+    command('reading.mode', L('cmd.mode'), toggleMode, { keys: 'Mod+e', icon: 'code', needsChapter: true, state: () => ctx.state.get().mode === 'source' });
+    command('reading.strongs', L('cmd.strongs'), toggleStrongs, { icon: 'strongs', needsChapter: true, state: () => ctx.state.get().strongsMode === 'numbers' });
+    command('reading.interlinear', L('cmd.interlinear'), toggleInterlinear, { icon: 'lines', needsChapter: true, state: () => ctx.state.get().interlinear });
     command('reading.headings', L('cmd.headings'), () => toggleShown('headings', 'cmd.headings'), { icon: 'heading', needsChapter: true, state: () => ctx.state.get().headings });
     command('reading.xrefs', L('cmd.xrefs'), () => toggleShown('xrefs', 'cmd.xrefs'), { icon: 'link', needsChapter: true, state: () => ctx.state.get().xrefs });
     command('tab.detach', L('cmd.detach'), () => { const tab = workspace.activeTab; if (tab) workspace.detach(tab.id); }, { icon: 'restore' });
@@ -362,7 +385,7 @@ export function createShell(root, ctx) {
     ctx.registry.command({
       id: 'pane.tab',
       title: L('cmd.paneToTab'),
-      icon: 'files',
+      icon: 'maxsq',
       run: () => modal.open({
         placeholder: L('ph.paneToTab'),
         items: ctx.registry.panes().map((pane) => ({ id: pane.id, title: pane.title, icon: pane.icon })),
@@ -1101,9 +1124,56 @@ export function createShell(root, ctx) {
    * this is not the web build, this page's own address when it is.
    */
   function passageLink({ book, chapter, verse = null, to = null }) {
-    const own = /^https?:$/.test(location.protocol) ? `${location.origin}${location.pathname}` : ctx.config.publicUrl;
-    const tail = verse ? `/${verse}${to && to !== verse ? `-${to}` : ''}` : '';
-    return `${own}#/${book}/${chapter}${tail}`;
+    // The website answers readable addresses (/john/3/16), and a phone opens
+    // them in the app; a copy of the page elsewhere only knows its own #/.
+    if (servedBySite()) return `${location.origin}${passagePaths.pathOf({ book, chapter, verse, to })}`;
+    if (/^https?:$/.test(location.protocol)) return `${location.origin}${location.pathname}${hashOf({ book, chapter, verse, to })}`;
+    return `${String(ctx.config.publicUrl).replace(/\/$/, '')}${passagePaths.pathOf({ book, chapter, verse, to })}`;
+  }
+
+  /** `#/43/3/16-18`: the page's own address for a passage. */
+  function hashOf({ book, chapter, verse = null, to = null }) {
+    return `#/${book}/${chapter}${verse ? `/${verse}${to && to !== verse ? `-${to}` : ''}` : ''}`;
+  }
+
+  /**
+   * Any link into the app, whoever hands it over: the page's own address,
+   * a link a phone or the desktop opens the app with (the platform's
+   * `onLinks`), a link pressed in a note. A passage (`/john/3/16`,
+   * `#/43/3/16`, `laisiangtho://john/3/16`), a group invite (`/g/{code}`,
+   * `/gi/{token}`, or `?g=` and `?gi=`), or a page (`?doc=groups`).
+   * @returns {boolean} whether the app took it; one it did not is the caller's
+   */
+  function openLink(href) {
+    let u;
+    try { u = new URL(String(href), location.href); } catch { return false; }
+    const own = u.protocol === 'laisiangtho:';
+    if (!own && !/^https?:$/.test(u.protocol) && u.protocol !== location.protocol) return false;
+    const path = own ? `/${u.hostname}${u.pathname}`.replace(/\/+$/, '') || '/' : u.pathname;
+    const passage = passagePaths.read(path) ?? readHashText(u.hash);
+    if (passage) {
+      if (passage.verse) workspace.openVerse(passage.book, passage.chapter, passage.verse);
+      else workspace.openChapter(passage.book, passage.chapter);
+      return true;
+    }
+    const groups = ctx.provided.groups;
+    const invite = /^\/g\/([A-Za-z0-9]{8,32})$/.exec(path)?.[1] ?? u.searchParams.get('g');
+    if (invite && groups?.takeInvite) { groups.takeInvite(invite); return true; }
+    const linkInvite = /^\/gi\/([A-Za-z0-9_-]{24,64})$/.exec(path)?.[1] ?? u.searchParams.get('gi');
+    if (linkInvite && groups?.takeLinkInvite) { groups.takeLinkInvite(linkInvite); return true; }
+    const doc = u.searchParams.get('doc');
+    if (doc && ctx.registry.getDoc(doc)) { shell.openDoc(doc); return true; }
+    return false;
+  }
+
+  /** A `#/43/3/16-18` hash, read as readHash reads the page's own. */
+  function readHashText(hash) {
+    const m = /^#\/(\d+)\/(\d+)(?:\/(\d+)(?:-(\d+))?)?$/.exec(hash ?? '');
+    if (!m || !ctx.category.hasBook(Number(m[1]))) return null;
+    const book = Number(m[1]);
+    const chapter = Math.min(Math.max(Number(m[2]), 1), ctx.category.book(book).chapters);
+    const verse = m[3] ? Math.max(Number(m[3]), 1) : null;
+    return { book, chapter, verse, to: verse && m[4] && Number(m[4]) > verse ? Number(m[4]) : null };
   }
 
   return shell;

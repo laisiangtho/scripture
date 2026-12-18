@@ -29,7 +29,7 @@ test('every command is named in build.rs, handled in lib.rs, and granted only as
   const listed = [...build.slice(build.indexOf('.commands(&[')).matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
   assert.ok(listed.length > 0, 'build.rs lists the commands');
   for (const command of listed) {
-    assert.match(lib, new RegExp(`(commands|update|legacy)::${command}\\b`), `${command} is handled in lib.rs`);
+    assert.match(lib, new RegExp(`(commands|update|legacy|links)::${command}\\b`), `${command} is handled in lib.rs`);
   }
 
   const known = new Set(listed.map((c) => `allow-${c.replaceAll('_', '-')}`));
@@ -44,7 +44,7 @@ test('every command is named in build.rs, handled in lib.rs, and granted only as
     assert.ok(known.has(permission), `${permission} names a command in build.rs`);
   }
   // The plugins the shell uses from Rust are not the page's to call.
-  for (const plugin of ['dialog', 'fs', 'opener', 'updater']) {
+  for (const plugin of ['dialog', 'fs', 'opener', 'updater', 'deep-link']) {
     assert.ok(!granted.some((p) => p.startsWith(`${plugin}:`)), `the page is granted nothing of the ${plugin} plugin`);
   }
 });

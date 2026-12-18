@@ -20,6 +20,7 @@ import { icon } from '../../shell/icons.js';
 import { L } from '../../shell/i18n.js';
 import { used } from '../../services/used.js';
 import { phoneSearch } from './phone.js';
+import { passageAttr } from '../../shell/passagemenu.js';
 
 const DEBOUNCE_MS = 220;
 /** Rows kept for display. Counting carries on past this; only the list stops. */
@@ -760,6 +761,7 @@ export default {
           return h('button', {
             class: 'result-line',
             title: shell.workspace.englishRef(row.book, row.chapter, row.verse),
+            dataset: { passage: passageAttr({ book: row.book, chapter: row.chapter, verse: row.verse }) },
             onclick: (e) => shell.openVerse(row.book, row.chapter, row.verse, { newTab: wantsNewTab(e) }),
           },
             h('span', { class: 'kbd' }, label),

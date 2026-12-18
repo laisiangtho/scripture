@@ -122,7 +122,7 @@ test('every new message marked read at once, by an admin only; the others left a
   const after = await (await call(env, '/api/inbox?status=all', { headers: { cookie: adminCookie } })).json();
   assert.deepEqual(after.counts, { new: 0, read: 2, replied: 0, done: 1 });
   const members = await (await call(env, '/api/members', { headers: { cookie: adminCookie } })).json();
-  assert.deepEqual(members.counts, { all: 2, owner: 1, admin: 0, member: 1, suspended: 0 }, 'the members list counts everyone by level');
+  assert.deepEqual(members.counts, { all: 2, owner: 1, admin: 0, member: 1, suspended: 0, test: 0 }, 'the members list counts everyone by level');
 });
 
 test('the lists come a page at a time: as many as asked, the next below the last shown, none twice', async () => {
@@ -146,6 +146,27 @@ test('the lists come a page at a time: as many as asked, the next below the last
   assert.equal(found.counts.all, 11, 'counts follow the search: Person 1 and 10–19');
   for (const bad of ['5', '101', 'x']) assert.equal((await call(env, `/api/members?limit=${bad}`, { headers: { cookie } })).status, 400, `limit ${bad}`);
   assert.equal((await call(env, '/api/members?before=-3', { headers: { cookie } })).status, 400);
+
+  // Sorted by a column: a page at a time by offset, everyone once, in that order.
+  const byName = [];
+  page = await get('/api/members?limit=10&sort=name&dir=asc');
+  byName.push(...page.members.map((m) => m.name));
+  while (page.next != null) {
+    page = await get(`/api/members?limit=10&sort=name&dir=asc&offset=${page.next}`);
+    byName.push(...page.members.map((m) => m.name));
+  }
+  assert.equal(byName.length, 25);
+  assert.deepEqual(byName, [...byName].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase(), 'en', { numeric: false })).sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0)));
+  const byLevel = (await get('/api/members?sort=role&dir=asc')).members.map((m) => m.role);
+  const rank = { owner: 0, admin: 1, member: 2 };
+  assert.equal(byLevel[0], 'owner');
+  assert.ok(byLevel.every((r, i) => i === 0 || rank[byLevel[i - 1]] <= rank[r]), 'owners, then admins, then members');
+  assert.equal((await get('/api/members?sort=role&dir=desc')).members[0].role, 'member');
+  const bySeen = (await get('/api/members?sort=seen&dir=desc')).members;
+  assert.ok(bySeen.findIndex((m) => m.seen_at == null) > bySeen.findLastIndex((m) => m.seen_at != null), 'never seen go last');
+  for (const bad of ['sort=email', 'sort=name&dir=up', 'sort=name&offset=-1']) {
+    assert.equal((await call(env, `/api/members?${bad}`, { headers: { cookie } })).status, 400, bad);
+  }
 
   for (let i = 0; i < 12; i += 1) await send(env, { kind: 'feedback', body: `note ${i}`, lang: 'en' });
   const first = await get('/api/inbox?limit=10');

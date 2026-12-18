@@ -20,7 +20,12 @@ export const basePolicy = Object.freeze({
   // The member's picture comes from the provider they signed in with
   // (docs/accounts.md): Google's and GitHub's image hosts, and no others.
   // Apple gives no picture.
-  'img-src': ["'self'", 'data:', 'https://*.googleusercontent.com', 'https://avatars.githubusercontent.com'],
+  // blob: is the art of what is being read aloud, drawn on the device for
+  // the system's media controls (app/features/speech/nowplaying.js).
+  'img-src': ["'self'", 'data:', 'blob:', 'https://*.googleusercontent.com', 'https://avatars.githubusercontent.com'],
+  // The near-silent sound that holds the system's media controls while a
+  // voice reads, made on the device (nowplaying.js); no media from elsewhere.
+  'media-src': ["'self'", 'blob:'],
   // Any https address. The Library imports from an address the reader types,
   // and lists getBible and eBible.org besides the catalog, so no fixed list of
   // hosts is right. What keeps the page safe is unchanged: scripts come only

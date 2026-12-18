@@ -148,6 +148,10 @@ export async function launch(options = {}) {
     ...(ENGINE === 'webkit' ? { serviceWorkers: 'block' } : {}),
   });
 
+  // A script run in every page before the app's own (`options.init`): a test
+  // watching what the app hands the browser, say.
+  if (options.init) await context.addInitScript(options.init);
+
   const requests = [];
   // Addresses the harness itself answered with an error: the deliberately
   // absent fixtures. Kept as they are answered, so a report of one can be
@@ -182,6 +186,21 @@ export async function launch(options = {}) {
     const found = await data.sourceFile(url);
     if (!found) { refused.add(url); return route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' }, body: '' }); }
     return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'content-type': found.type }, body: found.body });
+  });
+
+  // The website's relay (worker/routes/relay.js), run here against the same
+  // fixtures, so the web build's eBible.org downloads go the way they do on
+  // the site.
+  await context.route(/\/api\/fetch\?url=/, async (route) => {
+    const { relay } = await import('../../worker/routes/relay.js');
+    const fixtures = async (url) => {
+      requests.push(url);
+      const found = await data.sourceFile(url);
+      return found ? new Response(found.body, { headers: { 'content-type': found.type } }) : new Response('', { status: 404 });
+    };
+    const answer = await relay(new Request(route.request().url(), { headers: { 'sec-fetch-site': 'same-origin' } }), { RATE_FETCH: { limit: async () => ({ success: true }) } }, fixtures)
+      .catch((err) => new Response(JSON.stringify(err.toJSON?.() ?? { error: { code: 'internal', message: String(err) } }), { status: err.status ?? 500, headers: { 'content-type': 'application/json' } }));
+    return route.fulfill({ status: answer.status, headers: Object.fromEntries(answer.headers), body: Buffer.from(await answer.arrayBuffer()) });
   });
 
   const page = await context.newPage();
@@ -577,3 +596,27 @@ export async function toReading(page) {
   if (await phone.isVisible()) await phone.click();
   else await page.locator('.tabstrip .tab[data-kind="chapter"]').first().click();
 }
+
+/** What the head of the page in front is: Back's box, where the title's words are, and any other Back on show. */
+export const headOf = (page) => page.evaluate(() => {
+  const shown = (el) => Boolean(el) && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && Number(getComputedStyle(el).opacity) > 0.05;
+  const box = (el) => { const b = el.getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height) }; };
+  const back = document.querySelector('.ph-nav .ph-back');
+  const title = document.querySelector('.ph-root-title');
+  let middle = null;
+  // The title's line: its words and a count beside them, not the line under it.
+  if (shown(title) && title.textContent.trim()) {
+    const range = document.createRange();
+    const under = title.querySelector(':scope > small');
+    range.setStart(title, 0);
+    range.setEnd(title, under ? [...title.childNodes].indexOf(under) : title.childNodes.length);
+    const b = range.getBoundingClientRect();
+    middle = Math.round(b.left + b.width / 2);
+  }
+  const strays = [...document.querySelectorAll('use[href="#i-chev-back"]')]
+    .map((use) => use.closest('button, a'))
+    .filter((b) => b && shown(b) && !b.closest('.ph-nav, .ph-sheet'))
+    .map((b) => b.className || b.textContent.trim());
+  return { view: document.body.dataset.phoneView, back: shown(back) ? box(back) : null, title: title?.textContent ?? '', middle, width: window.innerWidth, strays };
+});
+

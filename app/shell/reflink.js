@@ -24,6 +24,8 @@
  * no never arms the timer at all.
  */
 
+import { passageAttr } from './passagemenu.js';
+
 const DELAY = 350;
 
 /** Whether this device has a pointer that can rest on something. */
@@ -53,6 +55,8 @@ export function wantsNewTab(event) {
  * @returns {HTMLElement} the same element, for use inline
  */
 export function wireRef(element, ref, { open, peek = null, closePeek = null }) {
+  // What it names, for the menu a secondary press opens (shell/passagemenu.js).
+  if (ref?.book && ref?.chapter) element.dataset.passage = passageAttr(ref);
   element.addEventListener('click', (event) => {
     event.preventDefault();
     closePeek?.();

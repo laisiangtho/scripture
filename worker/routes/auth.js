@@ -27,9 +27,16 @@ import { APPLE, appleClientSecret, appleMissing, appleProfile } from '../lib/app
 import { trustedWrite } from '../lib/app.js';
 import { AppError } from '../lib/errors.js';
 import { json } from '../lib/http.js';
+import { atLeast } from '../lib/roles.js';
 import { getSetting } from '../lib/settings.js';
-import { base64url, currentMember, endSession, randomToken, readCookie, setCookie, sha256, startSession } from '../lib/session.js';
+import { BACK_COOKIE, base64url, currentMember, endSession, randomToken, readCookie, SESSION_COOKIE, SESSION_DAYS, setCookie, sha256, sha256hex, startSession } from '../lib/session.js';
 import { messageCounts } from './messages.js';
+import { waitingCorrections } from './corrections.js';
+import { unreadNotifications } from './notifications.js';
+import { openInvite, useInvite } from './invites.js';
+import { inviteLinkOpen } from './groupinvites.js';
+import { SignInError } from '../lib/signinerror.js';
+import { groupAccess } from './groups.js';
 
 /**
  * @typedef {object} AuthEnv
@@ -94,20 +101,6 @@ export async function providersOffered(env) {
   return list;
 }
 
-/** A failure the account page explains; `code` goes into the address. */
-class SignInError extends Error {
-  /**
-   * @param {string} code
-   * @param {string} detail  For the log only.
-   * @param {string} [missing]  The setting's name (never its value), shown on the page.
-   */
-  constructor(code, detail, missing) {
-    super(detail);
-    this.code = code;
-    this.missing = missing;
-  }
-}
-
 /**
  * @param {Request} request
  * @param {AuthEnv} env
@@ -116,6 +109,7 @@ class SignInError extends Error {
 export async function auth(request, env, parts) {
   const [, which, action] = parts;
   if (which === 'signout' && parts.length === 2) return signOut(request, env);
+  if (which === 'back' && parts.length === 2) return goBack(request, env);
   if ((!Object.hasOwn(PROVIDERS, which) && which !== 'apple') || (action !== 'start' && action !== 'callback') || parts.length !== 3) {
     throw new AppError('not_found', `No API route for ${new URL(request.url).pathname}`);
   }
@@ -144,7 +138,18 @@ export async function me(request, env) {
   const { results } = await env.APP.prepare('SELECT provider FROM identities WHERE user_id = ?1 ORDER BY created_at').bind(member.id).all();
   // What waits for them: answers to read, and for admins messages unread.
   const counts = await messageCounts(env, member);
-  return json({ member: { ...member, providers: results.map((r) => String(r.provider)), ...counts } }, { headers: { 'cache-control': 'no-store' } });
+  // Whether reading groups are open to them, and whether they may start one.
+  const groups = await groupAccess(env, member);
+  // For owners and admins: corrections waiting to be looked at.
+  const extra = atLeast(member.role, 'admin') ? { corrections: await waitingCorrections(env) } : {};
+  // Signed in as a test account: who started it, to go back to.
+  if (member.acting_from) {
+    const by = await env.APP.prepare('SELECT id, name FROM users WHERE id = ?1').bind(member.acting_from).first();
+    extra.acting = by ? { id: by.id, name: by.name } : null;
+  }
+  // Notifications not yet read, for the bell.
+  extra.notifications = await unreadNotifications(env, member.id);
+  return json({ member: { ...member, providers: results.map((r) => String(r.provider)), ...counts, groups, ...extra } }, { headers: { 'cache-control': 'no-store' } });
 }
 
 /**
@@ -157,7 +162,13 @@ async function start(request, env, provider) {
   const state = randomToken();
   const verifier = randomToken(48);
   const back = safeReturn(url.searchParams.get('return'));
-  const saved = base64url(new TextEncoder().encode(JSON.stringify({ state, verifier, provider, back })));
+  // An invite the sign-in answers (routes/invites.js): checked again when it comes back.
+  const inviteCode = url.searchParams.get('invite');
+  const invite = inviteCode && /^[A-Za-z0-9_-]{16,40}$/.test(inviteCode) ? inviteCode : null;
+  // A group's emailed invite (routes/groupinvites.js): it may make a new member with sign-ups closed.
+  const groupCode = url.searchParams.get('ginvite');
+  const ginvite = groupCode && /^[A-Za-z0-9_-]{24,64}$/.test(groupCode) ? groupCode : null;
+  const saved = base64url(new TextEncoder().encode(JSON.stringify({ state, verifier, provider, back, invite, ginvite })));
   if (provider === 'apple') {
     const target = new URL(APPLE.authorize);
     for (const [key, value] of Object.entries({
@@ -210,10 +221,43 @@ async function callback(request, env, provider) {
       ? await appleSignIn(env, code, callbackUrl(url, provider), url.searchParams.get('user'))
       : await profileOf(provider, await exchange(env, provider, code, callbackUrl(url, provider), saved.verifier));
   const signedIn = await currentMember(request, env);
+  // Signed in as a test account: a provider is never added to it (it signs in only through the one who made it).
+  if (signedIn?.acting_from) throw new SignInError('test_account', `member ${signedIn.id} is signed in as, by ${signedIn.acting_from}`);
   const fresh = provider === 'apple' && (await getSetting(env, 'signin.apple')) === 'existing' ? false : true;
-  const userId = await memberFor(env, provider, profile, signedIn?.id ?? null, fresh);
+  const invited = saved.invite ? await openInvite(env, saved.invite) : null;
+  const groupInvite = !invited && saved.ginvite ? await inviteLinkOpen(env, saved.ginvite) : false;
+  const userId = await memberFor(env, provider, profile, signedIn?.id ?? null, fresh, invited?.user_id ?? null, groupInvite);
+  if (invited) await useInvite(env, invited, userId);
   const session = await startSession(env, userId);
   return redirect(saved.back, [session, setCookie(STATE_COOKIE, '', 0)]);
+}
+
+/**
+ * POST /api/auth/back: from a test account to the member who signed in as
+ * it (routes/members.js, act). The test account's session ends.
+ * @param {Request} request
+ * @param {AuthEnv} env
+ */
+async function goBack(request, env) {
+  if (request.method !== 'POST') throw new AppError('bad_request', 'Go back with POST');
+  if (!trustedWrite(request)) throw new AppError('forbidden', 'Go back from this site.');
+  const member = await currentMember(request, env);
+  if (!member?.acting_from) throw new AppError('conflict', 'This is not a test account signed in as.');
+  // An app: its test account's session ends; the app goes back to the token it kept.
+  const bearer = /^Bearer ([A-Za-z0-9_-]{20,100})$/.exec(request.headers.get('authorization') ?? '');
+  if (bearer) {
+    await env.APP.prepare('DELETE FROM sessions WHERE id_hash = ?1').bind(await sha256hex(bearer[1])).run();
+    return json({ ok: true }, { headers: { 'cache-control': 'no-store' } });
+  }
+  const back = readCookie(request, BACK_COOKIE);
+  const row = back ? await env.APP.prepare('SELECT user_id FROM sessions WHERE id_hash = ?1 AND expires_at > unixepoch()').bind(await sha256hex(back)).first() : null;
+  const acting = readCookie(request, SESSION_COOKIE);
+  if (acting) await env.APP.prepare('DELETE FROM sessions WHERE id_hash = ?1').bind(await sha256hex(acting)).run();
+  const headers = new Headers({ 'cache-control': 'no-store' });
+  headers.append('set-cookie', setCookie(BACK_COOKIE, '', 0));
+  // The way back is gone (signed out elsewhere, or expired): signed out here too.
+  headers.append('set-cookie', row && Number(row.user_id) === member.acting_from ? setCookie(SESSION_COOKIE, /** @type {string} */ (back), SESSION_DAYS * 86400) : setCookie(SESSION_COOKIE, '', 0));
+  return json({ ok: Boolean(row) }, { headers });
 }
 
 /**
@@ -238,9 +282,11 @@ async function signOut(request, env) {
  * @param {number | null} signedIn
  * @param {boolean} [fresh]  Whether a provider account not seen before may be
  *   taken in (linked or a new member); false for Apple on existing accounts only.
+ * @param {number | null} [invited]  The member an invite made ahead, signing in through it.
+ * @param {boolean} [asked]  Signing in through a group's emailed invite: a new member even with sign-ups closed.
  * @returns {Promise<number>}
  */
-export async function memberFor(env, provider, profile, signedIn, fresh = true) {
+export async function memberFor(env, provider, profile, signedIn, fresh = true, invited = null, asked = false) {
   const db = env.APP;
   const known = /** @type {{ user_id: number, status: string } | null} */ (
     await db.prepare('SELECT i.user_id, u.status FROM identities i JOIN users u ON u.id = i.user_id WHERE i.provider = ?1 AND i.provider_user_id = ?2').bind(provider, profile.id).first()
@@ -254,6 +300,8 @@ export async function memberFor(env, provider, profile, signedIn, fresh = true) 
 
   if (!fresh) throw new SignInError('apple_closed', `no new ${provider} accounts (signin.apple: existing)`);
   let userId = signedIn;
+  // Through an invite: the member it made ahead, whatever the provider's email.
+  if (userId === null && invited !== null) userId = invited;
   if (userId === null && profile.email) {
     const byEmail = /** @type {{ id: number, status: string } | null} */ (await db.prepare('SELECT id, status FROM users WHERE email = ?1').bind(profile.email).first());
     if (byEmail) {
@@ -262,7 +310,7 @@ export async function memberFor(env, provider, profile, signedIn, fresh = true) 
     }
   }
   if (userId === null) {
-    if ((await getSetting(env, 'signup.open')) !== 'on') throw new SignInError('signups_closed', 'new accounts are paused (signup.open)');
+    if (!asked && (await getSetting(env, 'signup.open')) !== 'on') throw new SignInError('signups_closed', 'new accounts are paused (signup.open)');
     const row = /** @type {{ id: number }} */ (
       await db.prepare('INSERT INTO users (name, email, avatar_url) VALUES (?1, ?2, ?3) RETURNING id').bind(profile.name, profile.email, profile.avatar).first()
     );

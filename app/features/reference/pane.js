@@ -154,6 +154,24 @@ export function mountReference(el, ctx) {
       return;
     }
     const refs = entry.refs ?? [];
+    // A topic in parts (Nave's): each heading with its own verses, in order;
+    // "See ARBITRATION" opens that topic.
+    if (Array.isArray(entry.parts) && entry.parts.length) {
+      fill(body, back, head,
+        note(L('lbl.verses', { n: refs.length })),
+        h('div', { class: 'rf-parts' }, entry.parts.map((part) => {
+          // "See X", or Nave's "see after the following subtopic": only a name in capitals is a topic.
+          const see = !part.refs?.length && /^[Ss]ee\s+([\p{Lu}][\p{Lu}\s,'’-]+)$/u.exec(part.label ?? '');
+          if (see) {
+            return h('p', { class: `rf-part rf-see${part.sub ? ' is-sub' : ''}` }, L('rf.see'), ' ',
+              h('button', { type: 'button', class: 'rf-see-t', onclick: () => show({ mode: 'topics', query: see[1], open: true }) }, see[1]));
+          }
+          return h('section', { class: `rf-part${part.sub ? ' is-sub' : ''}` },
+            part.label ? h('h3', { class: 'rf-part-t' }, part.label) : null,
+            part.refs?.length ? h('div', { class: 'ws-refs rf-refs' }, part.refs.map(refLink)) : null);
+        })));
+      return;
+    }
     const list = h('div', { class: 'ws-refs rf-refs' });
     let shown = 0;
     const more = () => {

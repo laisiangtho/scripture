@@ -10,6 +10,7 @@
  * (src-tauri/src/lib.rs): the system, and how the window's buttons are
  * arranged, which the top band needs before it lays itself out.
  */
+import { createReader } from './reader.js';
 import { installSpeech } from './speech.js';
 
 export function createPlatform() {
@@ -30,6 +31,18 @@ export function createPlatform() {
     // Downloads from the app's own process, which no site's rules for web
     // pages apply to: eBible.org, and any address the reader types.
     fetchBytes: async (url) => unpackBytes(await invoke('fetch_bytes', { url })),
+    /**
+     * Links the system opened the app with: an app link on a phone
+     * (https://laisiangtho.com/john/3/16), `laisiangtho://…` on the desktop.
+     * The shell keeps them until asked (src/links.rs, take_links) and says
+     * when there are more (`lai-links`); those that came before the page
+     * was ready are handed over at once.
+     */
+    onLinks: (handle) => {
+      const take = () => invoke('take_links').then((urls) => { if (urls.length) handle(urls); }).catch(() => {});
+      tauri.event?.listen?.('lai-links', take);
+      take();
+    },
   };
 
   // The site's API, asked by the shell (commands.rs, site_request): the app
@@ -54,6 +67,10 @@ export function createPlatform() {
       close: () => invoke('plugin:lai-web-sheet|close'),
     });
   }
+
+  // Reading aloud by the phone's own player: on with the screen off, on the
+  // lock screen, from headphones and a car (plugins/speech).
+  if (mobile) capabilities.reader = createReader(invoke, tauri.core.Channel);
 
   // A phone's webview opens no print dialog.
   if (mobile) capabilities.print = false;

@@ -40,7 +40,7 @@ test('study data', options, async (t) => {
     assert.deepEqual(await page.locator('.sd-group').evaluateAll((els) => els.map((el) => el.dataset.type)), ['crossrefs', 'topics', 'dictionary']);
     assert.equal(await page.locator('.sd-item').count(), 0, 'nothing here yet');
     assert.match(await group('crossrefs').innerText(), /OpenBible\.info/);
-    assert.equal(await group('crossrefs').locator('.sd-source a').getAttribute('href'), 'https://www.openbible.info/labs/cross-references/');
+    assert.equal(await group('crossrefs').locator('.sd-row').count(), 1, 'one row: the edition, with Get');
   });
 
   await t.test('cross-references: got, kept, and counted', async () => {
@@ -51,6 +51,11 @@ test('study data', options, async (t) => {
     assert.match(item, /112 links/);
     assert.match(item, /CC BY/);
     assert.match(await page.locator('.lib-tab[data-page="study"]').innerText(), /1/);
+    assert.equal(await group('crossrefs').locator('.sd-row').count(), 1, 'still one row, now with what it holds');
+    assert.equal(await group('crossrefs').locator('[data-get]').count(), 0, 'and no second Get');
+    await group('crossrefs').locator('.sd-item .lib-act').click();
+    assert.deepEqual(await page.locator('.popover.menu [role="menuitem"]').allInnerTexts().then((t) => t.map((x) => x.trim())), ['Get again', 'Source page', 'Remove']);
+    await page.keyboard.press('Escape');
   });
 
   await t.test('a dictionary and a topical index: the publisher says which', async () => {
@@ -128,6 +133,10 @@ test('study data', options, async (t) => {
     await palette('topic prayer');
     await page.waitForSelector('.rf .rf-entry-t');
     assert.equal(await page.locator('.rf .rf-entry-t').innerText(), 'Prayer');
+    assert.deepEqual(await page.locator('.rf .rf-part-t').allInnerTexts(), ['Taught by Jesus', 'Instead of worry', 'Without ceasing'], 'each heading with its own verses');
+    await page.locator('.rf .rf-see-t').click();
+    await page.waitForFunction(() => document.querySelector('.rf .rf-entry-t')?.textContent === 'Light');
+    await palette('topic prayer');
   });
 
   await t.test('the guide answers from the study data and the translation', async () => {
@@ -166,12 +175,33 @@ test('study data', options, async (t) => {
     assert.notEqual(await none.locator('.gd-card .gd-t').first().innerText(), 'source mode', 'not a subject the sets have: the guide\'s own answer');
   });
 
+  await t.test('in a translation whose language has its own numerals, the numbers are written in them', async () => {
+    // The Burmese fixture without a digit table of its own, as many real files
+    // are: the numerals come from its language (lang/iso-mya.json).
+    await page.context().route(/\/json\/judson1835\.json$/, async (route) => {
+      const answer = await route.fetch();
+      const file = await answer.json();
+      delete file.digit;
+      await route.fulfill({ response: answer, body: JSON.stringify(file) });
+    });
+    await palette('Library');
+    await page.locator('.lib-tab[data-page="more"]').click();
+    await page.locator('.lib-src[data-source="catalog"]').click();
+    await page.locator('[data-place="install:judson1835"]').click();
+    await page.locator('.toast', { hasText: 'သမ္မာကျမ်း' }).locator('button', { hasText: 'Read it' }).click({ timeout: 60000 });
+    await palette('gen 1');
+    const first = page.locator('.vblock[data-verse="1"] .xrefs.is-study .xref').first();
+    await first.waitFor();
+    assert.match(await first.innerText(), / ၁:၁–၃$/, 'John 1:1–3 as ၁:၁–၃');
+  });
+
   await t.test('a set removed is gone from the reading too', async () => {
     await palette('Library: Study data');
     await page.waitForSelector('.sd-group .sd-item', { timeout: 5000 }).catch(async () => {
       throw new Error(`the Study data page did not open: ${await page.locator('.modal-input').inputValue().catch(() => '')} ${await page.title()}`);
     });
     await group('crossrefs').locator('.sd-item .lib-act').click();
+    await page.locator('.popover.menu [role="menuitem"]', { hasText: 'Remove' }).click();
     await page.locator('.confirm .cf-acts .btn').last().click();
     await page.waitForFunction(() => !document.querySelector('.sd-group[data-type="crossrefs"] .sd-item'));
     await palette('gen 1');

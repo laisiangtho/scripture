@@ -38,7 +38,7 @@ export default {
       ctx.registry.command({
         id: 'app.checkUpdate',
         title: L('cmd.appUpdate'),
-        icon: 'download',
+        icon: 'arrow-up',
         run: () => check({ quiet: false }),
       });
     }

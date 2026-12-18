@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Reading aloud with the screen off (Reader, ReadingService): a
+         foreground service of the media-playback kind, kept awake while it
+         reads. Its notification is a media session's, which Android shows
+         without asking for the notifications permission. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <!-- Android 11+ shows an app only the services it declares it looks for;
          without this the speech engine is invisible and nothing is read. -->
     <queries>
@@ -7,4 +15,11 @@
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
     </queries>
+
+    <application>
+        <service
+            android:name="org.laisiangtho.speech.ReadingService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+    </application>
 </manifest>

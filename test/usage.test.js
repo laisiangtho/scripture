@@ -305,7 +305,9 @@ test('beta and live count together: the site of the counts is USAGE_SITE where s
   const beta = toml.slice(toml.indexOf('[env.beta]'), toml.indexOf('[env.live]'));
   assert.match(beta, /USAGE_SITE = "live"/);
   assert.match(beta, /dataset = "laisiangtho_live"/);
-  assert.doesNotMatch(beta, /\[env\.beta\.triggers\]/, 'the totals are worked out once, by live');
+  // Beta's hourly run is for the reading reminder only: the totals are worked out once, by live.
+  const scheduled = (await import('node:fs')).readFileSync(new URL('../worker/index.js', import.meta.url), 'utf8');
+  assert.match(scheduled, /if \(env\.ENV_NAME === 'beta'\) return;\s*await rollup\(env\);/, 'the totals are worked out once, by live');
 });
 
 test('a top-up later the same day adds to what was done, never to who', async () => {

@@ -7,7 +7,7 @@ description = "Lai Siangtho — read and study the Bible"
 authors = ["Khen Solomon Lethil"]
 license = "MIT"
 edition = "2024"
-rust-version = "1.90"
+rust-version = "1.92"
 publish = false
 
 [lib]
@@ -19,12 +19,14 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-# 2.12: Tauri 2.13 moved to gtk 0.19 and its dialog plugin has not (rfd 0.17
-# needs gtk 0.18). Lift once tauri-plugin-dialog 2.x accepts gtk 0.19.
-tauri = { version = "~2.12", features = [] }
-tauri-plugin-dialog = "2.8.4"
+# Tauri and its plugins move together: tauri-plugin-dialog 2.9 is the first
+# on Tauri 2.13 (gtk 0.19, rfd 0.18).
+tauri = { version = "~2.13", features = [] }
+tauri-plugin-dialog = "2.9.0"
 tauri-plugin-opener = "2.7"
 tauri-plugin-fs = "2.7"
+# Links the system opens the app with: app links on phones, laisiangtho:// (src/links.rs).
+tauri-plugin-deep-link = "2.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 url = "2"
@@ -34,7 +36,8 @@ tokio = { version = "1", features = ["time", "sync"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-updater = "2.14"
-tauri-plugin-single-instance = "2.5"
+# deep-link: a link that starts a second copy goes to the first (src/links.rs).
+tauri-plugin-single-instance = { version = "2.5", features = ["deep-link"] }
 tauri-plugin-window-state = "2.5"
 
 [target.'cfg(target_os = "android")'.dependencies]
@@ -46,6 +49,7 @@ webpki-root-certs = "1"
 
 [target.'cfg(target_os = "ios")'.dependencies]
 tauri-plugin-lai-web-sheet = { path = "../plugins/web-sheet" }
+tauri-plugin-lai-speech = { path = "../plugins/speech" }
 
 [profile.release]
 # A smaller download; the app is not compute-bound.

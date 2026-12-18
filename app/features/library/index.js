@@ -12,7 +12,8 @@ import { sniffStudy } from '../../core/studydata.js';
 import { classify, otherEdition, readMetadata } from '../../core/formats/pack.js';
 import { aboutText, lossOf, optionsFor, WRITERS } from '../../core/formats/write.js';
 import { twoLetter } from '../../core/langcode.js';
-import { onDevice } from '../../core/sources.js';
+import { normalName, onDevice } from '../../core/sources.js';
+import { fromKeyboard, pointOf } from '../../shell/passagemenu.js';
 import { createSources } from '../../services/sources.js';
 import { pickFile, saveText } from '../../services/transfer.js';
 import { gzipText, makeDeflatedZip, openZip } from '../../services/zip.js';
@@ -23,16 +24,35 @@ import { openMenu } from '../../shell/menu.js';
 import { currentLocale, L, when } from '../../shell/i18n.js';
 import { requestPersistence, storageStatus } from '../../services/store.js';
 
-/** Where Get more can take a translation from, in the order they are offered. */
-const SOURCE_IDS = Object.freeze(['catalog', 'getbible', 'ebible', 'url', 'file']);
-const SOURCE_ICON = Object.freeze({ catalog: 'library', getbible: 'db', ebible: 'book', url: 'link', file: 'files' });
+/** Where Translations can take a translation from, in the order they are offered; All is the listed ones together. */
+const SOURCE_IDS = Object.freeze(['all', 'catalog', 'getbible', 'ebible', 'url', 'file']);
+const SOURCE_ICON = Object.freeze({ all: 'globe', catalog: 'library', getbible: 'db', ebible: 'book', url: 'link', file: 'files' });
+/** The listed sources All brings together, in the order a translation is taken from when several have it. */
+const LISTED = Object.freeze(['catalog', 'getbible', 'ebible']);
 /**
- * How many rows of a long list are drawn before typing narrows it. eBible.org
- * lists over a thousand translations; drawing them all is seconds of work to
- * show a column nobody scrolls to the bottom of.
+ * A language's name as the browser knows it, in a language given by code:
+ * nameOf('my', 'en') is "Burmese", nameOf('my', 'my') is "မြန်မာ". Null
+ * where the browser has no name of its own for it.
  */
-const LIST_CAP = 150;
-/** The feature record: which source Get more was last on. */
+function nameOf(key, inLanguage) {
+  if (!/^[a-z]{2,3}$/.test(key)) return null;
+  try {
+    const name = new Intl.DisplayNames([inLanguage], { type: 'language', fallback: 'none' }).of(key);
+    return name && name !== key ? name : null;
+  } catch {
+    return null;
+  }
+}
+/** A language's key: its two-letter code where it has one, so eBible.org's `mya` and the catalog's `my` are one. */
+const languageKeyOf = (code, name) => twoLetter(code ?? '') ?? (String(code || name || '').trim().toLowerCase() || '?');
+/**
+ * About how many rows of a long list are drawn at a time. eBible.org lists
+ * over a thousand translations; the list is drawn a batch of whole languages
+ * at a time, the next as the reader scrolls near the end, so every language
+ * is reachable by scrolling and each heading counts all of its own.
+ */
+const LIST_STEP = 150;
+/** The feature record: which source Translations was last on. */
 const KEY = 'library';
 
 
@@ -804,7 +824,7 @@ export default {
       ctx.shell.openDoc('library');
     });
 
-    registry.command({ id: 'library.check', title: L('cmd.checkUpdates'), icon: 'download', run: check });
+    registry.command({ id: 'library.check', title: L('cmd.checkUpdates'), icon: 'sync', run: check });
     registry.command({
       id: 'library.import',
       title: L('imp.cmd'),
@@ -827,7 +847,7 @@ export default {
         ];
       },
     });
-    registry.command({ id: 'library.study', title: L('sd.cmd'), icon: 'library', run: () => showStudy() });
+    registry.command({ id: 'library.study', title: L('sd.cmd'), icon: 'dir', run: () => showStudy() });
 
     registry.doc({
       id: 'library',
@@ -839,23 +859,78 @@ export default {
         repaint = run;
         /**
          * Two pages in one tab. "On this device" is the home: only what is
-         * here, so it stays short and calm. "Get more" is the studio for
+         * here, so it stays short and calm. "Translations" is the studio for
          * bringing translations in, one source at a time. The home is where
          * the Library opens whenever something is here; with nothing here,
          * there is nothing to show but where to get it.
          */
         let page = pendingPage;
         pendingPage = null;
-        let source = SOURCE_IDS.includes(saved?.source) ? saved.source : 'catalog';
+        let source = SOURCE_IDS.includes(saved?.source) ? saved.source : 'all';
         let query = '';
+        /**
+         * A language picked from the field's list, shown in the field as a
+         * chip: { key, label }. The list of languages opens when the field is
+         * pressed, under it, or over the keyboard on a phone.
+         */
+        let lang = null;
+        let langOpen = false;
+        let langHi = -1;
+        /** @type {'yours' | 'most'} */
+        let langOrder = saved?.langOrder === 'most' ? 'most' : 'yours';
+        /** The languages of what the page lists now, by key: { key, label, native, n }; null where it lists none. */
+        let langsNow = null;
+        /** The keys the list shows, in order, for the arrow keys. */
+        let langFlat = [];
+        /** How many translations the words typed match, for the list's foot. */
+        let wordsMatch = 0;
+        /** How far down a long source list is drawn, for which list and search. */
+        let drawn = { key: '', rows: LIST_STEP };
+        /** @type {IntersectionObserver | null} */
+        let moreWatch = null;
+        /** What each row drawn stands for, by its element: for the menu a secondary press opens. */
+        const drawnRows = new WeakMap();
         /** A source's list once read, by id: { rows, fetchedAt } or { error }. */
         const lists = new Map();
 
         const filter = h('input', {
-          type: 'search', spellcheck: 'false',
+          type: 'search', spellcheck: 'false', autocomplete: 'off',
           placeholder: L('lib.filter'), 'aria-label': L('lib.filter'),
-          oninput: (e) => { query = e.currentTarget.value; run(); },
+          oninput: (e) => { query = e.currentTarget.value; langHi = query.trim() ? 0 : -1; if (langsNow) langOpen = true; run(); },
+          onfocus: () => { if (!onPhone()) openLangs(); },
+          // Leaving the field (Tab, a press elsewhere) closes the list.
+          onblur: () => setTimeout(() => { if (!onPhone() && document.activeElement !== filter && !langPanel.contains(document.activeElement)) closeLangs(); }, 150),
+          // On a phone the field opens the sheet and its field takes the
+          // keyboard, in the same press (iOS gives a keyboard only then).
+          onpointerdown: (e) => { if (onPhone() && langsNow) e.preventDefault(); },
+          onclick: () => { if (!onPhone()) { openLangs(); return; } if (!langsNow) return; openLangs(); sheetInput.value = query; sheetInput.focus(); },
+          onkeydown: (e) => langKey(e),
         });
+        const chipSlot = h('span', { class: 'lib-lang-slot' });
+        // A press anywhere in the list keeps the field's focus, so the list
+        // stays open; only its rows and switches act.
+        const langPanel = h('div', {
+          class: 'lib-langs', hidden: true, role: 'listbox', 'aria-label': L('lib.langs.label'),
+          onpointerdown: (e) => { if (!onPhone() && !e.target.closest('input')) e.preventDefault(); },
+        });
+        const langDim = h('div', { class: 'lib-langs-dim', hidden: true, onclick: () => closeLangs() });
+        /** A phone's sheet carries its own field: the page's is under the sheet. */
+        const sheetInput = h('input', {
+          type: 'search', spellcheck: 'false', autocomplete: 'off', enterkeyhint: 'search',
+          placeholder: L('lib.filterAll'), 'aria-label': L('lib.filterAll'),
+          oninput: (e) => { query = e.currentTarget.value; filter.value = query; langHi = query.trim() ? 0 : -1; run(); },
+          onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); if (langHi >= 0 && langFlat[langHi]) pickLang(langFlat[langHi]); else closeLangs(); } },
+        });
+        const onPhone = () => document.body.dataset.phone !== undefined;
+        // The sheet's head stays put while the list under it is redrawn, so
+        // its field keeps the keyboard as the reader types.
+        const sheetHead = h('div', { class: 'lib-langs-sheethead' },
+          h('span', { class: 'lib-langs-grab', 'aria-hidden': 'true' }),
+          h('div', { class: 'lib-langs-sheetrow' },
+            h('div', { class: 'field' }, icon('search'), sheetInput),
+            h('button', { type: 'button', class: 'lib-langs-cancel', onclick: () => closeLangs() }, L('lib.langs.done'))));
+        const langBody = h('div', { class: 'lib-langs-body' });
+        langPanel.append(sheetHead, langBody);
         /*
          * The Cards page's shape: one band of tools across the top and the work
          * under it, with no title and no standing paragraph — the tab already
@@ -869,11 +944,11 @@ export default {
          */
         const tabs = h('div', { class: 'lib-seg', role: 'tablist', 'aria-label': L('doc.library') });
         const rail = h('div', { class: 'lib-srcs', role: 'tablist', 'aria-label': L('lib.sources') });
-        const find = h('div', { class: 'field lib-find' }, icon('search'), filter);
+        const find = h('div', { class: 'field lib-find' }, icon('search'), chipSlot, filter);
         const readout = h('span', { class: 'lib-readout' });
         const acts = h('div', { class: 'lib-bar-acts' });
         const bar = h('div', { class: 'lib-bar' },
-          tabs, h('span', { class: 'lib-bar-sep' }), rail, find, h('span', { class: 'spacer' }), readout, acts);
+          tabs, h('span', { class: 'lib-bar-sep' }), rail, find, h('span', { class: 'spacer' }), readout, acts, langPanel, langDim);
         const body = h('div', { class: 'library-body' });
         const studio = h('div', { class: 'lib-page' }, body);
 
@@ -885,19 +960,255 @@ export default {
         const section = h('section', { class: 'doc library' }, bar, studio);
         el.replaceChildren(section);
 
+        // A secondary press on a row: what its buttons and menu offer, at the pointer.
+        section.addEventListener('contextmenu', (event) => {
+          if (event.shiftKey) return;
+          const li = event.target instanceof Element ? event.target.closest('.library-item') : null;
+          const what = li ? drawnRows.get(li) : null;
+          if (!what) return;
+          event.preventDefault();
+          const at = pointOf(event, li);
+          const read = (identify) => ({
+            id: 'read', title: L('lib.read'), icon: 'book-open',
+            run: () => { shell.workspace.setPaneTranslation(0, identify); const { book, chapter } = state.get(); shell.openChapter(book, chapter); },
+          });
+          if (what.kind === 'study') {
+            if (what.set) { studyMenu(li, what.src, what.set, at); return; }
+            openMenu(li, [
+              { kind: 'head', title: what.src.name },
+              { id: 'get', title: L('sd.get'), icon: 'download', run: () => getStudy(what.src) },
+              { id: 'page', title: L('sd.page'), icon: 'link', run: () => openPage(what.src.page) },
+            ], { at, label: what.src.name });
+            return;
+          }
+          const { row } = what;
+          if (what.kind === 'translation' && row.held) {
+            rowMenu(li, row, { at, focus: fromKeyboard(event), lead: [read(row.identify), { kind: 'sep' }] });
+            return;
+          }
+          const name = row.entry?.name ?? row.name ?? row.identify;
+          openMenu(li, [
+            { kind: 'head', title: name },
+            what.kind === 'translation'
+              ? { id: 'get', title: L('lib.install'), icon: 'download', run: () => act(row.identify, 'install') }
+              : what.exact ? read(row.identify) : { id: 'get', title: L('lib.get'), icon: 'download', run: () => installFrom(row) },
+            row.page ? { id: 'page', title: L('sd.page'), icon: 'link', run: () => openPage(row.page) } : null,
+          ].filter(Boolean), { at, label: name });
+        });
+
+        const remember = () => records.save(KEY, { source, langOrder }).catch(() => { /* a remembered choice is not worth a toast */ });
         const go = (next) => {
           page = next;
           query = '';
           filter.value = '';
+          lang = null;
+          langOpen = false;
           run();
         };
+        // The language picked stays when the source changes: Burmese from
+        // every source, then from eBible.org alone, is one question narrowed.
         const pick = (next) => {
           source = next;
           query = '';
           filter.value = '';
-          records.save(KEY, { source: next }).catch(() => { /* a remembered source is not worth a toast */ });
+          remember();
           run();
         };
+
+        // --- The field's list of languages -------------------------------------
+
+        function openLangs() {
+          if (!langsNow || langOpen) return;
+          langOpen = true;
+          langHi = query.trim() ? 0 : -1;
+          paintLangs();
+        }
+        function closeLangs() {
+          if (!langOpen) return;
+          langOpen = false;
+          if (onPhone() && !langPanel.hidden) {
+            // The sheet goes down before it goes.
+            langPanel.classList.add('is-closing');
+            langDim.classList.add('is-closing');
+            sheetInput.blur();
+            setTimeout(() => { langPanel.classList.remove('is-closing'); langDim.classList.remove('is-closing'); paintLangs(); }, 220);
+            return;
+          }
+          paintLangs();
+        }
+        function pickLang(key) {
+          const found = langsNow?.get(key);
+          if (!found) return;
+          lang = { key, label: found.label };
+          query = '';
+          filter.value = '';
+          langOpen = false;
+          langHi = -1;
+          run();
+          // On a phone the keyboard goes with the sheet: what is left to do is read the rows.
+          if (onPhone()) { sheetInput.blur(); filter.blur(); }
+        }
+        function clearLang() {
+          lang = null;
+          run();
+          filter.focus();
+        }
+        function langKey(e) {
+          if (e.key === 'Backspace' && !filter.value && lang) { e.preventDefault(); clearLang(); return; }
+          if (e.key === 'Escape' && langOpen) { e.preventDefault(); e.stopPropagation(); closeLangs(); return; }
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            if (!langsNow) return;
+            e.preventDefault();
+            if (!langOpen) { openLangs(); return; }
+            if (!langFlat.length) return;
+            const step = e.key === 'ArrowDown' ? 1 : -1;
+            langHi = langHi < 0 ? (step > 0 ? 0 : langFlat.length - 1) : (langHi + step + langFlat.length) % langFlat.length;
+            paintLangs();
+            langPanel.querySelector('.lib-lang.is-hi')?.scrollIntoView({ block: 'nearest' });
+            return;
+          }
+          if (e.key === 'Enter' && langOpen) {
+            e.preventDefault();
+            if (langHi >= 0 && langFlat[langHi]) pickLang(langFlat[langHi]);
+            else closeLangs();
+          }
+        }
+        // A press anywhere else closes the list.
+        const outside = (e) => { if (langOpen && !onPhone() && !find.contains(e.target) && !langPanel.contains(e.target)) closeLangs(); };
+        document.addEventListener('pointerdown', outside, true);
+
+        /**
+         * The languages of a set of rows, counted. Each knows the names it
+         * can be found by: the source's, the language's own (the browser's
+         * name for it in itself, עברית for Hebrew, before a source's
+         * spelling), its English name and its name in the app's language, so
+         * "burmese", "myanmar" and "မြန်မာ" all find one language.
+         */
+        function countLanguages(items) {
+          const out = new Map();
+          for (const it of items) {
+            const had = out.get(it.key);
+            if (had) { had.n += 1; had.native ??= it.native ?? null; continue; }
+            out.set(it.key, { key: it.key, label: it.label, native: it.native ?? null, n: 1 });
+          }
+          for (const l of out.values()) {
+            // A browser without the language's own data answers in English:
+            // that is not its own name, and the source's stays.
+            const own = nameOf(l.key, l.key);
+            if (own && own !== l.label && own !== nameOf(l.key, 'en')) l.native = own;
+            if (l.native === l.label) l.native = null;
+            l.names = [l.label, l.native, l.key, nameOf(l.key, 'en'), nameOf(l.key, currentLocale())]
+              .filter(Boolean).map((x) => x.toLowerCase());
+          }
+          return out;
+        }
+        const isMine = (key) => wanted.has(key) || wanted.has(twoLetter(key) ?? '');
+
+        function paintLangs() {
+          fill(chipSlot, lang ? h('span', { class: 'lib-lang-chip', dataset: { lang: lang.key } },
+            h('span', {}, lang.label),
+            h('button', { type: 'button', class: 'lib-lang-x', title: L('lib.langs.clear'), 'aria-label': L('lib.langs.clear'), onclick: clearLang }, icon('x'))) : null);
+          filter.placeholder = lang ? '' : (langsNow ? L('lib.filterAll') : L('lib.filter'));
+          find.classList.toggle('is-open', langOpen && Boolean(langsNow));
+          if (langPanel.classList.contains('is-closing')) return;
+          if (!langOpen || !langsNow) { langPanel.hidden = true; langDim.hidden = true; langFlat = []; return; }
+          const phone = onPhone();
+          langPanel.hidden = false;
+          langDim.hidden = !phone;
+          if (phone) { langPanel.style.left = ''; langPanel.style.top = ''; langPanel.style.width = ''; } else placePanel();
+
+          const q = query.trim().toLowerCase();
+          const all = [...langsNow.values()];
+          const byLabel = (a, b) => a.label.localeCompare(b.label);
+          const byCount = (a, b) => b.n - a.n || byLabel(a, b);
+          const most = Math.max(1, ...all.map((x) => x.n));
+          const order = [];
+          const option = (l, chip = false) => {
+            order.push(l.key);
+            return h('button', {
+              type: 'button', role: 'option', class: `lib-lang${chip ? ' is-chip' : ''}`,
+              dataset: { key: l.key }, 'aria-selected': String(lang?.key === l.key),
+              onpointerdown: (e) => e.preventDefault(),
+              onclick: () => pickLang(l.key),
+            }, h('span', { class: 'lib-lang-t' }, l.label),
+            l.native && !chip ? h('span', { class: 'lib-lang-nat' }, l.native) : null,
+            langOrder === 'most' && !q && !chip ? h('span', { class: 'lib-lang-bar', style: { width: `${Math.max(3, Math.round(48 * l.n / most))}px` } }) : null,
+            h('span', { class: 'lib-lang-n' }, String(l.n)));
+          };
+
+          const parts = [];
+          const letters = [];
+          if (q) {
+            const hit = (l) => l.names;
+            const found = all.filter((l) => hit(l).some((x) => x.includes(q)))
+              .sort((a, b) => Number(!hit(a).some((x) => x.startsWith(q))) - Number(!hit(b).some((x) => x.startsWith(q))) || byCount(a, b));
+            parts.push(found.length ? h('div', { class: 'lib-langs-list' }, found.slice(0, 60).map((l) => option(l)))
+              : h('p', { class: 'lib-langs-none' }, L('lib.langs.none', { query: query.trim() })));
+            if (wordsMatch) {
+              parts.push(h('button', {
+                type: 'button', class: 'lib-langs-show', onpointerdown: (e) => e.preventDefault(), onclick: () => closeLangs(),
+              }, L('lib.langs.show', { n: wordsMatch }), icon('arrow-right')));
+            }
+          } else {
+            const mine = all.filter((l) => isMine(l.key)).sort(byCount);
+            if (mine.length) parts.push(h('div', { class: 'lib-langs-mine' }, mine.map((l) => option(l, true))));
+            const rest = langOrder === 'most' ? [...all].sort(byCount) : all.filter((l) => !isMine(l.key)).sort(byLabel);
+            if (mine.length && rest.length) parts.push(h('p', { class: 'lib-langs-sub' }, L(langOrder === 'most' ? 'lib.langs.byCount' : 'lib.langs.all', { n: all.length })));
+            const list = [];
+            let letter = '';
+            for (const l of rest) {
+              const first = l.label.replace(/^[^\p{L}]+/u, '').charAt(0).toLocaleUpperCase() || '#';
+              if (langOrder === 'yours' && first !== letter) {
+                letter = first;
+                letters.push(first);
+                list.push(h('span', { class: 'lib-langs-letter', dataset: { letter: first } }, first));
+              }
+              list.push(option(l));
+            }
+            parts.push(h('div', { class: 'lib-langs-list' }, list));
+          }
+          langFlat = order;
+          for (const el of parts.flatMap((part) => [...(part.querySelectorAll?.('.lib-lang') ?? [])])) {
+            el.classList.toggle('is-hi', el.dataset.key === langFlat[langHi]);
+          }
+
+          const sw = (id, label) => h('button', {
+            type: 'button', class: 'lib-langs-o', 'aria-pressed': String(langOrder === id),
+            onpointerdown: (e) => e.preventDefault(),
+            onclick: () => { langOrder = id; remember(); paintLangs(); scroller.scrollTop = 0; },
+          }, label);
+          const head = h('div', { class: 'lib-langs-head' },
+            h('span', { class: 'lib-langs-title' }, q ? L('lib.langs.matching') : L('lib.langs.label')),
+            q ? null : h('span', { class: 'lib-langs-order', role: 'group', 'aria-label': L('lib.langs.order') },
+              sw('yours', L('lib.langs.orderYours')), sw('most', L('lib.langs.orderMost'))));
+          const scroller = h('div', { class: 'lib-langs-scroll' }, ...parts);
+          const index = phone && letters.length > 8 ? h('div', { class: 'lib-langs-index', 'aria-hidden': 'true' },
+            letters.map((l) => h('button', {
+              type: 'button', tabindex: '-1',
+              onpointerdown: (e) => { e.preventDefault(); jump(l); },
+              onpointerenter: (e) => { if (e.buttons) jump(l); },
+            }, l))) : null;
+          function jump(l) {
+            const at = scroller.querySelector(`.lib-langs-letter[data-letter="${CSS.escape(l)}"]`);
+            if (at) scroller.scrollTop = at.offsetTop - scroller.offsetTop;
+          }
+          const keepTop = langBody.querySelector('.lib-langs-scroll')?.scrollTop ?? 0;
+          fill(langBody, head, scroller, index, phone ? null : h('div', { class: 'lib-langs-foot' }, L('lib.langs.keys')));
+          scroller.scrollTop = keepTop;
+        }
+
+        /** Under the field, as wide as it is or a little wider, inside the band. */
+        function placePanel() {
+          const fr = find.getBoundingClientRect();
+          const br = bar.getBoundingClientRect();
+          // The field's own width where it is wide enough to hold a row; a
+          // narrow field gets a list a little wider, still on its left edge.
+          const width = Math.min(br.width - 16, fr.width >= 300 ? fr.width : 360);
+          const left = Math.max(8, Math.min(fr.left - br.left, br.width - width - 8));
+          langPanel.style.left = `${Math.round(left)}px`;
+          langPanel.style.width = `${Math.round(width)}px`;
+          langPanel.style.top = `${Math.round(fr.bottom - br.top + 4)}px`;
+        }
 
         async function render() {
           const [rows, storage, sets] = await Promise.all([library.status(), storageStatus(), ctx.study ? ctx.study.list() : []]);
@@ -917,9 +1228,11 @@ export default {
               tab('more', 'download', L('lib.tab.more'), null),
               ctx.study ? tab('study', 'study', L('lib.tab.study'), sets.length) : null);
 
+            langsNow = null;
             if (page === 'home') paintHome(here, storage);
             else if (page === 'study') paintStudy(sets);
             else paintMore(rows, here);
+            paintLangs();
             fitBar();
           });
         }
@@ -1009,8 +1322,8 @@ export default {
           const info = row.held.info ?? {};
           const busy = progress.get(row.identify);
           const origin = row.state === 'local' ? formatName(row.held?.source) : null;
-          return h('li', { class: `library-item state-${row.state}`, dataset: { identify: row.identify } },
-            mark(info.shortname || row.identify),
+          return rowOf({ kind: 'translation', row }, h('li', { class: `library-item state-${row.state}`, dataset: { identify: row.identify } },
+            mark(info.shortname || row.identify, row.identify),
             h('div', { class: 'library-meta' },
               h('strong', {}, row.entry ? `${row.entry.shortname} · ${row.entry.name}` : ownTitle(row)),
               h('span', { class: 'muted' }, [info.language?.text, row.held ? held(row.held) : null].filter(Boolean).join(' · ')),
@@ -1036,7 +1349,12 @@ export default {
                   dataset: { place: `menu:${row.identify}` },
                   onclick: (e) => rowMenu(e.currentTarget, row),
                 }, icon('more')),
-              ]));
+              ])));
+        }
+
+        function rowOf(what, el) {
+          drawnRows.set(el, what);
+          return el;
         }
 
         /**
@@ -1095,14 +1413,28 @@ export default {
           }, icon('alert'), L('lib.faults'));
         }
 
-        /** A translation's short name, as a small square: the eye finds a row by it. */
-        function mark(text) {
+        /**
+         * A translation as a small book: its short name on the cover, a spine
+         * down the left. Solid once it is on this device, an outline until
+         * then; the one being read carries the red ribbon, as the app's own
+         * mark does. Its colour is its own (from its identifier), the same
+         * wherever it is listed. It is a picture, not a button.
+         */
+        function mark(text, key = text) {
           const letters = [...String(text).replace(/[^\p{L}\p{N}]/gu, '')].slice(0, 3).join('') || '·';
-          return h('span', { class: 'lib-mark', 'aria-hidden': 'true' }, letters);
+          const hue = [...String(key)].reduce((n, c) => (n * 31 + c.codePointAt(0)) % 9973, 7) % 8;
+          const reading = key === state.get().translation;
+          return h('span', { class: `lib-mark lib-book${reading ? ' is-reading' : ''}`, dataset: { hue: String(hue) }, 'aria-hidden': 'true' },
+            h('span', { class: 'lib-book-t' }, letters));
         }
 
         /** Rows by language, the reader's own languages first. */
         function groups(rows, draw) {
+          return drawGroups(byLanguage(rows), draw);
+        }
+
+        /** Rows by language, the reader's own languages first: [[language, rows], …]. */
+        function byLanguage(rows) {
           const by = new Map();
           for (const row of rows) {
             const lang = row.held?.info?.language?.text ?? row.entry?.language.text ?? row.language?.name ?? L('lib.unlistedGroup');
@@ -1110,11 +1442,13 @@ export default {
             by.get(lang).push(row);
           }
           const mine = (list) => (list.some(suggested) ? 0 : 1);
-          return [...by.entries()]
-            .sort(([a, x], [b, y]) => mine(x) - mine(y) || a.localeCompare(b))
-            .map(([lang, list]) => h('div', { class: 'library-group' },
-              h('h2', {}, lang, h('span', { class: 'lib-group-n' }, String(list.length))),
-              h('ul', { class: 'library-list' }, list.map(draw))));
+          return [...by.entries()].sort(([a, x], [b, y]) => mine(x) - mine(y) || a.localeCompare(b));
+        }
+
+        function drawGroups(entries, draw) {
+          return entries.map(([lang, list]) => h('div', { class: 'library-group' },
+            h('h2', {}, lang, h('span', { class: 'lib-group-n' }, String(list.length))),
+            h('ul', { class: 'library-list' }, list.map(draw))));
         }
 
         // --- Study data ----------------------------------------------------------
@@ -1126,62 +1460,92 @@ export default {
          * Study, where they have always been; a lexicon file brought here is
          * still recognised and goes there.
          */
+        /**
+         * One row for each thing, never two: a publisher's edition is a row
+         * whether or not it is here (Get when it is not; what it holds, and a
+         * menu with Get again, its page and Remove, when it is), and a set
+         * brought from a file of one's own is a row of its own.
+         */
         function paintStudy(sets) {
           find.hidden = true;
           say(sets.length ? L('sd.held', { n: sets.length }) : '');
           fill(rail);
           fill(acts, action('plus', L('sd.import'), () => importFile().catch((err) => shell.notify(err.message, 'error'))));
-          const busy = [...progress.entries()].filter(([key]) => key.startsWith('study:'));
           keepPlace(body, () => fill(body,
-            busy.length ? h('p', { class: 'lib-banner' }, icon('sync'), busy.map(([, text]) => text).join(' · ')) : null,
             ...STUDY_TYPES.map((type) => {
               const mine = sets.filter((set) => set.type === type);
               const offered = STUDY_SOURCES.filter((src) => src.type === type);
+              const taken = new Set();
+              const rows = offered.map((src) => {
+                const set = mine.find((one) => !taken.has(one.id) && isFrom(one, src)) ?? null;
+                if (set) taken.add(set.id);
+                return studyRow(type, src, set);
+              });
+              for (const set of mine) if (!taken.has(set.id)) rows.push(studyRow(type, null, set));
               return h('div', { class: 'library-group sd-group', dataset: { type } },
                 h('h2', {}, L(`sd.type.${type}`), h('span', { class: 'lib-group-n' }, String(mine.length))),
                 h('p', { class: 'sd-what' }, L(`sd.typeHint.${type}`)),
-                mine.length ? h('ul', { class: 'library-list' }, mine.map(studyItem)) : null,
-                h('ul', { class: 'library-list sd-sources' }, offered.map((src) => studySourceItem(src, mine))));
+                h('ul', { class: 'library-list' }, rows));
             })));
         }
 
-        function studyItem(set) {
-          return h('li', { class: 'library-item state-installed sd-item', dataset: { study: set.id } },
-            h('span', { class: 'lib-mark', 'aria-hidden': 'true' }, icon(STUDY_ICON[set.type])),
-            h('div', { class: 'library-meta' },
-              h('strong', {}, set.name),
-              h('span', { class: 'muted' }, [L(`sd.count.${set.type}`, { n: set.count }), formatBytes(set.bytes), when.date(set.installedAt)].join(' · ')),
-              h('span', { class: 'muted sd-credit' }, [set.source, set.licence].filter(Boolean).join(' · '))),
-            h('div', { class: 'library-actions' },
-              h('button', {
-                class: 'lib-act', title: L('sd.remove'), 'aria-label': `${L('sd.remove')}: ${set.name}`,
-                onclick: async () => {
-                  const sure = await shell.confirm({ title: L('sd.removeTitle', { name: set.name }), body: L('sd.removeBody'), confirm: L('sd.remove'), danger: true });
-                  if (!sure) return;
-                  await ctx.study.remove(set.id);
-                  shell.notify(L('sd.removed', { name: set.name }), 'ok');
-                },
-              }, icon('trash'))));
+        /** Is a set here this publisher's edition? By its name: "Easton's Bible Dictionary" is Easton's. */
+        function isFrom(set, src) {
+          const key = (text) => String(text ?? '').toLowerCase().replace(/[’']/g, '').split(/[(\-—]/)[0].replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+          const a = key(set.name);
+          const b = key(src.name);
+          return Boolean(a && b) && (a.startsWith(b.slice(0, 14)) || b.startsWith(a.slice(0, 14)));
         }
 
-        /** A publisher's edition: get it, or go to its page to save it by hand. */
-        function studySourceItem(src, mine) {
-          const have = mine.some((set) => set.name.toLowerCase().includes(src.name.split(/[’'(]/)[0].trim().toLowerCase().slice(0, 12)));
-          const busy = progress.get(`study:${src.id}`);
-          return h('li', { class: 'library-item sd-source', dataset: { source: src.id } },
-            h('span', { class: 'lib-mark', 'aria-hidden': 'true' }, icon('download')),
-            h('div', { class: 'library-meta' },
-              h('strong', {}, src.name),
-              h('span', { class: 'muted' }, [src.licence, new URL(src.url).host].join(' · '))),
-            h('div', { class: 'library-actions' }, busy
-              ? h('span', { class: 'muted' }, busy)
-              : [
-                h('a', { class: 'lib-act', href: src.page, target: '_blank', rel: 'noopener', title: L('sd.page'), 'aria-label': `${L('sd.page')}: ${src.name}` }, icon('link')),
-                h('button', {
-                  class: `btn ${have ? 'soft' : 'primary'}`, dataset: { get: src.id, short: L(have ? 'lib.update' : 'lib.get') },
-                  onclick: () => getStudy(src),
-                }, icon(have ? 'sync' : 'download'), h('span', { class: 'btn-t' }, L(have ? 'sd.getAgain' : 'sd.get'))),
-              ]));
+        function studyRow(type, src, set) {
+          const id = src?.id ?? set.id;
+          const busy = src ? progress.get(`study:${src.id}`) : null;
+          const name = set?.name ?? src.name;
+          const credit = set ? [set.source, set.licence].filter(Boolean).join(' · ') : '';
+          return rowOf({ kind: 'study', src, set }, h('li', {
+            class: `library-item sd-row${set ? ' state-installed sd-item' : ' sd-source'}`,
+            dataset: { ...(set ? { study: set.id } : {}), ...(src ? { source: src.id } : {}) },
+          },
+          h('span', { class: 'lib-mark', 'aria-hidden': 'true' }, icon(STUDY_ICON[type])),
+          h('div', { class: 'library-meta' },
+            h('strong', {}, name),
+            set
+              ? h('span', { class: 'muted' }, [L(`sd.count.${set.type}`, { n: set.count }), formatBytes(set.bytes), when.date(set.installedAt)].join(' · '))
+              : h('span', { class: 'muted' }, [src.licence, new URL(src.url).host].join(' · ')),
+            credit ? h('span', { class: 'muted sd-credit', title: credit }, credit) : null),
+          h('div', { class: 'library-actions' }, busy
+            ? h('span', { class: 'muted' }, busy)
+            : set
+              ? h('button', {
+                class: 'lib-act', title: L('lib.more'), 'aria-label': `${L('lib.more')}: ${name}`, 'aria-haspopup': 'menu', dataset: { place: `sd:${id}` },
+                onclick: (e) => studyMenu(e.currentTarget, src, set),
+              }, icon('more'))
+              : h('button', {
+                class: 'btn primary', dataset: { get: src.id, short: L('lib.get') }, onclick: () => getStudy(src),
+              }, icon('download'), h('span', { class: 'btn-t' }, L('sd.get'))))));
+        }
+
+        function studyMenu(anchor, src, set, at = null) {
+          openMenu(anchor, [
+            src ? { id: 'again', title: L('sd.getAgain'), icon: 'sync', run: () => getStudy(src) } : null,
+            src ? { id: 'page', title: L('sd.page'), icon: 'link', run: () => openPage(src.page) } : null,
+            src ? { kind: 'sep' } : null,
+            {
+              id: 'remove', title: L('sd.remove'), icon: 'trash',
+              run: async () => {
+                const sure = await shell.confirm({ title: L('sd.removeTitle', { name: set.name }), body: L('sd.removeBody'), confirm: L('sd.remove'), danger: true });
+                if (!sure) return;
+                await ctx.study.remove(set.id);
+                shell.notify(L('sd.removed', { name: set.name }), 'ok');
+              },
+            },
+          ].filter(Boolean), at ? { at, label: set.name } : {});
+        }
+
+        function openPage(url) {
+          const open = ctx.platform?.capabilities?.openExternal;
+          if (typeof open === 'function') Promise.resolve(open(url)).catch((err) => shell.notify(err.message, 'error'));
+          else window.open(url, '_blank', 'noopener');
         }
 
         /**
@@ -1219,7 +1583,7 @@ export default {
           }
         }
 
-        // --- Get more ----------------------------------------------------------
+        // --- Translations ----------------------------------------------------------
 
         function paintMore(rows, here) {
           const heldRows = here.map((row) => row.held);
@@ -1246,39 +1610,159 @@ export default {
             // A list bundled with the build may be out of date; checking it is
             // then the thing to do, and the tool says so by its colour.
             fill(acts, action('sync', bundled ? L('lib.checkNow') : L('cmd.checkUpdates'), () => check().then(run), bundled ? 'primary' : ''));
+          } else if (source === 'all') {
+            const counted = LISTED.reduce((n, id) => n + (id === 'catalog' ? rows.filter((row) => row.entry).length : lists.get(id)?.rows?.length ?? 0), 0);
+            say(L('lib.count', { n: counted }), L('lib.allHint'));
+            fill(acts, action('sync', L('lib.refreshList'), () => { loadList('getbible', true); loadList('ebible', true); }));
           } else {
             const got = lists.get(source);
             say(got?.rows ? L('lib.count', { n: got.rows.length }) : '', got?.rows ? L('lib.listed', { n: got.rows.length, when: when.date(got.fetchedAt) }) : '');
             fill(acts, action('sync', L('lib.refreshList'), () => loadList(source, true)));
           }
 
-          if (source === 'catalog') {
-            const listed = rows.filter((row) => row.entry && matchesEntry(row));
-            keepPlace(body, () => fill(body, listed.length
-              ? groups(listed, (row) => catalogItem(row))
-              : h('p', { class: 'empty-hint' }, L('lib.noHits', { query: query.trim() }))));
-            return;
+          // What this view lists, as one kind of item whatever the source.
+          const notes = [];
+          let items;
+          if (source === 'all') {
+            for (const id of LISTED) {
+              if (id === 'catalog') continue;
+              const got = lists.get(id);
+              if (!lists.has(id)) loadList(id, false);
+              if (!got) notes.push(h('p', { class: 'lib-loading' }, L('lib.loadingList', { source: L(`lib.src.${id}`) })));
+              else if (got.error) {
+                notes.push(h('p', { class: 'lib-loading is-error' }, icon('alert'), ` ${got.error} `,
+                  h('button', { class: 'btn-link', type: 'button', onclick: () => loadList(id, true) }, L('lib.tryAgain'))));
+              }
+            }
+            items = together(rows);
+          } else if (source === 'catalog') {
+            items = rows.filter((row) => row.entry).map(catalogThing);
+          } else {
+            const got = lists.get(source);
+            if (!got) {
+              langsNow = null;
+              fill(body, h('p', { class: 'lib-loading' }, L('lib.loadingList', { source: L(`lib.src.${source}`) })));
+              loadList(source, false);
+              return;
+            }
+            if (got.error) {
+              langsNow = null;
+              fill(body, h('div', { class: 'lib-empty' },
+                h('span', { class: 'lib-empty-mark' }, icon('alert')),
+                h('p', { class: 'lib-empty-t' }, got.error),
+                h('button', { class: 'btn', onclick: () => loadList(source, true) }, icon('sync'), L('lib.tryAgain'))));
+              return;
+            }
+            items = got.rows.map((row) => sourceThing(source, row));
           }
-
-          const got = lists.get(source);
-          if (!got) {
-            fill(body, h('p', { class: 'lib-loading' }, L('lib.loadingList', { source: L(`lib.src.${source}`) })));
-            loadList(source, false);
-            return;
-          }
-          if (got.error) {
-            fill(body, h('div', { class: 'lib-empty' },
-              h('span', { class: 'lib-empty-mark' }, icon('alert')),
-              h('p', { class: 'lib-empty-t' }, got.error),
-              h('button', { class: 'btn', onclick: () => loadList(source, true) }, icon('sync'), L('lib.tryAgain'))));
-            return;
-          }
-          const matching = got.rows.filter(matchesSourceRow);
-          const shown = matching.slice(0, LIST_CAP);
+          langsNow = countLanguages(items);
+          // A language picked here and not listed by this source is still the
+          // reader's question: the list says there is none, rather than
+          // quietly dropping the chip.
+          const inLanguage = lang ? items.filter((it) => it.key === lang.key) : items;
+          const matching = inLanguage.filter(matchesThing);
+          wordsMatch = matching.length;
+          const entries = byKey(matching);
+          // Whole languages, until the batch is full; a new list or search starts again.
+          const key = `${source}\n${lang?.key ?? ''}\n${query.trim()}`;
+          if (drawn.key !== key) drawn = { key, rows: LIST_STEP };
+          let take = 0;
+          for (let n = 0; take < entries.length && n < drawn.rows; take += 1) n += entries[take][1].length;
+          const left = entries.slice(take);
+          const leftRows = left.reduce((n, [, list]) => n + list.length, 0);
+          const next = left.length ? h('button', {
+            class: 'btn soft lib-more', type: 'button',
+            onclick: () => { drawn.rows += LIST_STEP; run(); },
+          }, L('lib.moreLanguages', { n: left.length, rows: leftRows })) : null;
+          const tagged = source === 'all';
+          const draw = (it) => (it.src === 'catalog' ? catalogItem(it.row, tagged ? it : null) : sourceItem(it.row, heldRows, tagged ? it : null));
+          const empty = lang && !query.trim()
+            ? L('lib.noneInLanguage', { language: lang.label, source: L(`lib.src.${source}`) })
+            : L('lib.noHits', { query: query.trim() });
           keepPlace(body, () => fill(body,
-            source === 'ebible' && !sources.viaApp ? h('p', { class: 'lib-banner is-warn' }, icon('alert'), L('lib.webLimit')) : null,
-            shown.length ? groups(shown, (row) => sourceItem(row, heldRows)) : h('p', { class: 'empty-hint' }, L('lib.noHits', { query: query.trim() })),
-            matching.length > shown.length ? h('p', { class: 'lib-more-hint' }, L('lib.capped', { n: shown.length, of: matching.length })) : null));
+            ...notes,
+            lang && matching.length ? h('p', { class: 'lib-lang-sum' }, L('lib.inLanguage', { n: matching.length, language: lang.label })) : null,
+            matching.length
+              ? entries.slice(0, take).map(([, list]) => h('div', { class: 'library-group', dataset: { lang: list[0].key } },
+                h('h2', {}, list[0].label, h('span', { class: 'lib-group-n' }, String(list.length))),
+                h('ul', { class: 'library-list' }, list.map(draw))))
+              : h('p', { class: 'empty-hint' }, empty),
+            next));
+          // The next batch comes as the reader nears the end; the button is there for keyboards and readers.
+          moreWatch?.disconnect();
+          moreWatch = null;
+          if (next && typeof IntersectionObserver === 'function') {
+            moreWatch = new IntersectionObserver((seen) => {
+              if (!seen.some((e) => e.isIntersecting)) return;
+              moreWatch?.disconnect();
+              moreWatch = null;
+              next.click();
+            }, { rootMargin: '600px 0px' });
+            moreWatch.observe(next);
+          }
+        }
+
+        /** A catalog row as a listed thing. */
+        function catalogThing(row) {
+          const e = row.entry;
+          return { src: 'catalog', key: languageKeyOf(e.language.name, e.language.text), label: e.language.text || e.language.name, native: null, name: e.name, short: e.shortname, id: row.identify, row, also: [] };
+        }
+        /** A getBible or eBible.org row as a listed thing. */
+        function sourceThing(src, row) {
+          return { src, key: languageKeyOf(row.language.code, row.language.name), label: row.language.name || row.language.code, native: row.language.native ?? null, name: row.name, short: row.shortname, id: row.id, row, also: [] };
+        }
+
+        /**
+         * Every listed source together. A translation more than one source
+         * has is listed once, from the first that has it (the catalog, then
+         * getBible, then eBible.org), with the others named on it; the
+         * language takes the catalog's name for it where the catalog has one.
+         */
+        function together(rows) {
+          const things = [
+            ...rows.filter((row) => row.entry).map(catalogThing),
+            ...['getbible', 'ebible'].flatMap((id) => (lists.get(id)?.rows ?? []).map((row) => sourceThing(id, row))),
+          ];
+          const named = new Map();
+          for (const it of things) if (!named.has(it.key)) named.set(it.key, it.label);
+          const first = new Map();
+          const out = [];
+          for (const it of things) {
+            it.label = named.get(it.key);
+            const same = `${it.key}\n${normalName(it.name)}`;
+            const had = first.get(same);
+            if (had) { if (!had.also.includes(it.src) && had.src !== it.src) had.also.push(it.src); continue; }
+            first.set(same, it);
+            out.push(it);
+          }
+          return out;
+        }
+
+        /** Things by language, the reader's own first, then by name: [[key, things], …]. */
+        function byKey(things) {
+          const by = new Map();
+          for (const it of things) {
+            if (!by.has(it.key)) by.set(it.key, []);
+            by.get(it.key).push(it);
+          }
+          return [...by.entries()].sort(([a, x], [b, y]) => Number(!isMine(a)) - Number(!isMine(b)) || x[0].label.localeCompare(y[0].label));
+        }
+
+        function matchesThing(it) {
+          const q = query.trim().toLowerCase();
+          if (!q) return true;
+          // Names and languages only: "Bible Society of Myanmar" publishes in Hakha and Kachin too.
+          return [it.id, it.name, it.short, it.label, it.native, it.key]
+            .filter(Boolean).join(' ').toLowerCase().includes(q);
+        }
+
+        /** In All: where a row comes from, and which other sources have it too. */
+        function fromLine(it) {
+          if (!it) return null;
+          return [
+            h('span', { class: `badge lib-from is-${it.src}` }, L(`lib.src.${it.src}`)),
+            it.also.length ? h('span', { class: 'lib-also' }, L('lib.alsoOn', { names: it.also.map((id) => L(`lib.src.${id}`)).join(', ') })) : null,
+          ];
         }
 
         function sourceCount(id, rows) {
@@ -1291,39 +1775,25 @@ export default {
 
         async function loadList(id, refresh) {
           lists.set(id, lists.get(id)?.rows ? lists.get(id) : null);
-          if (refresh) fill(body, h('p', { class: 'lib-loading' }, L('lib.loadingList', { source: L(`lib.src.${id}`) })));
+          if (refresh && source === id) fill(body, h('p', { class: 'lib-loading' }, L('lib.loadingList', { source: L(`lib.src.${id}`) })));
           try {
             lists.set(id, await sources.list(id, { refresh }));
           } catch (err) {
             lists.set(id, { error: err.message });
           }
-          if (!disposed && page === 'more' && source === id) run();
+          if (!disposed && page === 'more' && (source === id || source === 'all')) run();
         }
 
-        function matchesEntry(row) {
-          const q = query.trim().toLowerCase();
-          if (!q) return true;
-          const e = row.entry;
-          return [row.identify, e?.name, e?.shortname, e?.language.text, e?.publisher, e?.year]
-            .filter(Boolean).join(' ').toLowerCase().includes(q);
-        }
-
-        function matchesSourceRow(row) {
-          const q = query.trim().toLowerCase();
-          if (!q) return true;
-          return [row.id, row.name, row.shortname, row.language.name, row.language.code, row.license]
-            .filter(Boolean).join(' ').toLowerCase().includes(q);
-        }
-
-        function catalogItem(row) {
+        function catalogItem(row, it = null) {
           const e = row.entry;
           const busy = progress.get(row.identify);
           const here = Boolean(row.held);
-          return h('li', { class: `library-item state-${row.state}`, dataset: { identify: row.identify } },
-            mark(e.shortname),
+          return rowOf({ kind: 'translation', row }, h('li', { class: `library-item state-${row.state}`, dataset: { identify: row.identify } },
+            mark(e.shortname, row.identify),
             h('div', { class: 'library-meta' },
               h('strong', {}, `${e.shortname} · ${e.name}`),
               h('span', { class: 'muted' }, [e.year, e.publisher].filter(Boolean).join(' · ')),
+              fromLine(it),
               hasLine(e.content),
               faultsBadge(row.held ? row.held.diagnostics?.faults : e.content?.faults),
               overlayLine(row),
@@ -1336,24 +1806,25 @@ export default {
                 ? h('button', { class: 'btn soft', dataset: { place: `install:${row.identify}`, short: L('lib.get') }, onclick: () => act(row.identify, 'install') }, icon('download'), h('span', { class: 'btn-t' }, L('lib.install')))
                 : row.state === 'update'
                   ? h('button', { class: 'btn soft', dataset: { place: `install:${row.identify}`, short: L('lib.update') }, onclick: () => act(row.identify, 'install') }, icon('sync'), h('span', { class: 'btn-t' }, L('lib.update')))
-                  : h('button', { class: 'lib-act', title: L('lib.more'), 'aria-label': L('lib.more'), 'aria-haspopup': 'menu', onclick: (ev) => rowMenu(ev.currentTarget, row) }, icon('more'))));
+                  : h('button', { class: 'lib-act', title: L('lib.more'), 'aria-label': L('lib.more'), 'aria-haspopup': 'menu', onclick: (ev) => rowMenu(ev.currentTarget, row) }, icon('more')))));
         }
 
-        function sourceItem(row, heldRows) {
+        function sourceItem(row, heldRows, it = null) {
           const found = onDevice(row, heldRows);
           const busy = progress.get(row.identify);
-          return h('li', { class: `library-item src-item${found.exact ? ' state-installed' : ''}`, dataset: { identify: row.identify } },
-            mark(row.shortname),
+          return rowOf({ kind: 'source', row, exact: found.exact }, h('li', { class: `library-item src-item${found.exact ? ' state-installed' : ''}`, dataset: { identify: row.identify } },
+            mark(row.shortname, row.identify),
             h('div', { class: 'library-meta' },
               h('strong', {}, row.name),
               h('span', { class: 'muted' }, [row.shortname, row.language.code, row.year, row.license].filter(Boolean).join(' · ')),
+              fromLine(it),
               found.exact ? h('span', { class: 'badge badge-ok' }, icon('check'), L('lib.onDevice')) : null,
               found.same ? h('span', { class: 'badge badge-hint', title: L('lib.sameAsHint') }, L('lib.sameAs', { name: found.same.info?.shortname || found.same.identify })) : null),
             h('div', { class: 'library-actions' }, busy
               ? h('span', { class: 'muted' }, busy)
               : found.exact
                 ? null
-                : h('button', { class: 'btn soft', dataset: { short: L('lib.get') }, onclick: () => installFrom(row) }, icon('download'), h('span', { class: 'btn-t' }, L('lib.get')))));
+                : h('button', { class: 'btn soft', dataset: { short: L('lib.get') }, onclick: () => installFrom(row) }, icon('download'), h('span', { class: 'btn-t' }, L('lib.get'))))));
         }
 
         function paintUrl() {
@@ -1464,18 +1935,20 @@ export default {
           run();
         });
         run();
-        return () => { disposed = true; repaint = () => {}; openSource = null; showHome = null; studyGo = null; sized.disconnect(); offChange(); offProgress(); offStudy?.(); };
+        return () => { disposed = true; repaint = () => {}; openSource = null; showHome = null; studyGo = null; sized.disconnect(); moreWatch?.disconnect(); document.removeEventListener('pointerdown', outside, true); offChange(); offProgress(); offStudy?.(); };
       },
     });
 
     /** Everything that can be done to one translation that is on this device. */
-    function rowMenu(anchor, row) {
+    /** A translation's menu; `lead` goes first (Read, from a secondary press), `at` places it at the pointer. */
+    function rowMenu(anchor, row, { lead = [], at = null, focus = false } = {}) {
       const name = row.entry?.name ?? row.held?.info?.name ?? row.identify;
       openMenu(anchor, [
+        ...lead,
         {
           id: 'export',
           title: L('exp.cmd'),
-          icon: 'download',
+          icon: 'share',
           run: () => exportTranslation(row.identify).catch((err) => shell.notify(err.message, 'error')),
         },
         {
@@ -1508,7 +1981,7 @@ export default {
           icon: 'trash',
           run: () => act(row.identify, 'remove'),
         },
-      ]);
+      ], at ? { at, focus, label: name } : {});
     }
   },
 };

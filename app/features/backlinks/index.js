@@ -23,7 +23,7 @@ export default {
       id: 'links',
       side: 'right',
       order: 20,
-      icon: 'link',
+      icon: 'anchor',
       title: L('pane.links'),
       mount(el) {
         const body = h('div', { class: 'stack' });

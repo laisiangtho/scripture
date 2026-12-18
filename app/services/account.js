@@ -50,7 +50,8 @@ const TOKEN_KEY = 'laisiangtho:app-token';
  * never exported or backed up with it.
  *
  * @param {Storage} [storage]
- * @returns {{ get(): string | null, set(token: string): void, clear(): void }}
+ * @returns {{ get(): string | null, set(token: string): void, clear(): void,
+ *            getBack(): string | null, setBack(token: string): void, clearBack(): void }}
  */
 export function tokenStore(storage = globalThis.localStorage) {
   if (!storage) throw new Error('account: no storage to keep the app\'s session in');
@@ -58,6 +59,10 @@ export function tokenStore(storage = globalThis.localStorage) {
     get: () => storage.getItem(TOKEN_KEY),
     set: (token) => storage.setItem(TOKEN_KEY, token),
     clear: () => storage.removeItem(TOKEN_KEY),
+    // Signed in as a test account: the app's own token, to go back to.
+    getBack: () => storage.getItem(`${TOKEN_KEY}:back`),
+    setBack: (token) => storage.setItem(`${TOKEN_KEY}:back`, token),
+    clearBack: () => storage.removeItem(`${TOKEN_KEY}:back`),
   });
 }
 
@@ -81,6 +86,9 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
   let available = null;
   /** Whether the site's contact form takes messages, as last seen. */
   let contactOpen = false;
+  /** Reading groups on the site (worker/routes/groups.js): off, chosen or everyone, as last seen. */
+  let groupsOpen = 'off';
+  let correctionsOpen = false;
   /** How the site's owners set counting (worker/lib/settings.js, usage.*), as last seen. */
   const USAGE_DEFAULT = Object.freeze({ counting: 'on', live: 'on', pulse: 60, staff: 'skipped' });
   let usage = USAGE_DEFAULT;
@@ -112,6 +120,9 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
     return body;
   }
 
+  /** A write with a JSON body. @param {string} path @param {object} [data] */
+  const send = (path, data = {}) => call(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
+
   const emit = () => { for (const fn of listeners) fn(member); };
 
   /**
@@ -125,13 +136,21 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
       const [site, me] = await Promise.all([call('/api/site'), call('/api/me')]);
       providers = Array.isArray(site.signin) ? site.signin : [];
       contactOpen = site.contact === true;
+      groupsOpen = site.groups === 'chosen' || site.groups === 'everyone' ? site.groups : 'off';
+      correctionsOpen = site.corrections === true;
       usage = site.usage && typeof site.usage === 'object' ? { ...USAGE_DEFAULT, ...site.usage } : USAGE_DEFAULT;
       member = me.member ?? null;
+      // An app signed in as a test account whose 12 hours ran out: back to its own.
+      if (!member && tokens?.getBack?.()) {
+        tokens.set(/** @type {string} */ (tokens.getBack()));
+        tokens.clearBack();
+        member = (await call('/api/me')).member ?? null;
+      }
       available = true;
     } catch (err) {
       const silent = (err instanceof AccountError && err.code === 'unavailable') || err instanceof TypeError;
       if (!silent) throw err;
-      available = false; member = null; providers = []; contactOpen = false; usage = USAGE_DEFAULT;
+      available = false; member = null; providers = []; contactOpen = false; groupsOpen = 'off'; correctionsOpen = false; usage = USAGE_DEFAULT;
     }
     emit();
     return member;
@@ -144,6 +163,37 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
     get providers() { return providers; },
     /** Whether the site's contact form takes messages. */
     get contactOpen() { return contactOpen; },
+    /** Reading groups on the site: off, chosen or everyone. */
+    get groupsOpen() { return groupsOpen; },
+    /** Whether members may suggest corrections to a translation's text. */
+    get correctionsOpen() { return correctionsOpen; },
+    /** Notifications, and Web Push to this browser (worker/routes/notifications.js). */
+    notifications: {
+      list: (before) => call(`/api/notifications${before ? `?before=${before}` : ''}`),
+      count: () => call('/api/notifications/count'),
+      read: (upto) => send('/api/notifications/read', upto ? { upto } : {}),
+      settings: () => call('/api/notifications/settings'),
+      change: (data) => send('/api/notifications/settings', data),
+      push: () => call('/api/push'),
+      subscribe: (subscription, lang) => send('/api/push/subscribe', { ...subscription, ...(lang ? { lang } : {}) }),
+      unsubscribe: (endpoint) => send('/api/push/unsubscribe', { endpoint }),
+    },
+    /** Corrections to a translation's text (worker/routes/corrections.js). */
+    corrections: {
+      suggest: (data) => send('/api/corrections', data),
+      mine: () => call('/api/corrections/mine'),
+      withdraw: (id) => send(`/api/corrections/${id}/withdraw`, {}),
+      list: ({ status, translation, before } = {}) => {
+        const q = new URLSearchParams();
+        if (status) q.set('status', status);
+        if (translation) q.set('translation', translation);
+        if (before) q.set('before', String(before));
+        const text = q.toString();
+        return call(`/api/corrections${text ? `?${text}` : ''}`);
+      },
+      decide: (id, status, note) => send(`/api/corrections/${id}`, { status, ...(note ? { note } : {}) }),
+      exportFor: (translation) => call(`/api/corrections/export?translation=${encodeURIComponent(translation)}`),
+    },
     /** How counting is set for the site: { counting, live, pulse (seconds), staff }. */
     get usage() { return usage; },
     /** Whether the site has accounts at all; null before the first refresh. */
@@ -152,12 +202,56 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
     /** @param {(member: Member | null) => void} fn */
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     /** Where a page navigation starts a sign-in, coming back to `returnTo`. */
-    signInUrl(provider, returnTo = '/') {
+    signInUrl(provider, returnTo = '/', { invite = null, groupInvite = null } = {}) {
       if (!providers.includes(provider)) throw new AccountError('not_offered', `This site does not offer ${provider} sign-in`, 0);
-      return url(`/api/auth/${provider}/start?return=${encodeURIComponent(returnTo)}`);
+      return url(`/api/auth/${provider}/start?return=${encodeURIComponent(returnTo)}${invite ? `&invite=${encodeURIComponent(invite)}` : ''}${groupInvite ? `&ginvite=${encodeURIComponent(groupInvite)}` : ''}`);
+    },
+    /** From a test account signed in as, back to one's own (worker/routes/auth.js). */
+    async goBack() {
+      if (tokens) {
+        const back = tokens.getBack();
+        if (!back) throw new AccountError('conflict', 'There is no account to go back to here.', 409);
+        await call('/api/auth/back', { method: 'POST' }).catch((err) => console.warn('account: the test account\'s session did not end:', err));
+        tokens.set(back);
+        tokens.clearBack();
+        return refresh();
+      }
+      await call('/api/auth/back', { method: 'POST' });
+      return refresh();
+    },
+    /** An invite: what it is, before signing in; taken, once signed in (worker/routes/invites.js). */
+    invite: {
+      show: (code) => call(`/api/invites/${encodeURIComponent(code)}`, {}, { anonymous: true }),
+      accept: (code) => send(`/api/invites/${encodeURIComponent(code)}/accept`, {}),
+    },
+    /** Test accounts and invites, for admins and owners (worker/routes/members.js). */
+    testing: {
+      add: (name, role) => send('/api/members/test', { name, ...(role ? { role } : {}) }),
+      removeAll: () => send('/api/members/test/remove', {}),
+      async signInAs(id) {
+        const answer = await send(`/api/members/${id}/act`, {});
+        // An app holds the test account's token, and keeps its own (the first, from one test account to another).
+        if (tokens) {
+          if (typeof answer?.token !== 'string') throw new AccountError('http', 'The site gave no session for the test account.', 500);
+          if (!tokens.getBack()) tokens.setBack(/** @type {string} */ (tokens.get()));
+          tokens.set(answer.token);
+        }
+        return refresh();
+      },
+      invites: () => call('/api/members/invites'),
+      invite: (data) => send('/api/members/invites', data),
+      send: (id) => send(`/api/members/invites/${id}/send`, {}),
+      revoke: (id) => send(`/api/members/invites/${id}/revoke`, {}),
     },
     async signOut() {
       await call('/api/auth/signout', { method: 'POST' });
+      // Signed in as a test account in an app: the app's own session ends too.
+      const back = tokens?.getBack?.();
+      if (back) {
+        tokens.set(back);
+        tokens.clearBack();
+        await call('/api/auth/signout', { method: 'POST' }).catch((err) => console.warn('account: the app\'s own session did not end:', err));
+      }
       tokens?.clear();
       member = null;
       emit();
@@ -272,5 +366,58 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
     async setSetting(key, value) {
       return (await call('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, value }) })).settings;
     },
+    /** Reading groups (worker/routes/groups.js), each call as the site names it. */
+    groups: Object.freeze({
+      /** The member's groups; with `day`, whether each one's reading is read that day. */
+      mine: (day) => call(`/api/groups${day ? `?day=${day}` : ''}`),
+      start: (data) => send('/api/groups', data),
+      /** The group; with `day`, who has read it, and with `from` too, the days the member read. */
+      get: (id, day, from) => call(`/api/groups/${id}${day ? `?day=${day}${from ? `&from=${from}` : ''}` : ''}`),
+      pin: (id, pin) => send(`/api/groups/${id}/pin`, { pin }),
+      change: (id, data) => send(`/api/groups/${id}`, data),
+      invite: (id, days) => send(`/api/groups/${id}/invite`, { days }),
+      read: (id, day, read) => send(`/api/groups/${id}/read`, { day, read }),
+      leave: (id) => send(`/api/groups/${id}/leave`),
+      close: (id) => send(`/api/groups/${id}/close`),
+      setRole: (id, uid, role) => send(`/api/groups/${id}/members/${uid}`, { role }),
+      remove: (id, uid) => send(`/api/groups/${id}/members/${uid}/remove`),
+      /** The latest messages; or those `after` one, or the page `before` one. */
+      posts: (id, { after, before } = {}) => call(`/api/groups/${id}/posts${after ? `?after=${after}` : before ? `?before=${before}` : ''}`),
+      seen: (id, upto) => send(`/api/groups/${id}/seen`, { upto }),
+      write: (id, data) => send(`/api/groups/${id}/posts`, data),
+      react: (id, pid, kind, on) => send(`/api/groups/${id}/posts/${pid}/react`, { kind, on }),
+      /** Groups listed in Find a group, matching `q` if given. */
+      find: (q) => call(`/api/groups/find${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+      listed: (id) => call(`/api/groups/open/${id}`),
+      /** Join an open group, or ask to join one that asks; `withdraw` takes the asking back. */
+      joinOpen: (id, withdraw = false) => send(`/api/groups/open/${id}`, withdraw ? { withdraw: true } : {}),
+      letIn: (id, uid, yes) => send(`/api/groups/${id}/asking/${uid}`, { let: yes }),
+      /** Owners and admins: the groups, deciding on one, and reports passed on. */
+      review: () => call('/api/groups/review'),
+      decide: (id, data) => send(`/api/groups/review/${id}`, data),
+      passedReports: () => call('/api/groups/review/reports'),
+      settlePassed: (pid, action) => send(`/api/groups/review/reports/${pid}`, { action }),
+      /** The latest prayer requests the member may see. */
+      prayers: (id) => call(`/api/groups/${id}/posts?kind=prayer`),
+      answered: (id, pid, answered) => send(`/api/groups/${id}/posts/${pid}/answered`, { answered }),
+      removePost: (id, pid) => send(`/api/groups/${id}/posts/${pid}/remove`),
+      report: (id, pid, reason) => send(`/api/groups/${id}/posts/${pid}/report`, { reason }),
+      reports: (id) => call(`/api/groups/${id}/reports`),
+      settle: (id, pid, action) => send(`/api/groups/${id}/reports/${pid}`, { action }),
+      invited: (code) => call(`/api/groups/join/${encodeURIComponent(code)}`),
+      /** Inviting people in, and answering (worker/routes/groupinvites.js). */
+      known: (id, q = '') => call(`/api/groups/${id}/people/known${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+      sentInvites: (id) => call(`/api/groups/${id}/people/invites`),
+      invitePeople: (id, users) => send(`/api/groups/${id}/people/invite`, { users }),
+      inviteEmail: (id, email) => send(`/api/groups/${id}/people/invite`, { email }),
+      withdrawInvite: (id, iid) => send(`/api/groups/${id}/people/invites/${iid}/withdraw`, {}),
+      myInvites: () => call('/api/groups/invites'),
+      answerInvite: (iid, join) => send(`/api/groups/invites/${iid}`, { join }),
+      linkInvite: (token) => call(`/api/groups/invites/link/${encodeURIComponent(token)}`),
+      answerLink: (token, join) => send(`/api/groups/invites/link/${encodeURIComponent(token)}`, { join }),
+      join: (code) => send(`/api/groups/join/${encodeURIComponent(code)}`),
+      hide: (uid, hide) => send(`/api/hidden/${uid}`, { hide }),
+      hidden: () => call('/api/hidden'),
+    }),
   });
 }
