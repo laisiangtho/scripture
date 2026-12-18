@@ -166,6 +166,26 @@ test('study data', options, async (t) => {
     assert.notEqual(await none.locator('.gd-card .gd-t').first().innerText(), 'source mode', 'not a subject the sets have: the guide\'s own answer');
   });
 
+  await t.test('in a translation whose language has its own numerals, the numbers are written in them', async () => {
+    // The Burmese fixture without a digit table of its own, as many real files
+    // are: the numerals come from its language (lang/iso-mya.json).
+    await page.context().route(/\/json\/judson1835\.json$/, async (route) => {
+      const answer = await route.fetch();
+      const file = await answer.json();
+      delete file.digit;
+      await route.fulfill({ response: answer, body: JSON.stringify(file) });
+    });
+    await palette('Library');
+    await page.locator('.lib-tab[data-page="more"]').click();
+    await page.locator('.lib-src[data-source="catalog"]').click();
+    await page.locator('[data-place="install:judson1835"]').click();
+    await page.locator('.toast', { hasText: 'သမ္မာကျမ်း' }).locator('button', { hasText: 'Read it' }).click({ timeout: 60000 });
+    await palette('gen 1');
+    const first = page.locator('.vblock[data-verse="1"] .xrefs.is-study .xref').first();
+    await first.waitFor();
+    assert.match(await first.innerText(), / ၁:၁–၃$/, 'John 1:1–3 as ၁:၁–၃');
+  });
+
   await t.test('a set removed is gone from the reading too', async () => {
     await palette('Library: Study data');
     await page.waitForSelector('.sd-group .sd-item', { timeout: 5000 }).catch(async () => {

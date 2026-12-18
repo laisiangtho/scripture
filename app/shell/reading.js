@@ -211,7 +211,7 @@ const STUDY_REFS_AT_ONCE = 6;
  */
 function studyRefsLine(links, meta, p, ctx) {
   const name = (book) => meta.books[book]?.shortname ?? ctx.category.book(book).shortname;
-  const digits = (n) => localizeNumber(n, meta.digit);
+  const digits = (n) => localizeNumber(n, p.refDigits?.length ? p.refDigits : meta.digit);
   const line = h('p', { class: 'xrefs is-study', title: L('sd.type.crossrefs') });
   const link = ({ ref }) => wireRef(
     h('button', { class: 'xref', type: 'button', title: L('peek.hint') }, refText(ref, name(ref[0]), digits)),

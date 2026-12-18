@@ -960,6 +960,10 @@ export function createWorkspace(ctx, chrome) {
         compare, layout, annotations, strongs, headings, xrefs,
         interlinear: compare ? null : (pane.interlinear ?? null),
         studyRefs: compare ? null : (pane.studyRefs ?? null),
+        // The translation's own numerals, or its language's: imported
+        // cross-references name books in the translation's words, and their
+        // numbers follow the same script.
+        refDigits: pane.meta?.digit?.length ? pane.meta.digit : ctx.langPacks.forMeta(pane.meta)?.digit ?? null,
         primaryVerses: compare ? all[0].verses : null,
         under: compare ? null : (pane.under ?? null),
         // A cross-reference names a verse, and used to arrive at the top of

@@ -251,6 +251,10 @@ first.
 
 #### Reading
 
+- **Imported cross-references in the translation's own numerals**: under a
+  verse, an OpenBible.info link reads ကမ္ဘာ ၂:၄ in a Burmese translation, not
+  ကမ္ဘာ 2:4. The numerals are the translation's own table, or its
+  language's where the file carries none, as the breadcrumb already was.
 - **Long source lists show everything**: eBible.org's 1,300 translations
   were cut at the first 150 rows, which left most languages out and could
   stop part-way through one. The list is now grouped first, the reader's own
