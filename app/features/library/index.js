@@ -27,11 +27,12 @@ import { requestPersistence, storageStatus } from '../../services/store.js';
 const SOURCE_IDS = Object.freeze(['catalog', 'getbible', 'ebible', 'url', 'file']);
 const SOURCE_ICON = Object.freeze({ catalog: 'library', getbible: 'db', ebible: 'book', url: 'link', file: 'files' });
 /**
- * How many rows of a long list are drawn before typing narrows it. eBible.org
- * lists over a thousand translations; drawing them all is seconds of work to
- * show a column nobody scrolls to the bottom of.
+ * About how many rows of a long list are drawn at a time. eBible.org lists
+ * over a thousand translations; the list is drawn a batch of whole languages
+ * at a time, the next as the reader scrolls near the end, so every language
+ * is reachable by scrolling and each heading counts all of its own.
  */
-const LIST_CAP = 150;
+const LIST_STEP = 150;
 /** The feature record: which source Get more was last on. */
 const KEY = 'library';
 
@@ -848,6 +849,10 @@ export default {
         pendingPage = null;
         let source = SOURCE_IDS.includes(saved?.source) ? saved.source : 'catalog';
         let query = '';
+        /** How far down a long source list is drawn, for which list and search. */
+        let drawn = { key: '', rows: LIST_STEP };
+        /** @type {IntersectionObserver | null} */
+        let moreWatch = null;
         /** A source's list once read, by id: { rows, fetchedAt } or { error }. */
         const lists = new Map();
 
@@ -1103,6 +1108,11 @@ export default {
 
         /** Rows by language, the reader's own languages first. */
         function groups(rows, draw) {
+          return drawGroups(byLanguage(rows), draw);
+        }
+
+        /** Rows by language, the reader's own languages first: [[language, rows], …]. */
+        function byLanguage(rows) {
           const by = new Map();
           for (const row of rows) {
             const lang = row.held?.info?.language?.text ?? row.entry?.language.text ?? row.language?.name ?? L('lib.unlistedGroup');
@@ -1110,11 +1120,13 @@ export default {
             by.get(lang).push(row);
           }
           const mine = (list) => (list.some(suggested) ? 0 : 1);
-          return [...by.entries()]
-            .sort(([a, x], [b, y]) => mine(x) - mine(y) || a.localeCompare(b))
-            .map(([lang, list]) => h('div', { class: 'library-group' },
-              h('h2', {}, lang, h('span', { class: 'lib-group-n' }, String(list.length))),
-              h('ul', { class: 'library-list' }, list.map(draw))));
+          return [...by.entries()].sort(([a, x], [b, y]) => mine(x) - mine(y) || a.localeCompare(b));
+        }
+
+        function drawGroups(entries, draw) {
+          return entries.map(([lang, list]) => h('div', { class: 'library-group' },
+            h('h2', {}, lang, h('span', { class: 'lib-group-n' }, String(list.length))),
+            h('ul', { class: 'library-list' }, list.map(draw))));
         }
 
         // --- Study data ----------------------------------------------------------
@@ -1274,11 +1286,33 @@ export default {
             return;
           }
           const matching = got.rows.filter(matchesSourceRow);
-          const shown = matching.slice(0, LIST_CAP);
+          const entries = byLanguage(matching);
+          // Whole languages, until the batch is full; a new list or search starts again.
+          const key = `${source}\n${query.trim()}`;
+          if (drawn.key !== key) drawn = { key, rows: LIST_STEP };
+          let take = 0;
+          for (let n = 0; take < entries.length && n < drawn.rows; take += 1) n += entries[take][1].length;
+          const left = entries.slice(take);
+          const leftRows = left.reduce((n, [, list]) => n + list.length, 0);
+          const next = left.length ? h('button', {
+            class: 'btn soft lib-more', type: 'button',
+            onclick: () => { drawn.rows += LIST_STEP; run(); },
+          }, L('lib.moreLanguages', { n: left.length, rows: leftRows })) : null;
           keepPlace(body, () => fill(body,
-            source === 'ebible' && !sources.viaApp ? h('p', { class: 'lib-banner is-warn' }, icon('alert'), L('lib.webLimit')) : null,
-            shown.length ? groups(shown, (row) => sourceItem(row, heldRows)) : h('p', { class: 'empty-hint' }, L('lib.noHits', { query: query.trim() })),
-            matching.length > shown.length ? h('p', { class: 'lib-more-hint' }, L('lib.capped', { n: shown.length, of: matching.length })) : null));
+            matching.length ? drawGroups(entries.slice(0, take), (row) => sourceItem(row, heldRows)) : h('p', { class: 'empty-hint' }, L('lib.noHits', { query: query.trim() })),
+            next));
+          // The next batch comes as the reader nears the end; the button is there for keyboards and readers.
+          moreWatch?.disconnect();
+          moreWatch = null;
+          if (next && typeof IntersectionObserver === 'function') {
+            moreWatch = new IntersectionObserver((seen) => {
+              if (!seen.some((e) => e.isIntersecting)) return;
+              moreWatch?.disconnect();
+              moreWatch = null;
+              next.click();
+            }, { rootMargin: '600px 0px' });
+            moreWatch.observe(next);
+          }
         }
 
         function sourceCount(id, rows) {
@@ -1464,7 +1498,7 @@ export default {
           run();
         });
         run();
-        return () => { disposed = true; repaint = () => {}; openSource = null; showHome = null; studyGo = null; sized.disconnect(); offChange(); offProgress(); offStudy?.(); };
+        return () => { disposed = true; repaint = () => {}; openSource = null; showHome = null; studyGo = null; sized.disconnect(); moreWatch?.disconnect(); offChange(); offProgress(); offStudy?.(); };
       },
     });
 

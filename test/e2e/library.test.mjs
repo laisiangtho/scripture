@@ -113,5 +113,33 @@ test('the Library', options, async (t) => {
     await page.setViewportSize({ width: 1440, height: 900 });
   });
 
+  await t.test('a long list: every language reachable by scrolling, each heading counting all of its own', async () => {
+    // 60 languages of 20 each, Aalang to Chlang: 1200 rows, past one batch.
+    const head = 'languageCode,translationId,languageName,languageNameInEnglish,title,shortTitle,Redistributable,Copyright,UpdateDate,textDirection,downloadable';
+    const rows = [];
+    for (let l = 0; l < 60; l += 1) {
+      const lang = `${String.fromCharCode(65 + Math.floor(l / 26))}${String.fromCharCode(97 + (l % 26))}lang`;
+      for (let i = 0; i < 20; i += 1) rows.push(`x${l},x${l}t${i},${lang},${lang},${lang} Bible ${i},B${i},True,Public Domain,2024-01-01,ltr,True`);
+    }
+    // On the web the list comes through the website's relay.
+    const list = /\/api\/fetch\?url=https%3A%2F%2Febible\.org%2FScriptures%2Ftranslations\.csv/;
+    await page.context().route(list, (route) => route.fulfill({ status: 200, headers: { 'content-type': 'text/csv', 'x-relayed-from': 'ebible.org' }, body: [head, ...rows].join('\n') }));
+    await tab('more').click();
+    await src('ebible').click();
+    await page.locator('.lib-bar-acts [aria-label="Read the list again"]').click();
+    await page.locator('.library-group h2', { hasText: 'Aalang' }).waitFor();
+    const counts = () => page.locator('.library-group h2 .lib-group-n').allInnerTexts();
+    assert.ok((await counts()).every((n) => n === '20'), 'no language is cut short');
+    assert.ok((await counts()).length < 60, 'drawn a batch at a time');
+    assert.match(await page.locator('.lib-more').innerText(), /more languages/);
+    for (let i = 0; i < 20 && await page.locator('.lib-more').count(); i += 1) {
+      await page.locator('.lib-more').scrollIntoViewIfNeeded();
+      await page.waitForTimeout(150);
+    }
+    assert.equal((await counts()).length, 60, 'scrolling to the end brings in every language');
+    assert.equal(await page.locator('.library-group h2').last().evaluate((el) => el.firstChild.textContent), 'Chlang');
+    await page.context().unroute(list);
+  });
+
   await t.test('nothing went wrong on the way', () => assert.deepEqual(app.problems, []));
 });

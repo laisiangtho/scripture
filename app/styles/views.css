@@ -1866,8 +1866,8 @@ label.set-row:hover { background: var(--bg-hover); }
 .lib-empty .btn svg { width: 14px; height: 14px; }
 .lib-banner { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 9px 12px; border-radius: 10px; background: var(--accent-fade); color: var(--accent-2); font-size: var(--fs-ui-s); }
 .lib-banner svg { width: 14px; height: 14px; }
-.lib-more-hint, .lib-loading { margin: 2px 0 10px; font-size: var(--fs-ui-s); color: var(--text-faint); }
-.lib-more-hint { text-align: center; margin-top: 12px; }
+.lib-loading { margin: 2px 0 10px; font-size: var(--fs-ui-s); color: var(--text-faint); }
+.lib-more { display: flex; margin: 14px auto 6px; }
 .lib-web-note { display: flex; gap: 6px; align-items: flex-start; margin-top: 10px; font-size: var(--fs-ui-s); color: var(--c-orange); line-height: 1.5; }
 .lib-web-note svg, .lib-banner svg { width: 14px; height: 14px; flex: 0 0 auto; margin-top: 1px; }
 .lib-banner.is-warn { background: color-mix(in srgb, var(--c-orange) 12%, transparent); color: var(--c-orange); }

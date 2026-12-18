@@ -1801,7 +1801,6 @@ export default {
   'lib.tryAgain': 'Try again',
   'lib.listed': '{n} translation listed, as of {when}.|{n} translations listed, as of {when}.',
   'lib.webLimit': 'In a browser, a site can refuse to let a web page download from it; the desktop app is not held to that.',
-  'lib.capped': 'Showing {n} of {of}. Type to narrow the list.',
   'lib.onDevice': 'On this device',
   'lib.sameAs': 'Same as {name} on this device',
   'lib.sameAsHint': 'The same translation is already here, from another source.',
@@ -2360,4 +2359,5 @@ export default {
   'ws.fetch.relay': 'downloaded through the site',
   'ws.fetch.signin': 'needed sign-in',
   'ws.fetch.busy': 'too many at once',
+  'lib.moreLanguages': 'Show {n} more languages ({rows} translations)',
 };

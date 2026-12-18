@@ -1777,7 +1777,6 @@
     "lib.tryAgain": "Sin kik",
     "lib.listed": "Teikhiatna {n} kigual hi, {when} ciang dong.",
     "lib.webLimit": "Browser sungah website khat in web laimai khat a download ding nial thei hi; desktop app pen tua in khaktan lo hi.",
-    "lib.capped": "{of} sungah {n} kilak hi. A gual tawmsak dingin gelh in.",
     "lib.onDevice": "Hih set sungah",
     "lib.sameAs": "Hih set sunga {name} tawh kibang",
     "lib.sameAsHint": "Hih teikhiatna mah mun dang pan hih lai-ah om khinta hi.",
@@ -2335,6 +2334,7 @@
     "dl.busy": "{name}: hun tomno sungin download tam lua hi. Minute khat ngak inla, kik sin in.",
     "ws.fetch.relay": "website tungtawnin download",
     "ws.fetch.signin": "lut kul",
-    "ws.fetch.busy": "khatvei in tam lua"
+    "ws.fetch.busy": "khatvei in tam lua",
+    "lib.moreLanguages": "Pau {n} dang lak in ({rows} lehdohna)"
   }
 }

@@ -251,6 +251,13 @@ first.
 
 #### Reading
 
+- **Long source lists show everything**: eBible.org's 1,300 translations
+  were cut at the first 150 rows, which left most languages out and could
+  stop part-way through one. The list is now grouped first, the reader's own
+  languages on top, and drawn a batch of whole languages at a time, the next
+  as the reader scrolls near the end (or presses *Show more languages*).
+  Every language is reachable, and each heading counts all of its own. The
+  warning that eBible.org may refuse a web page is gone with the refusal.
 - **eBible.org on the web and the installed web app**: its translations now
   download in a browser too. eBible.org does not let a web page read its
   files, so the website fetches them on the page's behalf

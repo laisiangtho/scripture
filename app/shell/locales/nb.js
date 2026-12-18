@@ -1813,7 +1813,6 @@ export default {
   'lib.tryAgain': 'Prøv igjen',
   'lib.listed': '{n} oversettelse i listen, per {when}.|{n} oversettelser i listen, per {when}.',
   'lib.webLimit': 'I en nettleser kan et nettsted nekte en nettside å laste ned fra det; skrivebordsappen er ikke bundet av det.',
-  'lib.capped': 'Viser {n} av {of}. Skriv for å snevre inn listen.',
   'lib.onDevice': 'På denne enheten',
   'lib.sameAs': 'Samme som {name} på denne enheten',
   'lib.sameAsHint': 'Den samme oversettelsen er allerede her, fra en annen kilde.',
@@ -2372,4 +2371,5 @@ export default {
   'ws.fetch.relay': 'lastet ned via nettstedet',
   'ws.fetch.signin': 'krevde innlogging',
   'ws.fetch.busy': 'for mange på en gang',
+  'lib.moreLanguages': 'Vis {n} språk til ({rows} oversettelser)',
 };
