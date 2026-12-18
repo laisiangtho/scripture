@@ -2335,6 +2335,24 @@
     "ws.fetch.relay": "ဝဘ်ဆိုက်မှတစ်ဆင့် ဒေါင်းလုဒ်",
     "ws.fetch.signin": "ဝင်ရောက်ရန် လိုသည်",
     "ws.fetch.busy": "တစ်ပြိုင်နက် များလွန်း",
-    "lib.moreLanguages": "နောက်ထပ် ဘာသာစကား {n} ခု ပြပါ (ဘာသာပြန် {rows} ခု)"
+    "lib.moreLanguages": "နောက်ထပ် ဘာသာစကား {n} ခု ပြပါ (ဘာသာပြန် {rows} ခု)",
+    "lib.src.all": "အားလုံး",
+    "lib.allHint": "Lai Siangtho စာရင်း၊ getBible နှင့် eBible.org အားလုံး တစ်နေရာတည်း၊ နေရာများစွာတွင်ရှိသော ဘာသာပြန်ကို တစ်ကြိမ်သာ ပြသည်။",
+    "lib.filterAll": "ဘာသာပြန် သို့မဟုတ် ဘာသာစကား ရှာပါ",
+    "lib.alsoOn": "{names} တွင်လည်း ရှိသည်",
+    "lib.inLanguage": "{language} ဖြင့် {n}",
+    "lib.noneInLanguage": "{source} တွင် {language} ဖြင့် မရှိပါ။",
+    "lib.langs.label": "ဘာသာစကားများ",
+    "lib.langs.yours": "သင့်ဘာသာစကားများ",
+    "lib.langs.all": "ဘာသာစကား အားလုံး · {n}",
+    "lib.langs.byCount": "ဘာသာပြန် အရေအတွက်အလိုက် · {n}",
+    "lib.langs.matching": "ဘာသာစကားများ",
+    "lib.langs.none": "“{query}” ဟုခေါ်သော ဘာသာစကား မရှိပါ။",
+    "lib.langs.words": "စကားလုံးနှင့် ကိုက်ညီသော ဘာသာပြန်: {n}",
+    "lib.langs.keys": "↑ ↓ ရွှေ့ · Enter ရွေး · Esc ပိတ်",
+    "lib.langs.order": "ဘာသာစကား အစီအစဉ်",
+    "lib.langs.orderYours": "သင့်ဟာ၊ ပြီးနောက် A–Z",
+    "lib.langs.orderMost": "ဘာသာပြန် အများဆုံး",
+    "lib.langs.clear": "ဘာသာစကား ဖယ်ရှားရန်"
   }
 }

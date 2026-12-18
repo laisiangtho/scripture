@@ -1868,6 +1868,70 @@ label.set-row:hover { background: var(--bg-hover); }
 .lib-banner svg { width: 14px; height: 14px; }
 .lib-loading { margin: 2px 0 10px; font-size: var(--fs-ui-s); color: var(--text-faint); }
 .lib-more { display: flex; margin: 14px auto 6px; }
+
+/* All: where a row comes from, and the others that have it. */
+.lib-from { font-weight: 600; }
+.lib-from.is-catalog { background: var(--accent-fade); color: var(--accent-2); }
+.lib-from.is-getbible { background: color-mix(in srgb, var(--c-blue, #5aaaff) 16%, transparent); color: var(--c-blue, #5aaaff); }
+.lib-from.is-ebible { background: color-mix(in srgb, var(--c-orange, #f2a33c) 16%, transparent); color: var(--c-orange, #f2a33c); }
+.lib-also { font-size: var(--fs-ui-s); color: var(--text-faint); }
+.lib-loading.is-error { color: var(--text-muted); }
+.lib-loading svg { width: 13px; height: 13px; vertical-align: -2px; color: var(--c-orange); }
+.lib-lang-sum { margin: 0 0 4px; color: var(--text-muted); font-size: var(--fs-ui-s); }
+
+/* The filter: a picked language sits in it as a chip; pressing it opens
+   the languages under the band. */
+/* Translations: the field has the top row beside the pages, and the sources
+   a row of their own under it (not on a phone, which has its own layout). */
+body:not([data-phone]) .lib-bar[data-page="more"] { flex-wrap: wrap; row-gap: 6px; }
+body:not([data-phone]) .lib-bar[data-page="more"] .lib-seg { order: 0; }
+body:not([data-phone]) .lib-bar[data-page="more"] .lib-bar-sep { order: 1; }
+body:not([data-phone]) .lib-bar[data-page="more"] .lib-find { order: 2; flex: 1 1 320px; max-width: none; margin: 0 0 0 2px; }
+body:not([data-phone]) .lib-bar[data-page="more"] .spacer { display: none; }
+.lib-bar-break { display: none; }
+body:not([data-phone]) .lib-bar[data-page="more"] .lib-bar-break { display: block; order: 3; flex: 0 0 100%; height: 0; }
+body:not([data-phone]) .lib-bar[data-page="more"] .lib-srcs { order: 4; flex: 1 1 auto; flex-wrap: wrap; }
+body:not([data-phone]) .lib-bar[data-page="more"] .lib-readout { order: 5; }
+body:not([data-phone]) .lib-bar[data-page="more"] .lib-bar-acts { order: 6; }
+body:not([data-phone]) .lib-bar[data-page="more"].is-tight .lib-src .lib-src-t { display: inline; }
+body:not([data-phone]) .lib-bar[data-page="more"].is-tight .lib-src { width: auto; padding: 0 9px; }
+.lib-lang-slot { display: contents; }
+.lib-lang-chip {
+  display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto; max-width: 60%; height: 22px; padding: 0 2px 0 9px;
+  border-radius: 11px; background: var(--accent-fade); color: var(--accent-2); font-size: var(--fs-ui-s); font-weight: 600; white-space: nowrap;
+}
+.lib-lang-chip > span { overflow: hidden; text-overflow: ellipsis; }
+.lib-lang-x { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; color: inherit; }
+.lib-lang-x:hover { background: var(--accent-fade); }
+.field .lib-lang-x svg { width: 11px; height: 11px; color: inherit; }
+.lib-langs {
+  position: absolute; top: calc(100% + 4px); right: 10px; z-index: 30; width: min(760px, calc(100% - 20px));
+  display: flex; flex-direction: column; max-height: min(72vh, 600px);
+  border-radius: 12px; background: var(--bg-elevated, var(--bg-primary)); box-shadow: 0 0 0 1px var(--border-strong), 0 18px 50px rgba(0, 0, 0, .35);
+}
+.lib-langs[hidden] { display: none; }
+.lib-langs-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 8px 10px 10px; overscroll-behavior: contain; }
+.lib-langs-h { margin: 6px 6px 4px; font-size: 11px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); }
+.lib-langs-cols { columns: 200px; column-gap: 8px; }
+.lib-langs-cols.is-mine { margin-bottom: 8px; }
+.lib-langs-letter { display: block; padding: 8px 8px 2px; font-size: 11px; font-weight: 750; color: var(--accent-2); break-after: avoid; }
+.lib-lang {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 8px; border-radius: 6px;
+  color: var(--text-normal); font-size: var(--fs-ui-s); text-align: start; break-inside: avoid;
+}
+.lib-lang:hover, .lib-lang.is-hi { background: var(--bg-hover); }
+.lib-lang[aria-selected="true"] { color: var(--accent-2); }
+.lib-lang-t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
+.lib-lang-nat { color: var(--text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
+.lib-lang-bar { margin-inline-start: auto; height: 4px; border-radius: 2px; background: var(--accent); opacity: .55; flex: 0 0 auto; }
+.lib-lang-n { margin-inline-start: auto; font-size: 11.5px; font-weight: 600; color: var(--text-faint); font-variant-numeric: tabular-nums; flex: 0 0 auto; }
+.lib-lang-bar + .lib-lang-n { margin-inline-start: 6px; min-width: 22px; text-align: end; }
+.lib-langs-none { margin: 4px 8px 8px; color: var(--text-muted); font-size: var(--fs-ui-s); }
+.lib-langs-foot { display: flex; align-items: center; gap: 12px; padding: 7px 12px; border-top: var(--divider); font-size: 11.5px; color: var(--text-faint); }
+.lib-langs-order { display: flex; gap: 2px; margin-inline-start: auto; padding: 2px; border-radius: 8px; background: var(--base-10); }
+.lib-langs-o { height: 24px; padding: 0 10px; border-radius: 6px; font-size: 12px; font-weight: 550; color: var(--text-muted); }
+.lib-langs-o[aria-pressed="true"] { background: var(--bg-primary); color: var(--text-normal); box-shadow: 0 0 0 1px var(--border-strong); }
+
 .lib-web-note { display: flex; gap: 6px; align-items: flex-start; margin-top: 10px; font-size: var(--fs-ui-s); color: var(--c-orange); line-height: 1.5; }
 .lib-web-note svg, .lib-banner svg { width: 14px; height: 14px; flex: 0 0 auto; margin-top: 1px; }
 .lib-banner.is-warn { background: color-mix(in srgb, var(--c-orange) 12%, transparent); color: var(--c-orange); }

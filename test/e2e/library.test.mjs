@@ -24,11 +24,63 @@ test('the Library', options, async (t) => {
 
   await t.test('with nothing here, it opens on Translations', async () => {
     assert.equal(await tab('more').getAttribute('aria-selected'), 'true');
-    assert.equal(await src('catalog').getAttribute('aria-selected'), 'true');
+    assert.equal(await src('all').getAttribute('aria-selected'), 'true', 'every source together');
     await page.locator('[data-identify="kjv1611"] .library-actions .btn').click();
     await page.locator('[data-identify="kjv1611"] .badge-ok').waitFor({ timeout: 60000 });
     assert.match(await page.locator('[data-identify="kjv1611"] .badge-ok').innerText(), /On this device/);
     assert.equal(await page.locator('[data-identify="kjv1611"] .library-actions .btn').count(), 0, 'and it offers no second download');
+  });
+
+  await t.test('All: every source in one list, a translation two of them have listed once', async () => {
+    await page.locator('.library-item[data-identify="gb-web"]').waitFor();
+    await page.locator('.library-item[data-identify="eb-hebwlc"]').waitFor();
+    assert.equal(await page.locator('.library-item[data-identify="gb-kjv"]').count(), 0, 'getBible’s KJV is the catalog’s');
+    const kjv = page.locator('.library-item[data-identify="kjv1611"]');
+    assert.match(await kjv.locator('.lib-from').innerText(), /Lai Siangtho/);
+    assert.match(await kjv.locator('.lib-also').innerText(), /getBible/);
+    assert.match(await page.locator('.library-item[data-identify="eb-hebwlc"] .lib-from').innerText(), /eBible\.org/);
+    assert.equal(await page.locator('.library-group').first().getAttribute('data-lang'), 'en', 'the reader’s own language first');
+  });
+
+  await t.test('the field: languages under it, in either order, and one picked as a chip', async () => {
+    const field = page.locator('.lib-find input');
+    await field.click();
+    const panel = page.locator('.lib-langs');
+    await panel.waitFor();
+    assert.match(await panel.locator('.lib-langs-h').first().innerText(), /your languages/i);
+    assert.deepEqual(await panel.locator('.lib-lang').evaluateAll((els) => els.map((el) => el.dataset.key)), ['en', 'da', 'he', 'my'], 'yours, then A–Z');
+    await panel.locator('.lib-langs-o', { hasText: 'Most' }).click();
+    assert.equal(await panel.locator('.lib-lang').first().getAttribute('data-key'), 'en', 'most translations first');
+    assert.ok(await panel.locator('.lib-lang-bar').count() > 0);
+    await panel.locator('.lib-langs-o', { hasText: 'Yours' }).click();
+    assert.ok(await panel.isVisible(), 'the switch keeps the list open');
+
+    await field.fill('heb');
+    await page.waitForFunction(() => document.querySelectorAll('.lib-langs .lib-lang').length === 1);
+    assert.deepEqual(await panel.locator('.lib-lang').evaluateAll((els) => els.map((el) => el.dataset.key)), ['he']);
+    await page.keyboard.press('Enter');
+    await panel.waitFor({ state: 'hidden' });
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('.lib-find .lib-lang-chip').innerText(), 'Hebrew');
+    assert.deepEqual(await page.locator('.library-group').evaluateAll((els) => els.map((el) => el.dataset.lang)), ['he']);
+    // The language stays when the source changes.
+    await src('catalog').click();
+    await page.waitForTimeout(300);
+    assert.match(await page.locator('.library-body .empty-hint').innerText(), /nothing in Hebrew/);
+    await src('all').click();
+    await field.focus();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Backspace');
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('.lib-find .lib-lang-chip').count(), 0, 'Backspace in the empty field clears it');
+    assert.ok(await page.locator('.library-group').count() > 1);
+    // Arrow keys move through the list; a press outside closes it.
+    await page.keyboard.press('ArrowDown');
+    await panel.waitFor();
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await panel.locator('.lib-lang.is-hi').getAttribute('data-key'), 'en');
+    await page.locator('.library-body').click({ position: { x: 5, y: 5 } });
+    await panel.waitFor({ state: 'hidden' });
   });
 
   await t.test('the home lists only what is here', async () => {

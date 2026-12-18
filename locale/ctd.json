@@ -2335,6 +2335,24 @@
     "ws.fetch.relay": "website tungtawnin download",
     "ws.fetch.signin": "lut kul",
     "ws.fetch.busy": "khatvei in tam lua",
-    "lib.moreLanguages": "Pau {n} dang lak in ({rows} lehdohna)"
+    "lib.moreLanguages": "Pau {n} dang lak in ({rows} lehdohna)",
+    "lib.src.all": "A vekpi",
+    "lib.allHint": "Lai Siangtho catalog, getBible le eBible.org khawm hi; mun tampi ah a om teikhiatna khat vei bek lak hi.",
+    "lib.filterAll": "Teikhiatna ahih kei leh pau zong in",
+    "lib.alsoOn": "{names} ah zong om",
+    "lib.inLanguage": "{language} in {n}",
+    "lib.noneInLanguage": "{source} ah {language} in a om bangmah om lo hi.",
+    "lib.langs.label": "Pau te",
+    "lib.langs.yours": "Na pau te",
+    "lib.langs.all": "Pau khempeuh · {n}",
+    "lib.langs.byCount": "Teikhiatna tamna bangin · {n}",
+    "lib.langs.matching": "Pau te",
+    "lib.langs.none": "“{query}” kici pau om lo hi.",
+    "lib.langs.words": "Kammal tawh kituak teikhiatna: {n}",
+    "lib.langs.keys": "↑ ↓ in khin · Enter in teel · Esc in khak",
+    "lib.langs.order": "Pau te koihna",
+    "lib.langs.orderYours": "Na pau, tua khit A–Z",
+    "lib.langs.orderMost": "Teikhiatna tam pen",
+    "lib.langs.clear": "Pau phiat"
   }
 }

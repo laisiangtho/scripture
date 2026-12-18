@@ -251,6 +251,20 @@ first.
 
 #### Reading
 
+- **Library › Translations: every source in one list, and languages from
+  the field.** *All* (now the first source, and where the page opens) lists
+  the Lai Siangtho catalog, getBible and eBible.org together by language,
+  the reader's own first; a translation more than one has is listed once,
+  from the catalog before getBible before eBible.org, tagged with its source
+  and naming the others. Pressing the filter opens the languages under it
+  (over the keyboard on a phone), each with how many translations it has,
+  in either order: the reader's own then A–Z, or most translations first, a
+  switch at its foot that is remembered. Typing narrows languages and
+  translations together; Enter or a press picks a language, which stays in
+  the field as a chip (× or Backspace clears it) and across a change of
+  source. Arrow keys move through the list; Esc or a press elsewhere closes
+  it. eBible.org's list now keeps each language's own name (עברית beside
+  Hebrew) for the next time it is read.
 - **Library: *Get more* is now *Translations*** (Oversettelser, Teikhiatna
   te, ဘာသာပြန်များ).
 - **Imported cross-references in the translation's own numerals**: under a

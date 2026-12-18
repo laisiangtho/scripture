@@ -4,16 +4,16 @@
       "code": "ctd",
       "name": "Zolai",
       "english": "Zolai (Tedim)",
-      "version": "ca8354c62bb4",
-      "strings": 2331,
+      "version": "5d998005740c",
+      "strings": 2349,
       "review": true
     },
     {
       "code": "my",
       "name": "မြန်မာ",
       "english": "Burmese",
-      "version": "f361216cb037",
-      "strings": 2331,
+      "version": "fc1b12e191ea",
+      "strings": 2349,
       "review": true
     }
   ]

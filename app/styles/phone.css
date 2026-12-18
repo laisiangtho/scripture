@@ -1765,3 +1765,19 @@ html[data-theme="dark"] .ph-bk-seg button[aria-selected="true"] { background: co
 .ph-book.is-reading > .ph-row .ph-bk-n { color: var(--accent-2); }
 .ph-bk-books .ph-chapters { padding-left: 46px; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 7px; }
 .ph-bk-books .ph-chapters button { border-radius: 11px; font-size: 14px; }
+
+/* Library › Translations: the languages over the keyboard, from just under
+   the field (--lib-langs-top, library.js) to the keyboard's top. */
+body[data-phone] .lib-langs {
+  position: fixed; left: 0; right: 0; width: auto; top: var(--lib-langs-top, 160px); bottom: var(--ph-kb, 0px); z-index: 60;
+  max-height: none; border-radius: 16px 16px 0 0; box-shadow: 0 -10px 40px rgba(0, 0, 0, .35);
+}
+body[data-phone] .lib-langs-cols { columns: auto; }
+body[data-phone] .lib-lang { height: 46px; padding: 0 12px; font-size: 16px; border-radius: 0; border-bottom: .5px solid var(--border); }
+body[data-phone] .lib-lang-nat { font-size: 14px; }
+body[data-phone] .lib-lang-n { font-size: 13px; }
+body[data-phone] .lib-langs-letter { padding: 12px 12px 4px; font-size: 12px; }
+body[data-phone] .lib-langs-keys { display: none; }
+body[data-phone] .lib-langs-foot { padding: 8px 12px max(8px, env(safe-area-inset-bottom)); }
+body[data-phone] .lib-bar .lib-find:has(.lib-lang-chip) input::placeholder { color: transparent; }
+body[data-phone] .lib-lang-chip { height: 28px; font-size: 14px; padding-inline-start: 11px; }
