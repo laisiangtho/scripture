@@ -352,6 +352,13 @@ first.
 
 #### Phones
 
+- **The head's buttons are plain at rest.** Away from the reading, Back and
+  a page's own buttons (Library's + and refresh, More's Settings, a group's
+  search) are just their icons while the page is at its top; the round
+  backing fades in (0.2 s) once the page runs under them, and goes again at
+  the top. The reading, a canvas and a group's conversation always have
+  something under their head, so theirs keep it.
+
 - **Swiping back in Groups shows where it goes**: the conversation under its
   info or reading, the list under a conversation or Find, drawn as the
   finger takes the page, as a list is under a page from More; a page's large

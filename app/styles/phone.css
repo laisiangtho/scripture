@@ -81,6 +81,15 @@ body[data-phone].ph-scrolled .ph-nav .ph-glass {
   box-shadow: 0 .5px 0 rgba(10, 8, 20, .05), 0 4px 16px rgba(10, 8, 20, .14);
 }
 html[data-theme="dark"] body[data-phone].ph-scrolled .ph-nav .ph-glass { box-shadow: 0 0 0 .5px rgba(255, 255, 255, .06), 0 6px 18px rgba(0, 0, 0, .45); }
+/* Away from the reading, the head's buttons (Back included) are plain while
+   the page is at rest: an icon on the page's own ground needs no shape. Once
+   the page runs under them the round backing fades in, so a button over text
+   still reads as one. The reading, a canvas and a conversation always have
+   something under their head, so theirs keep the backing. */
+body[data-phone] .ph-nav .ph-glass { transition: background-color .2s ease, border-color .2s ease, box-shadow .2s ease; }
+body[data-phone]:not([data-phone-view="read"]):not(.ph-canvas):not(.ph-fixed-title):not(.ph-scrolled) .ph-nav .ph-glass {
+  background-color: transparent; border-color: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+}
 .ph-group { display: inline-flex; align-items: center; padding: 0 2px; justify-self: start; }
 body[data-phone] .ph-nav > :nth-child(2) { justify-self: center; max-width: 100%; min-width: 0; }
 .ph-group:last-child { justify-self: end; }

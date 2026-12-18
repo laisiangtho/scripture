@@ -52,6 +52,26 @@ test('one head on every phone page', options, async (t) => {
     }
   });
 
+  await t.test('away from the reading, the head\'s buttons are plain at rest and backed once scrolled under', async () => {
+    const backing = () => page.evaluate(() => [...document.querySelectorAll('.ph-nav .ph-glass')]
+      .map((el) => getComputedStyle(el).backgroundColor));
+    const clear = (colours) => colours.every((c) => c === 'rgba(0, 0, 0, 0)' || c === 'transparent');
+    // More: its Settings button at the top, over a list long enough to scroll.
+    await tab('more').tap();
+    await page.waitForFunction(() => document.body.dataset.phoneView === 'list');
+    await page.waitForTimeout(500);
+    assert.ok(await page.locator('.ph-nav .ph-trail-btn').first().isVisible(), 'its button is there');
+    assert.ok(clear(await backing()), `plain at rest (${await backing()})`);
+    await page.locator('.ph-screen').evaluate((el) => { el.scrollTop = 300; el.dispatchEvent(new Event('scroll')); });
+    await page.waitForFunction(() => document.body.classList.contains('ph-scrolled'));
+    await page.waitForTimeout(350);
+    assert.ok(!clear(await backing()), 'a backing once the page runs under them');
+    await page.locator('.ph-screen').evaluate((el) => { el.scrollTop = 0; el.dispatchEvent(new Event('scroll')); });
+    await page.waitForFunction(() => !document.body.classList.contains('ph-scrolled'));
+    await page.waitForTimeout(350);
+    assert.ok(clear(await backing()), 'plain again at the top');
+  });
+
   await t.test('every page from Study and More: Back in one place, the title in the middle', async () => {
     for (const list of ['study', 'more']) {
       await tab(list).tap();
