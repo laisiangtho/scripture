@@ -296,7 +296,7 @@ export default {
     registry.command({
       id: 'card.studio',
       title: L('doc.cards'),
-      icon: 'card',
+      icon: 'frame',
       opens: 'cards',
       run: () => shell.openDoc('cards'),
     });

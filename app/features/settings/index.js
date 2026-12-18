@@ -105,7 +105,7 @@ export default {
 
     // Settings' actions take no arguments; a click's event is not one of them.
     const guard = (fn) => shell.guard(() => fn());
-    registry.command({ id: 'settings.export', title: L('cmd.exportSettings'), icon: 'download', run: guard(exportSettings) });
+    registry.command({ id: 'settings.export', title: L('cmd.exportSettings'), icon: 'share', run: guard(exportSettings) });
     registry.command({ id: 'settings.import', title: L('cmd.importSettings'), icon: 'enter', run: guard(importSettings) });
 
     registry.command({ id: 'settings.open', title: L('doc.settings'), icon: 'settings', ribbon: true, opens: 'settings', run: () => ctx.shell.openDoc('settings') });

@@ -251,6 +251,29 @@ first.
 
 #### Reading
 
+- **A right-click menu wherever a passage is named.** A cross-reference, a
+  link in a note or the Reference pane, a bookmark, a search result and a
+  chapter in the Books pane all open one menu: *Open*, *Open in a new tab*,
+  *Read it here*, *Copy reference*, *Copy link* (shell/passagemenu.js; an
+  element names its passage with `data-passage`). A Library row offers what
+  its buttons and its ⋯ menu do (*Read* first, *Remove* last; *Make available
+  offline* or *Get* for one not here; a study set's *Get again*, *Source
+  page* and *Remove*). The keyboard's menu key and Shift+F10 open the same
+  menus under the focused element, with the focus in them; Shift with a
+  press, or a press in a selection, keeps the browser's own menu.
+- **Every command its own icon and a name that says what it does.** Icons
+  shared by unrelated commands are now each their own: checking translations
+  for updates (refresh), checking for a new version (up), exports (share),
+  source mode (code), Strong's numbers, the interlinear line (lines),
+  shortcuts (key), theme (moon), projects (briefcase), a pane as a tab, the
+  card studio (frame), adding a passage to a project (marker), the tour
+  (play), welcome (sun), the quick switcher (target), the Links pane
+  (anchor), synchronised scrolling, version and build (clock), Study data
+  (folder). Only commands that mean one thing still share one: the three
+  imports, the two exports, and a feature with its own pane. Names read out
+  of context now say what they act on: *Close tab*, *Detach tab*, *Text and
+  layout*, *Mark this chapter read*, *Add from a file*, *Version and build*.
+  A browser test keeps both true.
 - **Library rows: each translation as a small book.** The filled square
   with a short name read as a button. It is now a book: the short name on a
   cover in the translation's own colour (one of eight muted ones, the same

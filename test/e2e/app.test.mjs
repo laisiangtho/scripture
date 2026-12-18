@@ -1490,7 +1490,7 @@ test('the app in a browser', options, async (t) => {
     ].join('\n');
 
     const chooser = page.waitForEvent('filechooser');
-    await page.locator('.lib-act[title="Add your own"]').click();
+    await page.locator('.lib-act[title="Add from a file"]').click();
     await (await chooser).setFiles({ name: 'philemon.usfm', mimeType: 'text/plain', buffer: Buffer.from(usfm) });
     await page.waitForSelector('.fd', { timeout: 10000 });
 
@@ -1921,7 +1921,7 @@ test('the app in a browser', options, async (t) => {
     });
 
     const chooser = page.waitForEvent('filechooser');
-    await page.locator('.lib-act[title="Add your own"]').click();
+    await page.locator('.lib-act[title="Add from a file"]').click();
     await (await chooser).setFiles({
       name: 'engkjvcpb_usfx.zip', mimeType: 'application/zip', buffer: Buffer.from(bundle),
     });

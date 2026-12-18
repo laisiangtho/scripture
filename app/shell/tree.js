@@ -17,6 +17,7 @@ import { createLookup, parsePassageQuery, passageOf } from '../core/lookup.js';
 import { h } from './dom.js';
 import { icon } from './icons.js';
 import { L } from './i18n.js';
+import { passageAttr } from './passagemenu.js';
 
 const KEY = 'books';
 
@@ -154,6 +155,7 @@ export function createTree(ctx, { onOpen }) {
         return h('button', {
           class: `ch-chip${isCurrent && chapter === currentChapter ? ' is-active' : ''}`,
           title: label, 'aria-label': label, lang: names.lang(),
+          dataset: { passage: passageAttr({ book: b.id, chapter }) },
           onclick: () => onOpen(b.id, chapter),
         },
           h('span', { class: 'cc-n' }, names.number(chapter)),

@@ -18,6 +18,7 @@ import { createTree } from './tree.js';
 import { createReadingPanel, applyReading } from './readingpanel.js';
 import { createVerseBar } from './versebar.js';
 import { createVerseMenu } from './versemenu.js';
+import { createPassageMenu } from './passagemenu.js';
 import { createPhone } from './phone.js';
 import { createWorkspace } from './workspace.js';
 import { fill, formatBytes, h } from './dom.js';
@@ -190,6 +191,7 @@ export function createShell(root, ctx) {
     workspace = createWorkspace(ctx, chrome);
     verseBar = createVerseBar(ctx);
     createVerseMenu(ctx);
+    createPassageMenu(() => shell);
     readingPanel = createReadingPanel(ctx);
     navPop = createNavPop(ctx, {
       bookName: (id) => workspace.bookName(id),
@@ -276,26 +278,27 @@ export function createShell(root, ctx) {
     const command = (id, title, run, extra = {}) => registry.command({ id, title, run, ...extra });
 
     command('shell.palette', L('cmd.palette'), openPalette, { keys: 'Mod+p', icon: 'cmd' });
-    command('shell.switcher', L('cmd.switcher'), () => openSwitcher(), { keys: 'Mod+o', icon: 'book-open' });
+    command('shell.switcher', L('cmd.switcher'), () => openSwitcher(), { keys: 'Mod+o', icon: 'target' });
     command('passage.next-chapter', L('cmd.next'), () => workspace.step(1), { keys: 'Mod+ArrowRight', icon: 'arrow-right', needsChapter: true });
     command('passage.prev-chapter', L('cmd.prev'), () => workspace.step(-1), { keys: 'Mod+ArrowLeft', icon: 'arrow-left', needsChapter: true });
     command('reading.add-pane', L('cmd.parallel'), () => workspace.addPane(), { icon: 'add-pane', needsChapter: true });
     command('reading.translation', L('cmd.translation'), () => openTranslationPicker(0), { icon: 'swap', needsChapter: true });
     command('reading.copy', L('cmd.copyRef'), copyPassage, { icon: 'copy', needsChapter: true });
     command('reading.layout', L('cmd.layout'), cycleLayout, { icon: 'lay-para', needsChapter: true });
-    command('reading.sync', L('cmd.sync'), () => toggleFlag('syncScroll', L('cmd.sync')), { icon: 'sync', state: () => ctx.state.get().syncScroll });
+    command('reading.sync', L('cmd.sync'), () => toggleFlag('syncScroll', L('cmd.sync')), { icon: 'sync-scroll', state: () => ctx.state.get().syncScroll });
     command('shell.theme', L('cmd.theme'), cycleTheme, {
+      icon: 'moon',
       menu: () => THEME_CYCLE.map((t) => ({ id: t, title: L(`val.${t}`), icon: THEME_ICON[t] ?? 'monitor', active: ctx.state.get().theme === t, run: () => setTheme(t) })),
     });
-    command('shell.about', L('cmd.about'), showAbout, { icon: 'info', opens: 'about' });
+    command('shell.about', L('cmd.about'), showAbout, { icon: 'clock', opens: 'about' });
     command('shell.left', L('side.left'), () => chrome.toggleSide('left'), { keys: 'Mod+b', icon: 'panel-l', state: () => ctx.state.get().leftSidebar });
     command('shell.right', L('side.right'), () => chrome.toggleSide('right'), { icon: 'panel-r', state: () => ctx.state.get().rightSidebar });
     command('shell.ribbon', L('cmd.ribbon'), () => toggleFlag('ribbon', L('cmd.ribbon')), { icon: 'rail', state: () => ctx.state.get().ribbon });
     command('shell.statusbar', L('cmd.statusBar'), () => toggleFlag('statusBar', L('cmd.statusBar')), { icon: 'min', state: () => ctx.state.get().statusBar });
     command('reading.panel', L('cmd.reading'), () => readingPanel.toggle(document.querySelector('.statusbar .sb-reading') ?? document.body), { icon: 'type' });
-    command('reading.mode', L('cmd.mode'), toggleMode, { keys: 'Mod+e', icon: 'edit', needsChapter: true, state: () => ctx.state.get().mode === 'source' });
-    command('reading.strongs', L('cmd.strongs'), toggleStrongs, { icon: 'tag', needsChapter: true, state: () => ctx.state.get().strongsMode === 'numbers' });
-    command('reading.interlinear', L('cmd.interlinear'), toggleInterlinear, { icon: 'study', needsChapter: true, state: () => ctx.state.get().interlinear });
+    command('reading.mode', L('cmd.mode'), toggleMode, { keys: 'Mod+e', icon: 'code', needsChapter: true, state: () => ctx.state.get().mode === 'source' });
+    command('reading.strongs', L('cmd.strongs'), toggleStrongs, { icon: 'strongs', needsChapter: true, state: () => ctx.state.get().strongsMode === 'numbers' });
+    command('reading.interlinear', L('cmd.interlinear'), toggleInterlinear, { icon: 'lines', needsChapter: true, state: () => ctx.state.get().interlinear });
     command('reading.headings', L('cmd.headings'), () => toggleShown('headings', 'cmd.headings'), { icon: 'heading', needsChapter: true, state: () => ctx.state.get().headings });
     command('reading.xrefs', L('cmd.xrefs'), () => toggleShown('xrefs', 'cmd.xrefs'), { icon: 'link', needsChapter: true, state: () => ctx.state.get().xrefs });
     command('tab.detach', L('cmd.detach'), () => { const tab = workspace.activeTab; if (tab) workspace.detach(tab.id); }, { icon: 'restore' });
@@ -362,7 +365,7 @@ export function createShell(root, ctx) {
     ctx.registry.command({
       id: 'pane.tab',
       title: L('cmd.paneToTab'),
-      icon: 'files',
+      icon: 'maxsq',
       run: () => modal.open({
         placeholder: L('ph.paneToTab'),
         items: ctx.registry.panes().map((pane) => ({ id: pane.id, title: pane.title, icon: pane.icon })),

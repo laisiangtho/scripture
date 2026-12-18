@@ -134,7 +134,7 @@ try {
   ids.forEach((id, i) => { if (TOGGLE.test(id)) toggles.add(i); });
   const SKIP_IDS = /^(tab\.close|app\.install|settings\.import|projects\.import|library\.import|tab\.detach)$/;
   const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
-  const skip = /^(Close|Install on this device|Import settings|Import a project…|Add your own|Detach)$/;
+  const skip = /^(Close tab|Install on this device|Import settings|Import a project…|Add from a file|Detach tab)$/;
   for (const title of titles) {
     if (skip.test(title) || SKIP_IDS.test(ids[titles.indexOf(title)]) || (only && !only.test(title))) continue;
     await reset();

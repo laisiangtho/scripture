@@ -13,6 +13,7 @@ import { classify, otherEdition, readMetadata } from '../../core/formats/pack.js
 import { aboutText, lossOf, optionsFor, WRITERS } from '../../core/formats/write.js';
 import { twoLetter } from '../../core/langcode.js';
 import { normalName, onDevice } from '../../core/sources.js';
+import { fromKeyboard, pointOf } from '../../shell/passagemenu.js';
 import { createSources } from '../../services/sources.js';
 import { pickFile, saveText } from '../../services/transfer.js';
 import { gzipText, makeDeflatedZip, openZip } from '../../services/zip.js';
@@ -823,7 +824,7 @@ export default {
       ctx.shell.openDoc('library');
     });
 
-    registry.command({ id: 'library.check', title: L('cmd.checkUpdates'), icon: 'download', run: check });
+    registry.command({ id: 'library.check', title: L('cmd.checkUpdates'), icon: 'sync', run: check });
     registry.command({
       id: 'library.import',
       title: L('imp.cmd'),
@@ -846,7 +847,7 @@ export default {
         ];
       },
     });
-    registry.command({ id: 'library.study', title: L('sd.cmd'), icon: 'library', run: () => showStudy() });
+    registry.command({ id: 'library.study', title: L('sd.cmd'), icon: 'dir', run: () => showStudy() });
 
     registry.doc({
       id: 'library',
@@ -887,6 +888,8 @@ export default {
         let drawn = { key: '', rows: LIST_STEP };
         /** @type {IntersectionObserver | null} */
         let moreWatch = null;
+        /** What each row drawn stands for, by its element: for the menu a secondary press opens. */
+        const drawnRows = new WeakMap();
         /** A source's list once read, by id: { rows, fetchedAt } or { error }. */
         const lists = new Map();
 
@@ -956,6 +959,42 @@ export default {
 
         const section = h('section', { class: 'doc library' }, bar, studio);
         el.replaceChildren(section);
+
+        // A secondary press on a row: what its buttons and menu offer, at the pointer.
+        section.addEventListener('contextmenu', (event) => {
+          if (event.shiftKey) return;
+          const li = event.target instanceof Element ? event.target.closest('.library-item') : null;
+          const what = li ? drawnRows.get(li) : null;
+          if (!what) return;
+          event.preventDefault();
+          const at = pointOf(event, li);
+          const read = (identify) => ({
+            id: 'read', title: L('lib.read'), icon: 'book-open',
+            run: () => { shell.workspace.setPaneTranslation(0, identify); const { book, chapter } = state.get(); shell.openChapter(book, chapter); },
+          });
+          if (what.kind === 'study') {
+            if (what.set) { studyMenu(li, what.src, what.set, at); return; }
+            openMenu(li, [
+              { kind: 'head', title: what.src.name },
+              { id: 'get', title: L('sd.get'), icon: 'download', run: () => getStudy(what.src) },
+              { id: 'page', title: L('sd.page'), icon: 'link', run: () => openPage(what.src.page) },
+            ], { at, label: what.src.name });
+            return;
+          }
+          const { row } = what;
+          if (what.kind === 'translation' && row.held) {
+            rowMenu(li, row, { at, focus: fromKeyboard(event), lead: [read(row.identify), { kind: 'sep' }] });
+            return;
+          }
+          const name = row.entry?.name ?? row.name ?? row.identify;
+          openMenu(li, [
+            { kind: 'head', title: name },
+            what.kind === 'translation'
+              ? { id: 'get', title: L('lib.install'), icon: 'download', run: () => act(row.identify, 'install') }
+              : what.exact ? read(row.identify) : { id: 'get', title: L('lib.get'), icon: 'download', run: () => installFrom(row) },
+            row.page ? { id: 'page', title: L('sd.page'), icon: 'link', run: () => openPage(row.page) } : null,
+          ].filter(Boolean), { at, label: name });
+        });
 
         const remember = () => records.save(KEY, { source, langOrder }).catch(() => { /* a remembered choice is not worth a toast */ });
         const go = (next) => {
@@ -1283,7 +1322,7 @@ export default {
           const info = row.held.info ?? {};
           const busy = progress.get(row.identify);
           const origin = row.state === 'local' ? formatName(row.held?.source) : null;
-          return h('li', { class: `library-item state-${row.state}`, dataset: { identify: row.identify } },
+          return rowOf({ kind: 'translation', row }, h('li', { class: `library-item state-${row.state}`, dataset: { identify: row.identify } },
             mark(info.shortname || row.identify, row.identify),
             h('div', { class: 'library-meta' },
               h('strong', {}, row.entry ? `${row.entry.shortname} · ${row.entry.name}` : ownTitle(row)),
@@ -1310,7 +1349,12 @@ export default {
                   dataset: { place: `menu:${row.identify}` },
                   onclick: (e) => rowMenu(e.currentTarget, row),
                 }, icon('more')),
-              ]));
+              ])));
+        }
+
+        function rowOf(what, el) {
+          drawnRows.set(el, what);
+          return el;
         }
 
         /**
@@ -1458,7 +1502,7 @@ export default {
           const busy = src ? progress.get(`study:${src.id}`) : null;
           const name = set?.name ?? src.name;
           const credit = set ? [set.source, set.licence].filter(Boolean).join(' · ') : '';
-          return h('li', {
+          return rowOf({ kind: 'study', src, set }, h('li', {
             class: `library-item sd-row${set ? ' state-installed sd-item' : ' sd-source'}`,
             dataset: { ...(set ? { study: set.id } : {}), ...(src ? { source: src.id } : {}) },
           },
@@ -1478,10 +1522,10 @@ export default {
               }, icon('more'))
               : h('button', {
                 class: 'btn primary', dataset: { get: src.id, short: L('lib.get') }, onclick: () => getStudy(src),
-              }, icon('download'), h('span', { class: 'btn-t' }, L('sd.get')))));
+              }, icon('download'), h('span', { class: 'btn-t' }, L('sd.get'))))));
         }
 
-        function studyMenu(anchor, src, set) {
+        function studyMenu(anchor, src, set, at = null) {
           openMenu(anchor, [
             src ? { id: 'again', title: L('sd.getAgain'), icon: 'sync', run: () => getStudy(src) } : null,
             src ? { id: 'page', title: L('sd.page'), icon: 'link', run: () => openPage(src.page) } : null,
@@ -1495,7 +1539,7 @@ export default {
                 shell.notify(L('sd.removed', { name: set.name }), 'ok');
               },
             },
-          ].filter(Boolean));
+          ].filter(Boolean), at ? { at, label: set.name } : {});
         }
 
         function openPage(url) {
@@ -1744,7 +1788,7 @@ export default {
           const e = row.entry;
           const busy = progress.get(row.identify);
           const here = Boolean(row.held);
-          return h('li', { class: `library-item state-${row.state}`, dataset: { identify: row.identify } },
+          return rowOf({ kind: 'translation', row }, h('li', { class: `library-item state-${row.state}`, dataset: { identify: row.identify } },
             mark(e.shortname, row.identify),
             h('div', { class: 'library-meta' },
               h('strong', {}, `${e.shortname} · ${e.name}`),
@@ -1762,13 +1806,13 @@ export default {
                 ? h('button', { class: 'btn soft', dataset: { place: `install:${row.identify}`, short: L('lib.get') }, onclick: () => act(row.identify, 'install') }, icon('download'), h('span', { class: 'btn-t' }, L('lib.install')))
                 : row.state === 'update'
                   ? h('button', { class: 'btn soft', dataset: { place: `install:${row.identify}`, short: L('lib.update') }, onclick: () => act(row.identify, 'install') }, icon('sync'), h('span', { class: 'btn-t' }, L('lib.update')))
-                  : h('button', { class: 'lib-act', title: L('lib.more'), 'aria-label': L('lib.more'), 'aria-haspopup': 'menu', onclick: (ev) => rowMenu(ev.currentTarget, row) }, icon('more'))));
+                  : h('button', { class: 'lib-act', title: L('lib.more'), 'aria-label': L('lib.more'), 'aria-haspopup': 'menu', onclick: (ev) => rowMenu(ev.currentTarget, row) }, icon('more')))));
         }
 
         function sourceItem(row, heldRows, it = null) {
           const found = onDevice(row, heldRows);
           const busy = progress.get(row.identify);
-          return h('li', { class: `library-item src-item${found.exact ? ' state-installed' : ''}`, dataset: { identify: row.identify } },
+          return rowOf({ kind: 'source', row, exact: found.exact }, h('li', { class: `library-item src-item${found.exact ? ' state-installed' : ''}`, dataset: { identify: row.identify } },
             mark(row.shortname, row.identify),
             h('div', { class: 'library-meta' },
               h('strong', {}, row.name),
@@ -1780,7 +1824,7 @@ export default {
               ? h('span', { class: 'muted' }, busy)
               : found.exact
                 ? null
-                : h('button', { class: 'btn soft', dataset: { short: L('lib.get') }, onclick: () => installFrom(row) }, icon('download'), h('span', { class: 'btn-t' }, L('lib.get')))));
+                : h('button', { class: 'btn soft', dataset: { short: L('lib.get') }, onclick: () => installFrom(row) }, icon('download'), h('span', { class: 'btn-t' }, L('lib.get'))))));
         }
 
         function paintUrl() {
@@ -1896,13 +1940,15 @@ export default {
     });
 
     /** Everything that can be done to one translation that is on this device. */
-    function rowMenu(anchor, row) {
+    /** A translation's menu; `lead` goes first (Read, from a secondary press), `at` places it at the pointer. */
+    function rowMenu(anchor, row, { lead = [], at = null, focus = false } = {}) {
       const name = row.entry?.name ?? row.held?.info?.name ?? row.identify;
       openMenu(anchor, [
+        ...lead,
         {
           id: 'export',
           title: L('exp.cmd'),
-          icon: 'download',
+          icon: 'share',
           run: () => exportTranslation(row.identify).catch((err) => shell.notify(err.message, 'error')),
         },
         {
@@ -1935,7 +1981,7 @@ export default {
           icon: 'trash',
           run: () => act(row.identify, 'remove'),
         },
-      ]);
+      ], at ? { at, focus, label: name } : {});
     }
   },
 };
