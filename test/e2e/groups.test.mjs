@@ -465,14 +465,18 @@ test('reading groups on a phone: a tab of their own, one part at a time', { skip
   await page.locator('.grc-input').fill('Good morning');
   await page.locator('.grc-send').tap();
   await page.locator('.grc-msg.is-mine:not(.is-sending)', { hasText: 'Good morning' }).waitFor();
-  // Writing, the box stands at the top and keeps the keyboard after Send, for the next.
+  // Writing keeps the keyboard after Send, for the next; the box sits on the
+  // keyboard, as the phone reports it (shell/phone.js: --ph-kb), the newest above it.
   assert.ok(await page.evaluate(() => document.querySelector('.grc-conv').classList.contains('is-writing')), 'still writing after Send');
+  await page.evaluate(() => { document.body.style.setProperty('--ph-kb', '320px'); document.body.classList.add('ph-kb-up'); });
+  await page.waitForTimeout(400);
   const writer = await page.locator('.grc-box').boundingBox();
   const msgs = await page.locator('.grc-msgs').boundingBox();
-  assert.ok(writer.y < msgs.y, 'the box over the conversation, where no keyboard covers it');
+  assert.ok(writer.y > msgs.y, 'the box under the conversation');
+  assert.ok(Math.abs(writer.y + writer.height - (844 - 320)) <= 4, `on the keyboard (${Math.round(writer.y + writer.height)})`);
   await shot(page, 'groups-phone-writing');
   // The keyboard put away: the box goes back to the foot, the day's reading comes back.
-  await page.evaluate(() => document.activeElement.blur());
+  await page.evaluate(() => { document.activeElement.blur(); document.body.style.setProperty('--ph-kb', '0px'); document.body.classList.remove('ph-kb-up'); });
   await page.waitForFunction(() => !document.querySelector('.grc-conv').classList.contains('is-writing'));
   await shot(page, 'groups-phone');
   await page.locator('.grc-reading .btn.primary').tap();

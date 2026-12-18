@@ -1672,7 +1672,8 @@ body[data-phone][data-phone-view="groups"] .grc-veil { top: var(--ph-top); }
 body[data-phone][data-phone-view="groups"].grc-in .ph-tabs { transform: translateY(calc(100% + 40px)); opacity: 0; pointer-events: none; }
 /* With the keyboard up, the group stands above it, its head in sight and its
    conversation scrolling in what is left (--ph-kb, --ph-vv-top: phone.js). */
-body[data-phone][data-phone-view="groups"] .doc-full.groups { top: var(--ph-vv-top, 0px); bottom: var(--ph-kb, 0px); }
+/* Its height is what top and bottom leave (a full page's own 100% would keep it under the keyboard). */
+body[data-phone][data-phone-view="groups"] .doc-full.groups { top: var(--ph-vv-top, 0px); bottom: var(--ph-kb, 0px); height: auto; min-height: 0; }
 body[data-phone][data-phone-view="groups"].ph-kb-up .grc > :is(.grc-conv, .grc-side) { padding-bottom: 0; }
 /* A dialog as the phone's sheet: the sheet's head holds its title and Done,
    so the box's own heading and Cancel step aside; what it does stays. */
@@ -1685,15 +1686,20 @@ body[data-phone][data-phone-view="groups"].ph-kb-up .grc > :is(.grc-conv, .grc-s
 body[data-phone][data-phone-view="groups"].grc-in #app::after { display: none; }
 /* A conversation's name in the bar from the start: the page runs under it. */
 body[data-phone][data-phone-view="groups"].ph-fixed-title #app::before { opacity: 1; height: var(--ph-fade-full); }
-/* Writing, on a phone (features/groups setWriting): the box goes to the top,
-   under the bar, where no keyboard covers it, and the newest messages run
-   under it; the day's reading steps aside for the room. */
-body[data-phone] .grc > .grc-conv.is-writing { display: flex; flex-direction: column; }
+/* Writing, on a phone (features/groups setWriting): the box stays at the
+   foot, on the keyboard; the day's reading steps aside for the room. */
 body[data-phone] .grc-conv.is-writing > :is(.grc-top, .gr-paused) { display: none; }
-body[data-phone] .grc-conv.is-writing > .grc-box { order: -1; padding: 6px 12px 8px; }
-body[data-phone] .grc-conv.is-writing > .grc-msgs { order: 0; }
 body[data-phone] .grc-box .grc-input { font-size: 17px; max-height: 32vh; }
-/* What scrolls in a group fades out at its top and foot rather than being cut. */
+/* What scrolls in a group fades out at its top and foot rather than being cut;
+   the list runs out under the tab bar the way every tab's page does. */
+body[data-phone][data-phone-view="groups"] .grc.is-narrow > .grc-list .grc-rows {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--ph-bottom) - 96px), transparent calc(100% - var(--ph-bottom) - 8px));
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--ph-bottom) - 96px), transparent calc(100% - var(--ph-bottom) - 8px));
+}
+body[data-phone][data-phone-view="groups"] .grc :is(.grc-info, .grc-find, .grc-passage) {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
 body[data-phone] .grc-msgs {
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 14px), transparent 100%);
   mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 14px), transparent 100%);

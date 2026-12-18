@@ -2014,11 +2014,19 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     // --ph-kb: how much of the foot the keyboard covers; --ph-vv-top: how far
     // the system has scrolled the page up to show what is typed in (iOS),
     // so a page that fills the screen can keep its head in sight.
+    // Chromium on Android resizes the page itself (interactive-widget in the
+    // viewport tag), and the keyboard then covers nothing of it. WebKit does
+    // not: there the page stays the screen's height and only what is visible
+    // shrinks, so it is measured here. iOS 26 leaves the page panned after
+    // the keyboard has gone (visualViewport.offsetTop not back to 0): with no
+    // keyboard, nothing is taken to be panned, and the page is put back.
     const kb = () => {
       const covered = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
-      body.style.setProperty('--ph-kb', `${covered}px`);
-      body.style.setProperty('--ph-vv-top', `${Math.max(0, Math.round(vv.offsetTop))}px`);
-      body.classList.toggle('ph-kb-up', covered > 80);
+      const up = covered > 80;
+      body.style.setProperty('--ph-kb', `${up ? covered : 0}px`);
+      body.style.setProperty('--ph-vv-top', `${up ? Math.max(0, Math.round(vv.offsetTop)) : 0}px`);
+      body.classList.toggle('ph-kb-up', up);
+      if (!up && window.scrollY) window.scrollTo(0, 0);
     };
     vv.addEventListener('resize', kb);
     vv.addEventListener('scroll', kb);

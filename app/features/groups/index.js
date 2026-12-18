@@ -235,28 +235,35 @@ export default {
     }
 
     /**
-     * Writing, on a phone: the box goes to the top, under the bar, as
-     * Search's field does when it is taken, where no keyboard can cover it
-     * however the system reports the keyboard; it stays one line that grows
-     * with the words, and the newest messages are under it. It ends when the
-     * box lets go of the keyboard (a moment later, so a press that brought it
-     * back is not lost), not on a press of + or Send, which keep it.
+     * Writing, on a phone, as a messaging app has it: the box stays at the
+     * foot, right on the keyboard (the page is fitted to what the keyboard
+     * leaves: shell/phone.js), one line that grows with the words, with the
+     * newest messages just above it and the day's reading put away for the
+     * room. It ends when the box lets go of the keyboard (a moment later, so a
+     * press that brought it back is not lost), not on a press of + or Send,
+     * which keep it.
      */
     let writing = false;
     let letGo = 0;
+    const toNewest = () => {
+      const msgs = convEl.querySelector('.grc-msgs');
+      if (msgs) requestAnimationFrame(() => { msgs.scrollTop = msgs.scrollHeight; });
+    };
     function setWriting(on) {
       clearTimeout(letGo);
       if (writing === on) return;
       writing = on;
       convEl.classList.toggle('is-writing', on);
       phoneHead();
+      const vv = window.visualViewport;
       if (on) {
         const input = convEl.querySelector('.grc-input');
         input?.focus({ preventScroll: true });
-        // The newest stays in sight as the room above the box shrinks.
-        const msgs = convEl.querySelector('.grc-msgs');
-        requestAnimationFrame(() => { if (msgs) msgs.scrollTop = msgs.scrollHeight; });
-      }
+        toNewest();
+        // The keyboard comes up after the box is taken: the newest stays in
+        // sight as the room above the box shrinks.
+        vv?.addEventListener('resize', toNewest);
+      } else vv?.removeEventListener('resize', toNewest);
     }
 
     /** What the reading beside the chat is called, for the phone's bar. */
