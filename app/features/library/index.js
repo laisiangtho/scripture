@@ -1284,7 +1284,7 @@ export default {
           const busy = progress.get(row.identify);
           const origin = row.state === 'local' ? formatName(row.held?.source) : null;
           return h('li', { class: `library-item state-${row.state}`, dataset: { identify: row.identify } },
-            mark(info.shortname || row.identify),
+            mark(info.shortname || row.identify, row.identify),
             h('div', { class: 'library-meta' },
               h('strong', {}, row.entry ? `${row.entry.shortname} · ${row.entry.name}` : ownTitle(row)),
               h('span', { class: 'muted' }, [info.language?.text, row.held ? held(row.held) : null].filter(Boolean).join(' · ')),
@@ -1369,10 +1369,19 @@ export default {
           }, icon('alert'), L('lib.faults'));
         }
 
-        /** A translation's short name, as a small square: the eye finds a row by it. */
-        function mark(text) {
+        /**
+         * A translation as a small book: its short name on the cover, a spine
+         * down the left. Solid once it is on this device, an outline until
+         * then; the one being read carries the red ribbon, as the app's own
+         * mark does. Its colour is its own (from its identifier), the same
+         * wherever it is listed. It is a picture, not a button.
+         */
+        function mark(text, key = text) {
           const letters = [...String(text).replace(/[^\p{L}\p{N}]/gu, '')].slice(0, 3).join('') || '·';
-          return h('span', { class: 'lib-mark', 'aria-hidden': 'true' }, letters);
+          const hue = [...String(key)].reduce((n, c) => (n * 31 + c.codePointAt(0)) % 9973, 7) % 8;
+          const reading = key === state.get().translation;
+          return h('span', { class: `lib-mark lib-book${reading ? ' is-reading' : ''}`, dataset: { hue: String(hue) }, 'aria-hidden': 'true' },
+            h('span', { class: 'lib-book-t' }, letters));
         }
 
         /** Rows by language, the reader's own languages first. */
@@ -1736,7 +1745,7 @@ export default {
           const busy = progress.get(row.identify);
           const here = Boolean(row.held);
           return h('li', { class: `library-item state-${row.state}`, dataset: { identify: row.identify } },
-            mark(e.shortname),
+            mark(e.shortname, row.identify),
             h('div', { class: 'library-meta' },
               h('strong', {}, `${e.shortname} · ${e.name}`),
               h('span', { class: 'muted' }, [e.year, e.publisher].filter(Boolean).join(' · ')),
@@ -1760,7 +1769,7 @@ export default {
           const found = onDevice(row, heldRows);
           const busy = progress.get(row.identify);
           return h('li', { class: `library-item src-item${found.exact ? ' state-installed' : ''}`, dataset: { identify: row.identify } },
-            mark(row.shortname),
+            mark(row.shortname, row.identify),
             h('div', { class: 'library-meta' },
               h('strong', {}, row.name),
               h('span', { class: 'muted' }, [row.shortname, row.language.code, row.year, row.license].filter(Boolean).join(' · ')),

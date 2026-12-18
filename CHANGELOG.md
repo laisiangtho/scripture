@@ -251,6 +251,12 @@ first.
 
 #### Reading
 
+- **Library rows: each translation as a small book.** The filled square
+  with a short name read as a button. It is now a book: the short name on a
+  cover in the translation's own colour (one of eight muted ones, the same
+  wherever it is listed), a spine down the left and the page edges on the
+  right once it is on this device, an outline until then, and the red ribbon
+  of the app's mark on the one being read. It takes no hover and no pointer.
 - **Study data: one row for each set, and Nave's at last.** The Study page
   listed a set twice once it was here (what it holds, then the publisher's
   edition again with *Get again*), each offer behind a download mark that did
