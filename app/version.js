@@ -6,5 +6,5 @@
  * one counter for every target that never starts again.
  */
 
-export const VERSION = '26.12.18.241';
-export const BUILT_AT = '2026-12-18T09:20:33.974Z';
+export const VERSION = '26.12.18.242';
+export const BUILT_AT = '2026-12-18T10:02:37.044Z';
