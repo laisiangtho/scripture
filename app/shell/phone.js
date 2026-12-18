@@ -350,8 +350,9 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
    */
   const TOP_BUTTONS = {
     search: () => [{ icon: 'book-open', label: L('mob.books'), run: () => openPicker() }],
-    library: () => [command('library.import', 'plus'), command('library.check', 'download')],
-    more: () => [command('settings.open', 'settings')],
+    library: () => [command('library.import', 'plus'), command('library.check', 'refresh')],
+    // Opened from the list as its row would open it, so Back comes back to More.
+    more: () => (registry.getDoc('settings') ? [{ icon: 'settings', label: registry.getDoc('settings').title, run: () => openFrom('more', () => workspace.openDoc('settings')) }] : []),
   };
   function command(id, glyph) {
     const found = registry.commands().find((c) => c.id === id);

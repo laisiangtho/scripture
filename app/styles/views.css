@@ -3105,6 +3105,21 @@ body[data-phone]:not([data-phone-view="groups"]) .grc-list-head .grc-bar-title, 
 .grc-today-head h2 { margin: 4px 0 10px; font-size: 28px; letter-spacing: -.01em; }
 .grc-today-sum { display: inline-flex; align-items: center; gap: 10px; color: var(--text-muted); font-size: 14px; }
 .grc-ring { width: 18px; height: 18px; border-radius: 50%; background: conic-gradient(var(--accent) calc(var(--done) * 1turn), color-mix(in srgb, var(--text-faint) 35%, transparent) 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px)); }
+.grc-today-sec { max-width: 640px; margin: 0 auto 26px; }
+.grc-today-sec h3 { margin: 0 0 10px; font: 650 12px var(--font-ui); letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.grc-today-sec.is-none p { margin: 0; color: var(--text-muted); line-height: 1.55; }
+.grc-today-list { list-style: none; margin: 0; padding: 0; border-radius: 16px; background: var(--bg-primary); box-shadow: 0 1px 2px rgba(10, 8, 20, .05), 0 2px 12px rgba(10, 8, 20, .05); overflow: hidden; }
+.grc-today-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.grc-today-row + .grc-today-row { border-top: 1px solid var(--border); }
+.grc-today-row .grc-day-mark { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--accent-fade); color: var(--accent-2); }
+.grc-today-row.is-read .grc-day-mark { background: color-mix(in srgb, var(--c-green, #2e9d55) 16%, transparent); color: var(--c-green, #2e9d55); }
+.grc-today-row .grc-day-mark svg { width: 17px; height: 17px; }
+.grc-today-what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.grc-today-what b { font-size: 16px; }
+.grc-today-what small { color: var(--text-muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grc-today-pins { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 12px; }
+.grc-today-pin { margin: 0; padding: 12px 14px 12px 16px; border-radius: 14px; background: var(--bg-primary); box-shadow: 0 1px 2px rgba(10, 8, 20, .05); }
+.grc-today-pin:hover { background: var(--bg-hover); }
 .grc-today-cards { max-width: 760px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; align-items: start; }
 .grc-day-card { display: flex; flex-direction: column; border-radius: 16px; background: var(--bg-secondary); box-shadow: inset 0 0 0 1px var(--border); overflow: hidden; }
 .grc-day-head { display: flex; align-items: center; gap: 12px; padding: 14px 14px 10px; text-align: start; color: var(--text-normal); }

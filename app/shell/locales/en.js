@@ -2351,5 +2351,8 @@ export default {
   'nt.kind.invited': 'I am invited to a group',
   'ws.sortBy': 'Sort by {col}',
   'mob.testaments': 'Testaments',
-  'gr.writeTo': 'Write to {name}',
+  'gr.toReadToday': 'To read today',
+  'gr.heldUp': 'Held up in your groups',
+  'gr.nothingToday': 'Nothing to read today',
+  'gr.nothingTodayNote': 'None of your groups has a reading for today. Choose a group to talk, or give one a plan.',
 };

@@ -235,19 +235,23 @@ export default {
     }
 
     /**
-     * Writing, on a phone: the box takes the screen above the keyboard, a
-     * page of its own (the bar: Back, "Write to …", Send), as Search does
-     * when its field is taken. It ends with Back or once sent, not when the
-     * keyboard goes, so a press on Send is never taken from under the finger.
+     * Writing, on a phone, as a messaging app has it: the box stays one line
+     * at the foot, over the keyboard, and grows with what is written; the
+     * conversation stays in sight above it, with the day's reading put away
+     * while the keyboard is up to give it the room.
      */
     let writing = false;
     function setWriting(on) {
       if (writing === on) return;
       writing = on;
       convEl.classList.toggle('is-writing', on);
-      phoneHead();
-      if (!on) convEl.querySelector('.grc-input')?.blur();
-      else convEl.querySelector('.grc-input')?.focus({ preventScroll: true });
+      if (on) {
+        const input = convEl.querySelector('.grc-input');
+        input?.focus({ preventScroll: true });
+        // The newest stays in sight as the room above the box shrinks.
+        const msgs = convEl.querySelector('.grc-msgs');
+        requestAnimationFrame(() => { if (msgs) msgs.scrollTop = msgs.scrollHeight; });
+      }
     }
 
     /** What the reading beside the chat is called, for the phone's bar. */
@@ -283,11 +287,6 @@ export default {
         shell.phone.head({ title: open.group.name, back: () => toggleSide('info'), scroller: find('.grc-info') });
       } else if (show === 'side' && open) {
         shell.phone.head({ title: sideTitle?.title ?? L('gr.read'), sub: sideTitle?.sub ?? '', back: () => toggleSide(side), scroller: find('.grc-passage') });
-      } else if (open && writing) {
-        shell.phone.head({
-          title: L('gr.writeTo', { name: open.group.name }), small: true, back: () => setWriting(false),
-          trail: [{ icon: 'arrow-up', label: L('gr.send'), run: () => convEl.querySelector('.grc-box')?.requestSubmit() }],
-        });
       } else if (open) {
         const g = open.group;
         // A conversation opens at its newest: once it is longer than the
@@ -503,29 +502,36 @@ export default {
     function drawToday() {
       const days = mine.map((g) => {
         const at = g.plan ? planDay(g.plan, category, today()) : null;
-        return { g, passage: at && !at.rest && !at.before && at.keys.length ? passageOf(at) : null, rest: Boolean(at?.rest) };
+        return { g, passage: at && !at.rest && !at.before && at.keys.length ? passageOf(at) : null };
       });
       const due = days.filter((d) => d.passage);
       const done = due.filter((d) => d.g.read).length;
-      const cards = days.map(({ g, passage, rest }) => {
-        const pin = g.pin;
-        return h('article', { class: `grc-day-card${g.read ? ' is-read' : ''}`, dataset: { group: g.id } },
-          h('button', { type: 'button', class: 'grc-day-head', onclick: () => openGroup(g.id) },
-            mark(g.name),
-            h('span', { class: 'grc-day-name' }, h('b', {}, g.name),
-              h('small', {}, g.unread ? L('gr.nUnread', { n: g.unread }) : g.last ? `${g.last.mine ? L('gr.you') : g.last.name ?? L('gr.someone')}: ${g.last.body}` : L('gr.noMessages'))),
-            g.unread ? h('span', { class: 'grc-unread' }, g.unread > 99 ? '99+' : String(g.unread)) : null),
-          pin ? h('button', { type: 'button', class: `grc-day-pin${pin.kind === 'verse' ? ' is-verse' : ''}`, onclick: () => openGroup(g.id) },
-            pin.kind === 'verse'
-              ? [h('q', { dir: 'auto' }, pin.verse.quote), h('small', {}, shell.workspace.refLabel(pin.verse.book, pin.verse.chapter, pin.verse.verse, pin.verse.to ?? null))]
-              : [h('span', { dir: 'auto' }, pin.body), h('small', {}, pin.by?.name ?? L('gr.someone'))]) : null,
-          h('div', { class: 'grc-day-read' },
-            h('span', { class: 'grc-day-mark' }, icon(g.read ? 'check' : rest ? 'sun' : 'book')),
-            h('span', { class: 'grc-day-passage' }, passage ?? (rest ? L('gr.restDay') : g.plan ? L('gr.planDone') : L('gr.noPlanShort'))),
-            passage ? h('button', {
-              type: 'button', class: `btn small${g.read ? '' : ' primary'}`,
-              onclick: async () => { await openGroup(g.id, { quiet: true }); openReading(today()); },
-            }, g.read ? L('gr.readAgain') : L('gr.read')) : null));
+      // Beside the list, what the list cannot show: the day's passages, each
+      // once however many groups read it, and the verses groups are holding
+      // up. The groups themselves (their last word, what is unread) are the
+      // list's, and are not said twice.
+      const passages = new Map();
+      for (const d of due) {
+        const had = passages.get(d.passage) ?? { passage: d.passage, groups: [] };
+        had.groups.push(d.g);
+        passages.set(d.passage, had);
+      }
+      const rows = [...passages.values()].map(({ passage, groups }) => {
+        const read = groups.every((g) => g.read);
+        const next = groups.find((g) => !g.read) ?? groups[0];
+        return h('li', { class: `grc-today-row${read ? ' is-read' : ''}` },
+          h('span', { class: 'grc-day-mark' }, icon(read ? 'check' : 'book')),
+          h('span', { class: 'grc-today-what' }, h('b', {}, passage), h('small', {}, groups.map((g) => g.name).join(' · '))),
+          h('button', {
+            type: 'button', class: `btn small${read ? '' : ' primary'}`,
+            onclick: async () => { await openGroup(next.id, { quiet: true }); openReading(today()); },
+          }, read ? L('gr.readAgain') : L('gr.read')));
+      });
+      const pins = mine.filter((g) => g.pin?.kind === 'verse').map((g) => {
+        const v = g.pin.verse;
+        return h('button', { type: 'button', class: 'grc-day-pin is-verse grc-today-pin', onclick: () => openGroup(g.id) },
+          h('q', { dir: 'auto' }, v.quote),
+          h('small', {}, `${shell.workspace.refLabel(v.book, v.chapter, v.verse, v.to ?? null)} · ${g.name}`));
       });
       fill(convEl, h('div', { class: 'grc-today' },
         h('header', { class: 'grc-today-head' },
@@ -534,7 +540,10 @@ export default {
           due.length ? h('div', { class: 'grc-today-sum' },
             ring(done / due.length),
             h('span', {}, done === due.length ? L('gr.allReadToday') : L('gr.nOfReadToday', { n: done, of: due.length }))) : null),
-        h('div', { class: 'grc-today-cards' }, cards)));
+        rows.length
+          ? h('section', { class: 'grc-today-sec' }, h('h3', {}, L('gr.toReadToday')), h('ul', { class: 'grc-today-list' }, rows))
+          : h('section', { class: 'grc-today-sec is-none' }, h('h3', {}, L('gr.nothingToday')), h('p', {}, L('gr.nothingTodayNote'))),
+        pins.length ? h('section', { class: 'grc-today-sec' }, h('h3', {}, L('gr.heldUp')), h('div', { class: 'grc-today-pins' }, pins)) : null));
     }
 
     function mark(name, size = '') {
@@ -568,7 +577,8 @@ export default {
       drawList();
       markSeen();
       poller = setInterval(() => { if (!document.hidden) poll(); }, POLL_MS);
-      if (!quiet) convEl.querySelector('.grc-input')?.focus({ preventScroll: true });
+      // Ready to write on a desktop; on a phone that would be the keyboard up unasked.
+      if (!quiet && !shell.phone?.on) convEl.querySelector('.grc-input')?.focus({ preventScroll: true });
     }
 
     /** What came since the last message held, added at the foot. */
@@ -1023,7 +1033,7 @@ export default {
       plus.addEventListener('click', () => {
         const items = [
           { id: 'pick', title: L('gr.attachPassage'), icon: 'book', run: () => pickReading({ title: L('gr.attachPassage'), done: (r) => attachReading(r) }) },
-          { id: 'prayer', title: L('gr.askPrayer'), icon: 'heart', run: () => { asking = { private: false, nameless: false }; replyTo = null; drawExtra(); if (shell.phone?.on && narrow) setWriting(true); else input.focus(); } },
+          { id: 'prayer', title: L('gr.askPrayer'), icon: 'heart', run: () => { asking = { private: false, nameless: false }; replyTo = null; drawExtra(); if (shell.phone?.on) setWriting(true); else input.focus(); } },
         ];
         const t = todayReading();
         if (t?.reading) items.unshift({ id: 'today', title: L('gr.attachToday', { passage: readingLabel(t.reading) }), icon: 'book-open', run: () => attachReading(t.reading) });
@@ -1033,9 +1043,9 @@ export default {
       const form = h('form', { class: 'grc-box' }, extra, h('div', { class: 'grc-box-row' }, plus, input, sendButton));
       const grow = () => { input.style.height = 'auto'; input.style.height = `${Math.min(input.scrollHeight, 160)}px`; };
       input.addEventListener('input', grow);
-      // On a phone, the box taken by the finger is a page of its own
-      // (setWriting); focus given by the app (a group opened) is not.
-      input.addEventListener('pointerdown', () => { if (shell.phone?.on && narrow) setWriting(true); });
+      // On a phone, writing while the box has the keyboard (setWriting).
+      input.addEventListener('focus', () => { if (shell.phone?.on) setWriting(true); });
+      input.addEventListener('blur', () => setWriting(false));
       input.addEventListener('keydown', (e) => {
         // Enter sends on a keyboard; a phone's Enter is a new line, and its button sends.
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !document.body.dataset.phone) { e.preventDefault(); form.requestSubmit(); }
@@ -1061,7 +1071,6 @@ export default {
         list.scrollTo({ top: list.scrollHeight, behavior: 'smooth' });
         input.value = ''; grow();
         replyTo = null; attached = null; asking = null; drawExtra();
-        setWriting(false);
         if (!await attempt(() => api.write(open.id, data))) { pending.remove(); input.value = text; grow(); return; }
         await poll();
         loadList();
@@ -1099,7 +1108,7 @@ export default {
       asking = null;
       drawExtra();
       // Replying is writing: on a phone, its page.
-      if (shell.phone?.on && narrow) setWriting(true);
+      if (shell.phone?.on) setWriting(true);
       else convEl.querySelector('.grc-input')?.focus();
     }
 

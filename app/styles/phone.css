@@ -1639,9 +1639,31 @@ body[data-phone][data-phone-view="groups"] .grc.is-narrow .grc-passage { padding
 body[data-phone][data-phone-view="groups"] .grc.is-narrow > .grc-conv { padding-top: calc(var(--grc-room) + 22px); transition: padding-top .3s cubic-bezier(.2, .8, .2, 1); }
 body[data-phone][data-phone-view="groups"].ph-fixed-title .grc.is-narrow > .grc-conv { padding-top: calc(var(--ph-top) + 38px + 10px); }
 /* On its side a phone shows the list and a group side by side, each with its
-   own head, under the row the tab bar stands in. */
-body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) { padding-top: calc(var(--ph-top) + var(--ph-bar-h, 38px) + 6px); }
+   own head. The tab bar stands over the list's top, so the list starts under
+   it; the group starts at the very top, beside it, and keeps its height for
+   the conversation: its name, the day's reading and Info share one row, the
+   reading folded to a line. */
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) { padding-top: 0; }
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > .grc-list { padding-top: calc(var(--ph-top) + var(--ph-bar-h, 38px) + 6px); }
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > :is(.grc-conv, .grc-side) { padding-top: var(--ph-top); }
 body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > :is(.grc-list, .grc-conv, .grc-side) { padding-bottom: var(--ph-bottom); }
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > .grc-conv:has(> .grc-head) {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+/* The row is the name and the day's reading: the line under the name and the
+   verse held up (the info and a phone held upright have both) step aside. */
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > .grc-conv > .grc-head .grc-who small,
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > .grc-conv > .grc-top > .grc-pin { display: none; }
+/* Each column has its own head here: the shared fade at the top is not over them. */
+body[data-phone][data-phone-view="groups"]:has(.grc:not(.is-narrow)) #app::before { display: none; }
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > .grc-conv > .grc-head { grid-column: 1; grid-row: 1; min-height: var(--ph-bar-h, 44px); }
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > .grc-conv > .grc-top { grid-column: 2; grid-row: 1; flex-direction: row; align-items: center; gap: 8px; padding: 4px 10px 4px 0; }
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > .grc-conv > .grc-top > * { flex: 1 1 0; min-width: 0; margin: 0; }
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > .grc-conv > .gr-paused { grid-column: 1 / -1; grid-row: 2; }
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > .grc-conv > .grc-msgs { grid-column: 1 / -1; grid-row: 3; }
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > .grc-conv > .grc-box { grid-column: 1 / -1; grid-row: 4; }
+/* With the keyboard up the row stays; the reading steps aside for the room. */
+body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > .grc-conv.is-writing > .grc-head { grid-column: 1 / -1; }
 body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) .grc-bar { background: none; border-bottom: 0; }
 body[data-phone][data-phone-view="groups"] .grc:not(.is-narrow) > .grc-list { border-inline-end: 1px solid var(--border); }
 body[data-phone][data-phone-view="groups"] .grc > .grc-list { padding-bottom: calc(var(--ph-bottom) + 84px); }
@@ -1663,16 +1685,10 @@ body[data-phone][data-phone-view="groups"].ph-kb-up .grc > :is(.grc-conv, .grc-s
 body[data-phone][data-phone-view="groups"].grc-in #app::after { display: none; }
 /* A conversation's name in the bar from the start: the page runs under it. */
 body[data-phone][data-phone-view="groups"].ph-fixed-title #app::before { opacity: 1; height: var(--ph-fade-full); }
-/* Writing, on a phone: the box is the page, above the keyboard; the bar has
-   Back and Send (features/groups setWriting). What is answered, quoted or
-   asked for stays over the words. */
-body[data-phone] .grc-conv.is-writing > :not(.grc-box) { display: none; }
-body[data-phone] .grc-conv.is-writing > .grc-box { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 4px 12px 10px; }
-body[data-phone] .grc-conv.is-writing .grc-box-row { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: auto 1fr; grid-template-rows: minmax(0, 1fr) auto; align-items: stretch; border-radius: 20px; }
-body[data-phone] .grc-conv.is-writing .grc-box .grc-input { grid-column: 1 / -1; grid-row: 1; align-self: stretch; height: 100% !important; max-height: none; padding: 12px 14px; font-size: var(--fs-text, 18px); line-height: 1.5; }
-body[data-phone] .grc-conv.is-writing .grc-plus { align-self: end; }
-body[data-phone] .grc-conv.is-writing .grc-plus { grid-row: 2; grid-column: 1; margin: 2px; }
-body[data-phone] .grc-conv.is-writing .grc-send { display: none; }
+/* Writing, on a phone (features/groups setWriting): the box stays at the foot
+   and grows with the words; the day's reading steps aside for the room. */
+body[data-phone] .grc-conv.is-writing > :is(.grc-top, .gr-paused) { display: none; }
+body[data-phone] .grc-box .grc-input { font-size: 17px; max-height: 40vh; }
 /* The group's name is the title: the info shows its mark and what it is under it, not the name again. */
 body[data-phone][data-phone-view="groups"] .grc-info-top > b { display: none; }
 /* Messages at the reading's size (Settings → Reading). */

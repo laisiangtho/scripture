@@ -284,14 +284,21 @@ first.
   Search opens the Books, Library adds a file and checks for updates, More
   opens Settings; their titles stand under the bar's row, at the same
   height as every page's.
-- **Writing in a group is a page of its own**: tap the box and it takes the
-  screen above the keyboard, with Back and Send in the bar; replying and
-  asking for prayer open it too. The box is one rounded container holding
-  +, the words and Send, with no line over it; messages are softer
-  bubbles with a light shadow.
-- **Groups on a phone on its side**: the list and the group side by side,
-  each with its own head under the tab bar's row, and the day's reading
-  folded so the conversation has room.
+- **Writing in a group, as a messaging app has it**: the box is one rounded
+  container holding +, the words and Send, with no line over it; one line
+  that grows with what is written, over the keyboard, with the conversation
+  still in sight and the day's reading put away while the keyboard is up.
+  A group opened on a phone no longer brings the keyboard up by itself.
+  Messages are softer bubbles with a light shadow.
+- **Groups on a phone on its side**: the list and the group side by side;
+  the group starts at the very top, beside the tab bar, with its name, Info
+  and the day's reading in one row, and the rest of the height for the
+  conversation.
+- **Today, beside the list of groups**, no longer repeats the groups: it has
+  the day's passages, each once with the groups that read it and a Read
+  button, and the verses the groups are holding up.
+- Library's bar: check for updates has the refresh arrows; More's Settings
+  button opens Settings.
 - **One head on every page**: the large title in the middle, as big as a
   tab's, rising into the bar as the page scrolls and settling whole or in
   the bar when let go; nothing behind the bar at rest, a glass fade once

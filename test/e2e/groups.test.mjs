@@ -192,11 +192,12 @@ test('reading groups: start, invite, join, read and talk', { skip: !(await avail
     // A dot on the ribbon: a message waits.
     await page.locator('.rib[data-command="groups"].has-dot').waitFor();
     await page.locator('.rib[data-command="groups"]').click();
-    // No group open: today across them.
-    const card = page.locator('.grc-today .grc-day-card', { hasText: 'Family' });
-    await card.waitFor();
-    assert.match(await card.innerText(), /1 new message/);
-    assert.match(await card.locator('.grc-day-read').innerText(), /Psalm 1/);
+    // No group open: the day's passages (each once, with the groups that read
+    // it), not the groups again; what is unread is the list's.
+    const due = page.locator('.grc-today .grc-today-row', { hasText: 'Psalm 1' });
+    await due.waitFor();
+    assert.match(await due.innerText(), /Family/);
+    assert.equal(await page.locator('.grc-today').getByText('1 new message').count(), 0, 'not said twice');
     assert.match(await page.locator('.grc-today-sum').innerText(), /0 of 1 read today/);
     await shot(page, 'groups-today');
     const row = page.locator('.grc-row', { hasText: 'Family' });

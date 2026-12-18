@@ -2363,5 +2363,8 @@ export default {
   'nt.kind.invited': 'Jeg blir invitert til en gruppe',
   'ws.sortBy': 'Sorter etter {col}',
   'mob.testaments': 'Testamenter',
-  'gr.writeTo': 'Skriv til {name}',
+  'gr.toReadToday': 'Å lese i dag',
+  'gr.heldUp': 'Løftet fram i gruppene dine',
+  'gr.nothingToday': 'Ingenting å lese i dag',
+  'gr.nothingTodayNote': 'Ingen av gruppene dine har en lesning i dag. Velg en gruppe for å snakke, eller gi en av dem en plan.',
 };

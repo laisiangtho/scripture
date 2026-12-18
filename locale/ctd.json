@@ -2327,6 +2327,9 @@
     "nt.kind.invited": "Group khat ah hong sap hi",
     "ws.sortBy": "{col} in khen",
     "mob.testaments": "Thukhun te",
-    "gr.writeTo": "{name} tung ah gelh"
+    "gr.toReadToday": "Tuni a sim ding",
+    "gr.heldUp": "Na pawlte-ah a kilangsak",
+    "gr.nothingToday": "Tuni a sim ding om lo",
+    "gr.nothingTodayNote": "Na pawlte-ah tuni a sim ding om lo hi. Kiho ding pawl khat teel in, ahih kei leh pawl khat sim ding guan in."
   }
 }
