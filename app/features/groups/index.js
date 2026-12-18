@@ -146,6 +146,20 @@ export default {
         shell.openDoc('groups');
         if (page) goWanted();
       },
+      /** An invite link opened into the app (/g/{code}, shell.openLink): the group, to join or not. */
+      takeInvite(code) {
+        if (!INVITE_CODE.test(code)) return;
+        invite = code;
+        shell.openDoc('groups');
+        if (page) start();
+      },
+      /** An emailed invite opened into the app (/gi/{token}). */
+      takeLinkInvite(token) {
+        if (!/^[A-Za-z0-9_-]{24,64}$/.test(token)) return;
+        linkInvite = token;
+        shell.openDoc('groups');
+        if (page) start();
+      },
     };
 
     async function goWanted() {
@@ -1492,7 +1506,7 @@ export default {
     function inviteCard() {
       const g = open.group;
       const live = g.invite && g.invite.until * 1000 > Date.now() ? g.invite : null;
-      const link = live ? `${inviteBase()}/?g=${live.code}` : null;
+      const link = live ? `${inviteBase()}/g/${live.code}` : null;
       const make = h('button', { type: 'button', class: 'btn small' }, icon('link'), link ? L('gr.newLink') : L('gr.makeLink'));
       make.addEventListener('click', async () => {
         if (link && !await shell.confirm({ title: L('gr.newLinkTitle'), body: L('gr.newLinkBody'), confirm: L('gr.newLink') })) return;

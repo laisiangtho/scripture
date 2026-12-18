@@ -10,6 +10,7 @@
 
 mod commands;
 mod legacy;
+mod links;
 mod policy;
 #[cfg(desktop)]
 mod update;
@@ -127,7 +128,9 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_deep_link::init())
         .setup(|app| {
+            links::manage(app.handle());
             #[cfg(desktop)]
             update::manage(app.handle());
             main_window(app)?;
@@ -147,6 +150,7 @@ fn handlers<R: Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Syn
         commands::fetch_bytes,
         commands::site_request,
         commands::exit_app,
+        links::take_links,
         update::check_update,
         update::install_update,
     ]
@@ -161,6 +165,7 @@ fn handlers<R: Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Syn
         commands::fetch_bytes,
         commands::site_request,
         commands::exit_app,
+        links::take_links,
         legacy::legacy_list,
         legacy::legacy_read,
     ]

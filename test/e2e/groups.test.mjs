@@ -110,7 +110,7 @@ test('reading groups: start, invite, join, read and talk', { skip: !(await avail
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.locator('.grc-invite .btn', { hasText: 'Share' }).click();
     const shared = await page.evaluate(() => navigator.clipboard.readText());
-    assert.match(shared, new RegExp(`Join Family on Lai Siangtho: open the link, or enter the code ${shown} in Groups\\.\\n.+/\\?g=${code}$`));
+    assert.match(shared, new RegExp(`Join Family on Lai Siangtho: open the link, or enter the code ${shown} in Groups\\.\\n.+/g/${code}$`));
     await page.locator('.grc-invite .btn', { hasText: 'QR code' }).click();
     const qr = page.locator('.grc-dialog.grc-qr');
     await qr.locator('.grc-qr-art svg').waitFor();

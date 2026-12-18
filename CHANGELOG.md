@@ -251,6 +251,21 @@ first.
 
 #### Reading
 
+- **Links into the app (docs/deep-links.md).** A passage has a readable
+  address: `/john/3/16`, `/john/3/16-18`, `/1-samuel/17`, read back from any
+  of the canon's abbreviations, the book's number or `3:16` too
+  (shared/passagepath.js). The website answers it with the app's page opened
+  on the passage, titled and previewed as the passage ("John 3:16 · Lai
+  Siangtho") in a message or a post. *Copy link* gives that address. Group
+  invites are `/g/{code}` and emailed ones `/gi/{token}`. The apps open
+  these links themselves (tauri-plugin-deep-link): Android App Links and iOS
+  Universal Links for laisiangtho.com and beta, the site publishing what each
+  system asks for, and `laisiangtho://john/3/16` everywhere, a link that
+  starts a second copy on the desktop going to the window already open. One
+  router (shell.openLink) takes every kind of link wherever it comes from.
+  Android needs the signing certificate's fingerprint and iOS the Associated
+  Domains capability before phones trust the association; until then the
+  links open the website.
 - **A right-click menu wherever a passage is named.** A cross-reference, a
   link in a note or the Reference pane, a bookmark, a search result and a
   chapter in the Books pane all open one menu: *Open*, *Open in a new tab*,

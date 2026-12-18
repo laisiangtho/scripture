@@ -9,6 +9,7 @@
     "allow-save-file",
     "allow-open-external",
     "allow-fetch-bytes",
-    "allow-site-request"
+    "allow-site-request",
+    "allow-take-links"
   ]
 }

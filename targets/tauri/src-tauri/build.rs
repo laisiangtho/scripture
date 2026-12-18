@@ -34,6 +34,7 @@ fn main() {
             "fetch_bytes",
             "site_request",
             "exit_app",
+            "take_links",
             "check_update",
             "install_update",
             "legacy_list",

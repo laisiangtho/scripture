@@ -103,6 +103,11 @@ GITHUB_CLIENT_ID = "438a4ae4be660b82832e"
 APPLE_SIGNIN_SERVICE_ID = "com.laisiangtho.web"
 APPLE_SIGNIN_KEY_ID = "3S58T7W6CF"
 APPLE_TEAM_ID = "AY23P8UZ8P"
+# App Links: the SHA-256 fingerprint of the Android app's signing certificate
+# (Play Console → App integrity → App signing), commas between several. A
+# public value. Unset, /.well-known/assetlinks.json says so and Android opens
+# the links in the browser (worker/routes/applinks.js, docs/deep-links.md).
+# ANDROID_CERT_SHA256 = ""
 # Email (invites): the sender, on a domain onboarded to Cloudflare Email
 # Service; sent through the EMAIL binding below (docs/accounts.md, Email).
 EMAIL_FROM = "noreply@laisiangtho.com"
@@ -175,6 +180,11 @@ GITHUB_CLIENT_ID = "438a4ae4be660b82832e"
 APPLE_SIGNIN_SERVICE_ID = "com.laisiangtho.web"
 APPLE_SIGNIN_KEY_ID = "3S58T7W6CF"
 APPLE_TEAM_ID = "AY23P8UZ8P"
+# App Links: the SHA-256 fingerprint of the Android app's signing certificate
+# (Play Console → App integrity → App signing), commas between several. A
+# public value. Unset, /.well-known/assetlinks.json says so and Android opens
+# the links in the browser (worker/routes/applinks.js, docs/deep-links.md).
+# ANDROID_CERT_SHA256 = ""
 # Email (invites): the sender, on a domain onboarded to Cloudflare Email
 # Service; sent through the EMAIL binding below (docs/accounts.md, Email).
 EMAIL_FROM = "noreply@laisiangtho.com"

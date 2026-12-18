@@ -25,6 +25,8 @@ tauri = { version = "~2.13", features = [] }
 tauri-plugin-dialog = "2.9.0"
 tauri-plugin-opener = "2.7"
 tauri-plugin-fs = "2.7"
+# Links the system opens the app with: app links on phones, laisiangtho:// (src/links.rs).
+tauri-plugin-deep-link = "2.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 url = "2"
@@ -34,7 +36,8 @@ tokio = { version = "1", features = ["time", "sync"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-updater = "2.14"
-tauri-plugin-single-instance = "2.5"
+# deep-link: a link that starts a second copy goes to the first (src/links.rs).
+tauri-plugin-single-instance = { version = "2.5", features = ["deep-link"] }
 tauri-plugin-window-state = "2.5"
 
 [target.'cfg(target_os = "android")'.dependencies]

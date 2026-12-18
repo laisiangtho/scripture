@@ -101,7 +101,7 @@ test('by email: the same answer whether the address is a member’s; their invit
   assert.equal(nobody.body.sent, 'n••••••@gmail.com');
   assert.equal(sent.length, 2);
   assert.match(sent[0].text, /Khen invites you to read with "Family"/);
-  const link = sent[1].text.match(/https:\/\/\S+\?gi=(\S+)/);
+  const link = sent[1].text.match(/https:\/\/\S+\/gi\/(\S+)/);
   assert.ok(link);
   // The member with that address finds it in Groups (and only they know it is theirs).
   assert.equal((await as('far').get('/api/me')).body.member.groups.invites, 1);

@@ -11,7 +11,7 @@
  *
  *   GET  /api/groups/invites                       the member's invites waiting
  *   POST /api/groups/invites/{iid}                 { join }  yes or no thanks
- *   GET  /api/groups/invites/link/{token}          an emailed invite (/?gi=<token>)
+ *   GET  /api/groups/invites/link/{token}          an emailed invite (/gi/<token>, which opens /?gi=<token>)
  *   POST /api/groups/invites/link/{token}          { join }  taken by whoever signed in with it
  *
  * Nobody's email address is shown to a leader, and nothing says whether an
@@ -161,7 +161,7 @@ async function invite(request, env, actor, group) {
   if (uid) await notify(env, [{ user_id: uid, kind: 'invited', group_id: group.id, actor_id: actor.id }]);
   let problem = null;
   if (canEmail(env)) {
-    const link = `${new URL(request.url).origin}/?gi=${token}`;
+    const link = `${new URL(request.url).origin}/gi/${token}`;
     try { await mailInvite(env, { to: address, link, by: actor.name, group: group.name }); } catch (err) { problem = /** @type {Error} */ (err).message; }
   } else {
     problem = 'This site does not send email yet: the invite reaches them only if they already have an account here. A join code reaches anyone.';

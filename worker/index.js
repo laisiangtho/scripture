@@ -18,6 +18,9 @@
  *        /api/groups…, /api/hidden…
  *                            reading groups (routes/groups.js)
  *        /api/settings       owners: the site's settings
+ *   GET  /john/3/16          the app's page on a passage, with link-preview
+ *        /g/…, /gi/…         group invites; /.well-known/… for phones'
+ *                            app links (routes/applinks.js)
  *   GET  /api/fetch?url=     a translation file for this site's pages
  *                            (routes/relay.js)
  *
@@ -42,6 +45,7 @@ import { groups, hidden } from './routes/groups.js';
 import { members } from './routes/members.js';
 import { inbox, messages } from './routes/messages.js';
 import { relay } from './routes/relay.js';
+import { applinks } from './routes/applinks.js';
 import { rollup } from './lib/usage-rollup.js';
 import { live, ping, pulse, rollupNow, stats } from './routes/usage.js';
 
@@ -65,6 +69,16 @@ export default {
     // which from the address.
     if ((pathname === '/link' || pathname === '/contact' || pathname === '/account') && (request.method === 'GET' || request.method === 'HEAD')) {
       return env.ASSETS.fetch(new Request(new URL('/', url), request));
+    }
+    // A passage by its readable address, the two invites, and what phones ask
+    // before they open these in the app (routes/applinks.js).
+    if (!pathname.startsWith('/api')) {
+      try {
+        const answered = await applinks(request, env);
+        if (answered) return answered;
+      } catch (err) {
+        return errorResponse(err);
+      }
     }
     if (pathname === '/api' || pathname.startsWith('/api/')) {
       try {
