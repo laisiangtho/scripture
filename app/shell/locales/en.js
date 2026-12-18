@@ -2380,4 +2380,5 @@ export default {
   'lib.langs.clear': 'Clear the language',
   'lib.langs.show': 'Show {n} translation|Show {n} translations',
   'lib.langs.done': 'Done',
+  'rf.see': 'See',
 };

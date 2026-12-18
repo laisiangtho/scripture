@@ -251,6 +251,20 @@ first.
 
 #### Reading
 
+- **Study data: one row for each set, and Nave's at last.** The Study page
+  listed a set twice once it was here (what it holds, then the publisher's
+  edition again with *Get again*), each offer behind a download mark that did
+  nothing. Now each is one row: *Get* until it is here, then what it holds
+  and a menu with *Get again*, *Source page* and *Remove*; a set from a file
+  of one's own is a row of its own. Nave's Topical Bible could never be got:
+  ccel.org sits behind a browser check (bunny.net) no app can pass. The
+  catalog repository now holds it as `study/nave.json`, where *Get* finds
+  it. A topic in parts keeps them: each of Nave's headings with its own
+  verses ("Lineage of", "Marriage of", a heading under a heading indented),
+  where they used to run together with the words between them cut out; the
+  Reference pane shows them in order, and "See ARBITRATION" opens that
+  topic. A topic's verses as a whole still file it by verse. CCEL's titles
+  lose their closing full stop.
 - **Library's language list, finished.** A press anywhere in the list keeps
   it open (it used to take the field's focus and close it); only its rows and
   switches act. A language is found by every name it has: the source's, its

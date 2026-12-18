@@ -63,6 +63,18 @@ test('the same ThML read as a topical index', () => {
   assert.throws(() => readStudyFile(fixture('easton-a-extract.xml'), { source: 'easton', type: 'crossrefs' }), /not a cross-reference list/);
 });
 
+test('a topic in parts (Nave\'s): each heading keeps its own verses', () => {
+  const read = readStudyFile(fixture('topics-thml.xml'), { source: 'topics', type: 'topics' });
+  const prayer = read.entries.find((entry) => entry.term === 'Prayer');
+  assert.deepEqual(prayer.parts.map((part) => [part.label, part.refs.length]), [
+    ['Taught by Jesus', 1], ['Instead of worry', 1], ['Without ceasing', 2], ['See LIGHT', 0],
+  ]);
+  assert.equal(prayer.refs.length, 4, 'every verse, for filing by verse');
+  assert.equal(prayer.note, '');
+  const light = read.entries.find((entry) => entry.term === 'Light');
+  assert.equal(light.parts, undefined, 'a topic of one paragraph is a note and its verses');
+});
+
 test('what is not study data is refused, by name', () => {
   assert.equal(sniffStudy('<osis></osis>'), null);
   assert.throws(() => readStudyFile('hello', { source: 'notes.txt' }), /notes\.txt.*not study data/);

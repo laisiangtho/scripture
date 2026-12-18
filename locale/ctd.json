@@ -2355,6 +2355,7 @@
     "lib.langs.orderMost": "Tam pen",
     "lib.langs.clear": "Pau phiat",
     "lib.langs.show": "Teikhiatna {n} en in",
-    "lib.langs.done": "Zo"
+    "lib.langs.done": "Zo",
+    "rf.see": "En in"
   }
 }

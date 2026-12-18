@@ -2392,4 +2392,5 @@ export default {
   'lib.langs.clear': 'Fjern språket',
   'lib.langs.show': 'Vis {n} oversettelse|Vis {n} oversettelser',
   'lib.langs.done': 'Ferdig',
+  'rf.see': 'Se',
 };

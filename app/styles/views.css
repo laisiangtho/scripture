@@ -1950,9 +1950,10 @@ body:not([data-phone]) .lib-find.is-open { border-color: var(--accent-line); bac
 /* Study data: what each kind is, then what is here, then where more is. */
 .sd-what { margin: -2px 0 8px; color: var(--text-muted); font-size: var(--fs-ui-s); }
 .sd-group + .sd-group { margin-top: 18px; }
-.sd-credit { overflow-wrap: anywhere; }
-.sd-sources .library-item { border: 1px dashed var(--border); background: transparent; }
-.sd-sources .lib-mark { opacity: .6; }
+/* Who made a set, on one line; the whole of it in the tooltip. */
+.sd-credit { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-ui-s); }
+/* Not here yet: the same row, its mark quiet until it is. */
+.sd-source .lib-mark { background: var(--base-10); color: var(--text-faint); }
 .lib-panel { padding: 18px 20px; border-radius: 12px; background: var(--bg-secondary); box-shadow: inset 0 0 0 1px var(--border); }
 .lib-panel p { max-width: 560px; line-height: 1.55; }
 .lib-panel .btn svg { width: 14px; height: 14px; }
@@ -2076,6 +2077,14 @@ body:not([data-phone]) .lib-find.is-open { border-color: var(--accent-line); bac
 .rf-article .ws-ref:hover { background: var(--accent-fade); }
 .rf-topic-note { margin: 0; font-size: var(--fs-ui-m); line-height: 1.55; color: var(--text-muted); }
 .rf-refs { padding: 0; }
+/* A topic in parts: each heading over its own verses. */
+.rf-parts { display: flex; flex-direction: column; gap: 12px; }
+.rf-part-t { margin: 0 0 5px; font-size: var(--fs-ui-m); font-weight: 600; color: var(--text-normal); line-height: 1.4; }
+.rf-part.rf-see { margin: 0; font-size: var(--fs-ui-s); color: var(--text-muted); }
+.rf-see-t { color: var(--accent-2); font-weight: 600; }
+.rf-see-t:hover { text-decoration: underline; }
+.rf-part.is-sub { margin-inline-start: 14px; padding-inline-start: 10px; border-inline-start: 2px solid var(--border); }
+.rf-part.is-sub .rf-part-t { font-size: var(--fs-ui-s); }
 .ws-dict { margin-top: 4px; }
 
 /* ---- the walkthrough -------------------------------------------------------

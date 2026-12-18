@@ -1407,62 +1407,92 @@ export default {
          * Study, where they have always been; a lexicon file brought here is
          * still recognised and goes there.
          */
+        /**
+         * One row for each thing, never two: a publisher's edition is a row
+         * whether or not it is here (Get when it is not; what it holds, and a
+         * menu with Get again, its page and Remove, when it is), and a set
+         * brought from a file of one's own is a row of its own.
+         */
         function paintStudy(sets) {
           find.hidden = true;
           say(sets.length ? L('sd.held', { n: sets.length }) : '');
           fill(rail);
           fill(acts, action('plus', L('sd.import'), () => importFile().catch((err) => shell.notify(err.message, 'error'))));
-          const busy = [...progress.entries()].filter(([key]) => key.startsWith('study:'));
           keepPlace(body, () => fill(body,
-            busy.length ? h('p', { class: 'lib-banner' }, icon('sync'), busy.map(([, text]) => text).join(' · ')) : null,
             ...STUDY_TYPES.map((type) => {
               const mine = sets.filter((set) => set.type === type);
               const offered = STUDY_SOURCES.filter((src) => src.type === type);
+              const taken = new Set();
+              const rows = offered.map((src) => {
+                const set = mine.find((one) => !taken.has(one.id) && isFrom(one, src)) ?? null;
+                if (set) taken.add(set.id);
+                return studyRow(type, src, set);
+              });
+              for (const set of mine) if (!taken.has(set.id)) rows.push(studyRow(type, null, set));
               return h('div', { class: 'library-group sd-group', dataset: { type } },
                 h('h2', {}, L(`sd.type.${type}`), h('span', { class: 'lib-group-n' }, String(mine.length))),
                 h('p', { class: 'sd-what' }, L(`sd.typeHint.${type}`)),
-                mine.length ? h('ul', { class: 'library-list' }, mine.map(studyItem)) : null,
-                h('ul', { class: 'library-list sd-sources' }, offered.map((src) => studySourceItem(src, mine))));
+                h('ul', { class: 'library-list' }, rows));
             })));
         }
 
-        function studyItem(set) {
-          return h('li', { class: 'library-item state-installed sd-item', dataset: { study: set.id } },
-            h('span', { class: 'lib-mark', 'aria-hidden': 'true' }, icon(STUDY_ICON[set.type])),
-            h('div', { class: 'library-meta' },
-              h('strong', {}, set.name),
-              h('span', { class: 'muted' }, [L(`sd.count.${set.type}`, { n: set.count }), formatBytes(set.bytes), when.date(set.installedAt)].join(' · ')),
-              h('span', { class: 'muted sd-credit' }, [set.source, set.licence].filter(Boolean).join(' · '))),
-            h('div', { class: 'library-actions' },
-              h('button', {
-                class: 'lib-act', title: L('sd.remove'), 'aria-label': `${L('sd.remove')}: ${set.name}`,
-                onclick: async () => {
-                  const sure = await shell.confirm({ title: L('sd.removeTitle', { name: set.name }), body: L('sd.removeBody'), confirm: L('sd.remove'), danger: true });
-                  if (!sure) return;
-                  await ctx.study.remove(set.id);
-                  shell.notify(L('sd.removed', { name: set.name }), 'ok');
-                },
-              }, icon('trash'))));
+        /** Is a set here this publisher's edition? By its name: "Easton's Bible Dictionary" is Easton's. */
+        function isFrom(set, src) {
+          const key = (text) => String(text ?? '').toLowerCase().replace(/[’']/g, '').split(/[(\-—]/)[0].replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+          const a = key(set.name);
+          const b = key(src.name);
+          return Boolean(a && b) && (a.startsWith(b.slice(0, 14)) || b.startsWith(a.slice(0, 14)));
         }
 
-        /** A publisher's edition: get it, or go to its page to save it by hand. */
-        function studySourceItem(src, mine) {
-          const have = mine.some((set) => set.name.toLowerCase().includes(src.name.split(/[’'(]/)[0].trim().toLowerCase().slice(0, 12)));
-          const busy = progress.get(`study:${src.id}`);
-          return h('li', { class: 'library-item sd-source', dataset: { source: src.id } },
-            h('span', { class: 'lib-mark', 'aria-hidden': 'true' }, icon('download')),
-            h('div', { class: 'library-meta' },
-              h('strong', {}, src.name),
-              h('span', { class: 'muted' }, [src.licence, new URL(src.url).host].join(' · '))),
-            h('div', { class: 'library-actions' }, busy
-              ? h('span', { class: 'muted' }, busy)
-              : [
-                h('a', { class: 'lib-act', href: src.page, target: '_blank', rel: 'noopener', title: L('sd.page'), 'aria-label': `${L('sd.page')}: ${src.name}` }, icon('link')),
-                h('button', {
-                  class: `btn ${have ? 'soft' : 'primary'}`, dataset: { get: src.id, short: L(have ? 'lib.update' : 'lib.get') },
-                  onclick: () => getStudy(src),
-                }, icon(have ? 'sync' : 'download'), h('span', { class: 'btn-t' }, L(have ? 'sd.getAgain' : 'sd.get'))),
-              ]));
+        function studyRow(type, src, set) {
+          const id = src?.id ?? set.id;
+          const busy = src ? progress.get(`study:${src.id}`) : null;
+          const name = set?.name ?? src.name;
+          const credit = set ? [set.source, set.licence].filter(Boolean).join(' · ') : '';
+          return h('li', {
+            class: `library-item sd-row${set ? ' state-installed sd-item' : ' sd-source'}`,
+            dataset: { ...(set ? { study: set.id } : {}), ...(src ? { source: src.id } : {}) },
+          },
+          h('span', { class: 'lib-mark', 'aria-hidden': 'true' }, icon(STUDY_ICON[type])),
+          h('div', { class: 'library-meta' },
+            h('strong', {}, name),
+            set
+              ? h('span', { class: 'muted' }, [L(`sd.count.${set.type}`, { n: set.count }), formatBytes(set.bytes), when.date(set.installedAt)].join(' · '))
+              : h('span', { class: 'muted' }, [src.licence, new URL(src.url).host].join(' · ')),
+            credit ? h('span', { class: 'muted sd-credit', title: credit }, credit) : null),
+          h('div', { class: 'library-actions' }, busy
+            ? h('span', { class: 'muted' }, busy)
+            : set
+              ? h('button', {
+                class: 'lib-act', title: L('lib.more'), 'aria-label': `${L('lib.more')}: ${name}`, 'aria-haspopup': 'menu', dataset: { place: `sd:${id}` },
+                onclick: (e) => studyMenu(e.currentTarget, src, set),
+              }, icon('more'))
+              : h('button', {
+                class: 'btn primary', dataset: { get: src.id, short: L('lib.get') }, onclick: () => getStudy(src),
+              }, icon('download'), h('span', { class: 'btn-t' }, L('sd.get')))));
+        }
+
+        function studyMenu(anchor, src, set) {
+          openMenu(anchor, [
+            src ? { id: 'again', title: L('sd.getAgain'), icon: 'sync', run: () => getStudy(src) } : null,
+            src ? { id: 'page', title: L('sd.page'), icon: 'link', run: () => openPage(src.page) } : null,
+            src ? { kind: 'sep' } : null,
+            {
+              id: 'remove', title: L('sd.remove'), icon: 'trash',
+              run: async () => {
+                const sure = await shell.confirm({ title: L('sd.removeTitle', { name: set.name }), body: L('sd.removeBody'), confirm: L('sd.remove'), danger: true });
+                if (!sure) return;
+                await ctx.study.remove(set.id);
+                shell.notify(L('sd.removed', { name: set.name }), 'ok');
+              },
+            },
+          ].filter(Boolean));
+        }
+
+        function openPage(url) {
+          const open = ctx.platform?.capabilities?.openExternal;
+          if (typeof open === 'function') Promise.resolve(open(url)).catch((err) => shell.notify(err.message, 'error'));
+          else window.open(url, '_blank', 'noopener');
         }
 
         /**

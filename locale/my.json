@@ -2355,6 +2355,7 @@
     "lib.langs.orderMost": "အများဆုံး",
     "lib.langs.clear": "ဘာသာစကား ဖယ်ရှားရန်",
     "lib.langs.show": "ဘာသာပြန် {n} ခု ပြပါ",
-    "lib.langs.done": "ပြီးပြီ"
+    "lib.langs.done": "ပြီးပြီ",
+    "rf.see": "ကြည့်ပါ"
   }
 }

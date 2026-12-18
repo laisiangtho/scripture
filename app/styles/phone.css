@@ -402,8 +402,6 @@ body[data-phone] .library-actions > .muted { max-width: 96px; padding-inline-end
 body[data-phone] .library-actions .btn { width: 36px; height: 36px; min-height: 0; margin: 4px; padding: 0; border-radius: 99px; justify-content: center; gap: 0; font-size: 0; }
 body[data-phone] .library-actions .btn svg { width: 18px; height: 18px; }
 body[data-phone] .sd-what { margin: 0 6px 8px; font-size: 13px; line-height: 1.5; }
-body[data-phone] .sd-sources { margin-top: 10px; }
-body[data-phone] .sd-sources .library-item { border: 0; }
 body[data-phone] .lib-panel { padding: 16px; border-radius: 14px; background: var(--bg-elevated); box-shadow: none; }
 body[data-phone] .lib-url .btn { min-height: 44px; }
 
@@ -970,10 +968,6 @@ body[data-phone] .library-actions .lib-act { width: 34px; height: 34px; margin-i
 body[data-phone] .library-actions .lib-act svg { width: 18px; height: 18px; }
 
 /* A publisher's edition has no mark of its own: its name says what it is. */
-body[data-phone] .library-item.sd-source > .lib-mark { display: none; }
-body[data-phone] .library-item.sd-source { grid-template-columns: minmax(0, 1fr) auto; }
-body[data-phone] .library-item.sd-source > .library-meta { grid-column: 1; }
-body[data-phone] .library-item.sd-source > .library-actions { grid-column: 2; }
 /* The number named in the sheet's title is not said again under it. */
 body[data-phone] .ph-sheet .in-sheet > .pv-code { display: none; }
 
