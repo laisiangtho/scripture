@@ -188,6 +188,21 @@ export async function launch(options = {}) {
     return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'content-type': found.type }, body: found.body });
   });
 
+  // The website's relay (worker/routes/relay.js), run here against the same
+  // fixtures, so the web build's eBible.org downloads go the way they do on
+  // the site.
+  await context.route(/\/api\/fetch\?url=/, async (route) => {
+    const { relay } = await import('../../worker/routes/relay.js');
+    const fixtures = async (url) => {
+      requests.push(url);
+      const found = await data.sourceFile(url);
+      return found ? new Response(found.body, { headers: { 'content-type': found.type } }) : new Response('', { status: 404 });
+    };
+    const answer = await relay(new Request(route.request().url(), { headers: { 'sec-fetch-site': 'same-origin' } }), { RATE_FETCH: { limit: async () => ({ success: true }) } }, fixtures)
+      .catch((err) => new Response(JSON.stringify(err.toJSON?.() ?? { error: { code: 'internal', message: String(err) } }), { status: err.status ?? 500, headers: { 'content-type': 'application/json' } }));
+    return route.fulfill({ status: answer.status, headers: Object.fromEntries(answer.headers), body: Buffer.from(await answer.arrayBuffer()) });
+  });
+
   const page = await context.newPage();
   const problems = [];
   const missing = [];

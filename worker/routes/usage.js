@@ -62,7 +62,7 @@ const LIST_MAX = 20;
 const TIMES_MAX = 10000;
 export const FEATURES = Object.freeze(['search', 'speech', 'parallel', 'note', 'mark', 'ink', 'card', 'menu']);
 export const SOURCES = Object.freeze(['getbible', 'ebible', 'other']);
-export const OUTCOMES = Object.freeze(['ok', 'offline', 'unreachable', 'cors', 'status', 'app', 'error']);
+export const OUTCOMES = Object.freeze(['ok', 'relay', 'offline', 'unreachable', 'cors', 'status', 'signin', 'busy', 'app', 'error']);
 export const PERIODS = Object.freeze([1, 7, 30, 365]);
 const PLATFORMS = ['android', 'ios', 'web', 'desktop'];
 /** A sitting with a pulse this recently is "reading now", unless the Overview asks for 2 or 5. */

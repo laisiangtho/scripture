@@ -806,8 +806,8 @@ source's own list into one row shape (`source`, `id`, `identify`, `name`,
 - **Cross-origin.** getBible and the catalog allow pages to read them;
   eBible.org and most web servers do not. The desktop app downloads through
   its main process (`lai:fetch-bytes`: https only, at most 150 MB, streamed),
-  where no such rule applies. The web version reports which host refused and
-  offers the file route; it does not try a proxy.
+  where no such rule applies. The web version asks the website's Worker
+  instead (3d-x-c-iv).
 - **Downloads that are not the data.** eBible.org publishes each translation
   in several shapes. The read-aloud zip has had its verse numbers taken out
   for speech engines, so nothing says which verse is which; the Browser Bible
@@ -933,6 +933,28 @@ refusal was the browser's on the site's behalf. The error carries `code`
 (offline, unreachable, cors, status), and the Library says which, with
 *Open the page* and *Add the file*. The desktop app downloads outside the
 browser (`fetchBytes`) and is not limited by this.
+
+The web build has the website's Worker fetch for it
+(`worker/routes/relay.js`, `GET /api/fetch?url=`, `config.relayUrl`).
+eBible.org, which never allows a page to read it, goes there first; any
+other site goes there once it has refused. The Worker:
+
+- answers only the site's own pages (`Sec-Fetch-Site: same-origin`, or the
+  Referer where a browser sends none);
+- fetches eBible.org and getBible for anyone, any other https address only
+  for a signed-in member (`signin` otherwise);
+- limits each address to 30 a minute (`RATE_FETCH`, `busy` when over);
+- follows at most three redirects, each checked like the first;
+- passes on only the content types a translation comes as, at most 64 MB,
+  as a download that cannot run on the site's origin (`content-disposition:
+  attachment`, `nosniff`, CSP `sandbox`);
+- stores nothing. Cloudflare's own cache may answer the same address for up
+  to a day (`cacheTtlByStatus`), so a translation many readers add is asked
+  of its source about once a day per region. The source's HTTP status comes
+  back as the app's `status`.
+
+A site without the Worker (a local static server) answers the relay with its
+page, and the direct download's reason stands.
 
 Study data's publishers (openbible.info, ccel.org) are static sites likely
 to refuse. The catalog repository can hold copies under `study/<id>.json`,

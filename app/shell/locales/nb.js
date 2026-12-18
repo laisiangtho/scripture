@@ -2367,4 +2367,9 @@ export default {
   'gr.heldUp': 'Løftet fram i gruppene dine',
   'gr.nothingToday': 'Ingenting å lese i dag',
   'gr.nothingTodayNote': 'Ingen av gruppene dine har en lesning i dag. Velg en gruppe for å snakke, eller gi en av dem en plan.',
+  'dl.signin': '{name}: {host} lar ikke en nettside lese filen. Logg inn, så henter Lai Siangtho den for deg; skrivebordsappen kan også, eller lagre den fra siden og legg den til.',
+  'dl.busy': '{name}: for mange nedlastinger på kort tid. Vent et minutt, og prøv igjen.',
+  'ws.fetch.relay': 'lastet ned via nettstedet',
+  'ws.fetch.signin': 'krevde innlogging',
+  'ws.fetch.busy': 'for mange på en gang',
 };

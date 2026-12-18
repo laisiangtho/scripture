@@ -31,6 +31,12 @@ export const defaults = Object.freeze({
   ebibleListUrl: 'https://ebible.org/Scriptures/translations.csv',
   ebibleFilesUrl: 'https://ebible.org/Scriptures/',
   /**
+   * Where the web build asks the website's Worker to fetch a file a page may
+   * not read itself (worker/routes/relay.js); '' for none. The apps
+   * download directly and never use it.
+   */
+  relayUrl: '/api/fetch',
+  /**
    * Where the web build is published. A link copied to a verse points here,
    * so a link made in the desktop app opens for somebody without it.
    */

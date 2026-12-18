@@ -18,6 +18,8 @@
  *        /api/groups…, /api/hidden…
  *                            reading groups (routes/groups.js)
  *        /api/settings       owners: the site's settings
+ *   GET  /api/fetch?url=     a translation file for this site's pages
+ *                            (routes/relay.js)
  *
  * Accounts need the database (binding APP); a site without it answers the
  * account routes with `unavailable`, naming what is missing. Writes come only
@@ -39,6 +41,7 @@ import { notifications, remind } from './routes/notifications.js';
 import { groups, hidden } from './routes/groups.js';
 import { members } from './routes/members.js';
 import { inbox, messages } from './routes/messages.js';
+import { relay } from './routes/relay.js';
 import { rollup } from './lib/usage-rollup.js';
 import { live, ping, pulse, rollupNow, stats } from './routes/usage.js';
 
@@ -106,6 +109,8 @@ async function api(request, env, parts) {
   if (request.method !== 'GET' && request.method !== 'HEAD' && !appleForm && !trustedWrite(request)) {
     throw new AppError('forbidden', 'Writes come from this site or the Lai Siangtho app.');
   }
+  // Needs no database for the translation sources (routes/relay.js).
+  if (head === 'fetch' && parts.length === 1) return relay(request, env);
   if (!env.APP) throw new AppError('unavailable', 'Accounts are not set up on this site yet: the database (binding APP) is missing (docs/accounts.md).');
 
   if (head === 'site' && parts.length === 1 && request.method === 'GET') {

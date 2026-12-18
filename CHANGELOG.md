@@ -251,6 +251,15 @@ first.
 
 #### Reading
 
+- **eBible.org on the web and the installed web app**: its translations now
+  download in a browser too. eBible.org does not let a web page read its
+  files, so the website fetches them on the page's behalf
+  (`GET /api/fetch`); nothing is stored by the site, and Cloudflare's own
+  cache keeps a file for up to a day, so eBible.org is asked about once a day
+  per region rather than once per reader. Any other address that refuses a
+  web page goes the same way for a signed-in member. Only files a
+  translation comes as, up to 64 MB, from the site's own pages, 30 a minute
+  per address. The apps still download directly.
 - **Read aloud in the system's media controls**: the lock screen's player,
   a keyboard's media keys, and the buttons of headphones, a car or a watch.
   It shows the verse, the translation and the chapter's own art; next and

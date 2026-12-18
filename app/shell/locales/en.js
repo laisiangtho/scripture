@@ -2355,4 +2355,9 @@ export default {
   'gr.heldUp': 'Held up in your groups',
   'gr.nothingToday': 'Nothing to read today',
   'gr.nothingTodayNote': 'None of your groups has a reading for today. Choose a group to talk, or give one a plan.',
+  'dl.signin': '{name}: {host} does not allow a web page to read the file. Sign in and Lai Siangtho fetches it for you; the desktop app can too, or save it from the page and add it.',
+  'dl.busy': '{name}: too many downloads in a short time. Wait a minute, then try again.',
+  'ws.fetch.relay': 'downloaded through the site',
+  'ws.fetch.signin': 'needed sign-in',
+  'ws.fetch.busy': 'too many at once',
 };

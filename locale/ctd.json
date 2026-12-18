@@ -2330,6 +2330,11 @@
     "gr.toReadToday": "Tuni a sim ding",
     "gr.heldUp": "Na pawlte-ah a kilangsak",
     "gr.nothingToday": "Tuni a sim ding om lo",
-    "gr.nothingTodayNote": "Na pawlte-ah tuni a sim ding om lo hi. Kiho ding pawl khat teel in, ahih kei leh pawl khat sim ding guan in."
+    "gr.nothingTodayNote": "Na pawlte-ah tuni a sim ding om lo hi. Kiho ding pawl khat teel in, ahih kei leh pawl khat sim ding guan in.",
+    "dl.signin": "{name}: {host} in web laimai khat in file sim dingin phal lo hi. Lut in, Lai Siangtho in nang adingin la sak ding hi; desktop app zong in sim thei hi, ahih kei leh tua laimai pan kem inla behlap in.",
+    "dl.busy": "{name}: hun tomno sungin download tam lua hi. Minute khat ngak inla, kik sin in.",
+    "ws.fetch.relay": "website tungtawnin download",
+    "ws.fetch.signin": "lut kul",
+    "ws.fetch.busy": "khatvei in tam lua"
   }
 }

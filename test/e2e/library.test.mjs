@@ -58,6 +58,8 @@ test('the Library', options, async (t) => {
       return new Promise((r) => { const q = db.transaction('translations').objectStore('translations').get('eb-hebwlc'); q.onsuccess = () => r(q.result?.info?.language?.textdirection); });
     });
     assert.equal(dir, 'rtl');
+    const relayed = await page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name).filter((n) => n.includes('/api/fetch?url=')));
+    assert.ok(relayed.some((n) => n.includes('hebwlc_usfx.zip')), 'on the web, eBible.org comes through the website');
   });
 
   await t.test('the home now has three, each saying where it came from', async () => {
