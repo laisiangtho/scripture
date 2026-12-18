@@ -1766,18 +1766,44 @@ html[data-theme="dark"] .ph-bk-seg button[aria-selected="true"] { background: co
 .ph-bk-books .ph-chapters { padding-left: 46px; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 7px; }
 .ph-bk-books .ph-chapters button { border-radius: 11px; font-size: 14px; }
 
-/* Library › Translations: the languages over the keyboard, from just under
-   the field (--lib-langs-top, library.js) to the keyboard's top. */
+/* Library › Translations: the languages as a sheet of their own. It rises
+   from the bottom over a dimmed page, carries its own field (the page's is
+   under it), and ends at the keyboard's top (--ph-kb); the letters down its
+   edge jump the list. */
+body[data-phone] .lib-langs-dim:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 59; background: rgba(0, 0, 0, .4); animation: lib-dim-in .25s ease both; }
 body[data-phone] .lib-langs {
-  position: fixed; left: 0; right: 0; width: auto; top: var(--lib-langs-top, 160px); bottom: var(--ph-kb, 0px); z-index: 60;
-  max-height: none; border-radius: 16px 16px 0 0; box-shadow: 0 -10px 40px rgba(0, 0, 0, .35);
+  position: fixed; left: 0; right: 0; width: auto !important; top: calc(var(--ph-vv-top, 0px) + env(safe-area-inset-top) + 10px); bottom: var(--ph-kb, 0px);
+  z-index: 60; max-height: none; border-radius: 16px 16px 0 0; box-shadow: 0 -10px 40px rgba(0, 0, 0, .35);
+  animation: lib-sheet-in .34s cubic-bezier(.32, .72, 0, 1) both;
 }
-body[data-phone] .lib-langs-cols { columns: auto; }
-body[data-phone] .lib-lang { height: 46px; padding: 0 12px; font-size: 16px; border-radius: 0; border-bottom: .5px solid var(--border); }
+body[data-phone] .lib-langs.is-closing { animation: lib-sheet-out .22s ease-in both; }
+body[data-phone] .lib-langs-dim.is-closing { animation: lib-dim-out .22s ease-in both; }
+@keyframes lib-sheet-in { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes lib-sheet-out { from { transform: none; } to { transform: translateY(100%); } }
+@keyframes lib-dim-in { from { opacity: 0; } }
+@keyframes lib-dim-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { body[data-phone] :is(.lib-langs, .lib-langs-dim) { animation: none !important; } }
+body[data-phone] .lib-langs-sheethead { display: block; padding: 6px 16px 4px; }
+body[data-phone] .lib-langs-grab { display: block; width: 38px; height: 5px; margin: 0 auto 10px; border-radius: 3px; background: var(--border-strong); }
+body[data-phone] .lib-langs-sheetrow { display: flex; align-items: center; gap: 12px; }
+body[data-phone] .lib-langs-sheetrow .field { flex: 1; height: 42px; margin: 0; border-radius: 12px; }
+body[data-phone] .lib-langs-sheetrow .field input { font-size: 17px; }
+body[data-phone] .lib-langs-cancel { color: var(--accent-2); font-size: 17px; }
+body[data-phone] .lib-langs-head { padding: 10px 16px 4px; }
+body[data-phone] .lib-langs-o { height: 28px; font-size: 13px; padding: 0 12px; }
+body[data-phone] .lib-langs-scroll { padding: 0 34px 16px 10px; }
+body[data-phone] .lib-langs-mine { padding: 4px 6px 12px; gap: 8px; }
+body[data-phone] .lib-lang.is-chip { height: 36px; font-size: 15px; padding: 0 8px 0 14px; border-radius: 18px; }
+body[data-phone] .lib-lang:not(.is-chip) { height: 48px; padding: 0 10px; font-size: 16.5px; border-radius: 0; border-bottom: .5px solid var(--border); }
 body[data-phone] .lib-lang-nat { font-size: 14px; }
 body[data-phone] .lib-lang-n { font-size: 13px; }
-body[data-phone] .lib-langs-letter { padding: 12px 12px 4px; font-size: 12px; }
-body[data-phone] .lib-langs-keys { display: none; }
-body[data-phone] .lib-langs-foot { padding: 8px 12px max(8px, env(safe-area-inset-bottom)); }
+body[data-phone] .lib-langs-letter { padding: 12px 10px 4px; font-size: 12.5px; }
+body[data-phone] .lib-langs-show { height: 44px; font-size: 15px; border-radius: 12px; }
+body[data-phone] .lib-langs-foot { display: none; }
+body[data-phone] .lib-langs-index {
+  display: flex; flex-direction: column; justify-content: center; position: absolute; right: 2px; top: 48px; bottom: 12px; width: 26px;
+  font-size: 10.5px; font-weight: 700; line-height: 1; color: var(--accent-2); text-align: center; touch-action: none;
+}
+body[data-phone] .lib-langs-index button { flex: 0 1 18px; min-height: 0; color: inherit; font: inherit; }
 body[data-phone] .lib-bar .lib-find:has(.lib-lang-chip) input::placeholder { color: transparent; }
 body[data-phone] .lib-lang-chip { height: 28px; font-size: 14px; padding-inline-start: 11px; }

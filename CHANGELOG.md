@@ -251,6 +251,18 @@ first.
 
 #### Reading
 
+- **Library: one bar, short names, a proper language list.** The band is one
+  row again, every part one height (32 px), the filter no wider than it needs
+  (at most 340 px). Pages and sources are single words: *Installed*,
+  *Translations*, *Study*; *Link* and *File* (their full sense stays in the
+  tooltip). The languages open as a narrow list under the field, not a wide
+  grid: the reader's own as chips at the top, the rest one to a row with the
+  letters held in view as it scrolls, and *Show n translations* once
+  something is typed. On a phone they are a sheet of their own that rises
+  over the dimmed page, with its own field holding the keyboard, *Done*, and
+  an A–Z index down its edge. Typing matches names and languages only, so a
+  publisher's name ("Bible Society of Myanmar") no longer pulls in other
+  languages.
 - **Library › Translations: every source in one list, and languages from
   the field.** *All* (now the first source, and where the page opens) lists
   the Lai Siangtho catalog, getBible and eBible.org together by language,

@@ -47,7 +47,9 @@ test('the Library', options, async (t) => {
     await field.click();
     const panel = page.locator('.lib-langs');
     await panel.waitFor();
-    assert.match(await panel.locator('.lib-langs-h').first().innerText(), /your languages/i);
+    assert.equal(await panel.locator('.lib-langs-mine .lib-lang.is-chip').getAttribute('data-key'), 'en', 'yours as a chip at the top');
+    const width = await panel.evaluate((el) => el.getBoundingClientRect().width);
+    assert.ok(width <= 440, `a narrow list under the field, not across the page (${width}px)`);
     assert.deepEqual(await panel.locator('.lib-lang').evaluateAll((els) => els.map((el) => el.dataset.key)), ['en', 'da', 'he', 'my'], 'yours, then A–Z');
     await panel.locator('.lib-langs-o', { hasText: 'Most' }).click();
     assert.equal(await panel.locator('.lib-lang').first().getAttribute('data-key'), 'en', 'most translations first');

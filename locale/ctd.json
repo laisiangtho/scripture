@@ -1165,9 +1165,9 @@
     "guide.data.setHint": "Lamlahna in catalog pan a download dawnna te. Phiat leh zong a sin khinsa te kikem lai hi; hun khat peuhpeuh ah download kik theih hi.",
     "guide.data.remove": "Phiat",
     "guide.data.removed": "Download khinsa dawnna te kiphiat khinta hi.",
-    "lib.tab.home": "Hih set sungah",
+    "lib.tab.home": "Koih sa",
     "lib.tab.more": "Teikhiatna te",
-    "lib.tab.study": "Sinna data",
+    "lib.tab.study": "Sinna",
     "sd.unavailable": "Sinna data pen hih set sungah kem thei lo hi.",
     "sd.readAs": "Hih laigelh sim dan",
     "sd.readAsLede": "“{file}” pen et kawm dinga laibu khat hi. Kammalbu pen kammal tawh kizong a; thulu gual in thulu khat ciat tawh kisai aneu te lak hi.",
@@ -1767,8 +1767,8 @@
     "lib.src.catalog": "Lai Siangtho",
     "lib.src.getbible": "getBible",
     "lib.src.ebible": "eBible.org",
-    "lib.src.url": "Web address pan",
-    "lib.src.file": "File pan",
+    "lib.src.url": "Link",
+    "lib.src.file": "File",
     "lib.src.urlSub": "Lai Siangtho file link khat peuhpeuh",
     "lib.src.fileSub": "USFM, OSIS, Zefania, zip…",
     "lib.src.notRead": "Kisim nai lo",
@@ -2338,7 +2338,7 @@
     "lib.moreLanguages": "Pau {n} dang lak in ({rows} lehdohna)",
     "lib.src.all": "A vekpi",
     "lib.allHint": "Lai Siangtho catalog, getBible le eBible.org khawm hi; mun tampi ah a om teikhiatna khat vei bek lak hi.",
-    "lib.filterAll": "Teikhiatna ahih kei leh pau zong in",
+    "lib.filterAll": "Teikhiatna ahih kei leh pau",
     "lib.alsoOn": "{names} ah zong om",
     "lib.inLanguage": "{language} in {n}",
     "lib.noneInLanguage": "{source} ah {language} in a om bangmah om lo hi.",
@@ -2353,6 +2353,8 @@
     "lib.langs.order": "Pau te koihna",
     "lib.langs.orderYours": "Na pau, tua khit A–Z",
     "lib.langs.orderMost": "Teikhiatna tam pen",
-    "lib.langs.clear": "Pau phiat"
+    "lib.langs.clear": "Pau phiat",
+    "lib.langs.show": "Teikhiatna {n} en in",
+    "lib.langs.done": "Zo"
   }
 }

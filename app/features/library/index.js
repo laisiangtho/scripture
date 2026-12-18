@@ -880,14 +880,35 @@ export default {
           type: 'search', spellcheck: 'false', autocomplete: 'off',
           placeholder: L('lib.filter'), 'aria-label': L('lib.filter'),
           oninput: (e) => { query = e.currentTarget.value; langHi = query.trim() ? 0 : -1; if (langsNow) langOpen = true; run(); },
-          onfocus: () => openLangs(),
-          // Leaving the field (Tab, or the phone's keyboard put away) closes the list.
-          onblur: () => setTimeout(() => { if (document.activeElement !== filter) closeLangs(); }, 150),
-          onclick: () => openLangs(),
+          onfocus: () => { if (!onPhone()) openLangs(); },
+          // Leaving the field (Tab, a press elsewhere) closes the list.
+          onblur: () => setTimeout(() => { if (!onPhone() && document.activeElement !== filter) closeLangs(); }, 150),
+          // On a phone the field opens the sheet and its field takes the
+          // keyboard, in the same press (iOS gives a keyboard only then).
+          onpointerdown: (e) => { if (onPhone() && langsNow) e.preventDefault(); },
+          onclick: () => { if (!onPhone()) { openLangs(); return; } if (!langsNow) return; openLangs(); sheetInput.value = query; sheetInput.focus(); },
           onkeydown: (e) => langKey(e),
         });
         const chipSlot = h('span', { class: 'lib-lang-slot' });
         const langPanel = h('div', { class: 'lib-langs', hidden: true, role: 'listbox', 'aria-label': L('lib.langs.label') });
+        const langDim = h('div', { class: 'lib-langs-dim', hidden: true, onclick: () => closeLangs() });
+        /** A phone's sheet carries its own field: the page's is under the sheet. */
+        const sheetInput = h('input', {
+          type: 'search', spellcheck: 'false', autocomplete: 'off', enterkeyhint: 'search',
+          placeholder: L('lib.filterAll'), 'aria-label': L('lib.filterAll'),
+          oninput: (e) => { query = e.currentTarget.value; filter.value = query; langHi = query.trim() ? 0 : -1; run(); },
+          onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); if (langHi >= 0 && langFlat[langHi]) pickLang(langFlat[langHi]); else closeLangs(); } },
+        });
+        const onPhone = () => document.body.dataset.phone !== undefined;
+        // The sheet's head stays put while the list under it is redrawn, so
+        // its field keeps the keyboard as the reader types.
+        const sheetHead = h('div', { class: 'lib-langs-sheethead' },
+          h('span', { class: 'lib-langs-grab', 'aria-hidden': 'true' }),
+          h('div', { class: 'lib-langs-sheetrow' },
+            h('div', { class: 'field' }, icon('search'), sheetInput),
+            h('button', { type: 'button', class: 'lib-langs-cancel', onclick: () => closeLangs() }, L('lib.langs.done'))));
+        const langBody = h('div', { class: 'lib-langs-body' });
+        langPanel.append(sheetHead, langBody);
         /*
          * The Cards page's shape: one band of tools across the top and the work
          * under it, with no title and no standing paragraph — the tab already
@@ -905,7 +926,7 @@ export default {
         const readout = h('span', { class: 'lib-readout' });
         const acts = h('div', { class: 'lib-bar-acts' });
         const bar = h('div', { class: 'lib-bar' },
-          tabs, h('span', { class: 'lib-bar-sep' }), rail, find, h('span', { class: 'spacer' }), h('span', { class: 'lib-bar-break', 'aria-hidden': 'true' }), readout, acts, langPanel);
+          tabs, h('span', { class: 'lib-bar-sep' }), rail, find, h('span', { class: 'spacer' }), readout, acts, langPanel, langDim);
         const body = h('div', { class: 'library-body' });
         const studio = h('div', { class: 'lib-page' }, body);
 
@@ -947,6 +968,14 @@ export default {
         function closeLangs() {
           if (!langOpen) return;
           langOpen = false;
+          if (onPhone() && !langPanel.hidden) {
+            // The sheet goes down before it goes.
+            langPanel.classList.add('is-closing');
+            langDim.classList.add('is-closing');
+            sheetInput.blur();
+            setTimeout(() => { langPanel.classList.remove('is-closing'); langDim.classList.remove('is-closing'); paintLangs(); }, 220);
+            return;
+          }
           paintLangs();
         }
         function pickLang(key) {
@@ -958,8 +987,8 @@ export default {
           langOpen = false;
           langHi = -1;
           run();
-          // On a phone the keyboard goes with the list: what is left to do is read the rows.
-          if (document.body.dataset.phone !== undefined) filter.blur();
+          // On a phone the keyboard goes with the sheet: what is left to do is read the rows.
+          if (onPhone()) { sheetInput.blur(); filter.blur(); }
         }
         function clearLang() {
           lang = null;
@@ -987,7 +1016,7 @@ export default {
           }
         }
         // A press anywhere else closes the list.
-        const outside = (e) => { if (langOpen && !find.contains(e.target) && !langPanel.contains(e.target)) closeLangs(); };
+        const outside = (e) => { if (langOpen && !onPhone() && !find.contains(e.target) && !langPanel.contains(e.target)) closeLangs(); };
         document.addEventListener('pointerdown', outside, true);
 
         /** The languages of a set of rows, counted: { key, label, native } each. */
@@ -1008,73 +1037,102 @@ export default {
             h('button', { type: 'button', class: 'lib-lang-x', title: L('lib.langs.clear'), 'aria-label': L('lib.langs.clear'), onclick: clearLang }, icon('x'))) : null);
           filter.placeholder = lang ? '' : (langsNow ? L('lib.filterAll') : L('lib.filter'));
           find.classList.toggle('is-open', langOpen && Boolean(langsNow));
-          if (!langOpen || !langsNow) { langPanel.hidden = true; langFlat = []; return; }
+          if (langPanel.classList.contains('is-closing')) return;
+          if (!langOpen || !langsNow) { langPanel.hidden = true; langDim.hidden = true; langFlat = []; return; }
+          const phone = onPhone();
           langPanel.hidden = false;
-          if (document.body.dataset.phone !== undefined) {
-            langPanel.style.setProperty('--lib-langs-top', `${Math.round(find.getBoundingClientRect().bottom + 8)}px`);
-          }
+          langDim.hidden = !phone;
+          if (phone) { langPanel.style.left = ''; langPanel.style.top = ''; langPanel.style.width = ''; } else placePanel();
+
           const q = query.trim().toLowerCase();
           const all = [...langsNow.values()];
           const byLabel = (a, b) => a.label.localeCompare(b.label);
           const byCount = (a, b) => b.n - a.n || byLabel(a, b);
-          const option = (l) => h('button', {
-            type: 'button', role: 'option', class: `lib-lang${langFlat[langHi] === l.key ? ' is-hi' : ''}`,
-            dataset: { key: l.key }, 'aria-selected': String(lang?.key === l.key),
-            onpointerdown: (e) => e.preventDefault(),
-            onclick: () => pickLang(l.key),
-          }, h('span', { class: 'lib-lang-t' }, l.label),
-          l.native ? h('span', { class: 'lib-lang-nat' }, l.native) : null,
-          langOrder === 'most' && !q ? h('span', { class: 'lib-lang-bar', style: { width: `${Math.max(3, Math.round(56 * l.n / Math.max(...all.map((x) => x.n))))}px` } }) : null,
-          h('span', { class: 'lib-lang-n' }, String(l.n)));
+          const most = Math.max(1, ...all.map((x) => x.n));
+          const order = [];
+          const option = (l, chip = false) => {
+            order.push(l.key);
+            return h('button', {
+              type: 'button', role: 'option', class: `lib-lang${chip ? ' is-chip' : ''}`,
+              dataset: { key: l.key }, 'aria-selected': String(lang?.key === l.key),
+              onpointerdown: (e) => e.preventDefault(),
+              onclick: () => pickLang(l.key),
+            }, h('span', { class: 'lib-lang-t' }, l.label),
+            l.native && !chip ? h('span', { class: 'lib-lang-nat' }, l.native) : null,
+            langOrder === 'most' && !q && !chip ? h('span', { class: 'lib-lang-bar', style: { width: `${Math.max(3, Math.round(48 * l.n / most))}px` } }) : null,
+            h('span', { class: 'lib-lang-n' }, String(l.n)));
+          };
 
           const parts = [];
-          const order = [];
+          const letters = [];
           if (q) {
             const hit = (l) => [l.label, l.native, l.key].filter(Boolean).map((x) => x.toLowerCase());
             const found = all.filter((l) => hit(l).some((x) => x.includes(q)))
               .sort((a, b) => Number(!hit(a).some((x) => x.startsWith(q))) - Number(!hit(b).some((x) => x.startsWith(q))) || byCount(a, b));
-            order.push(...found.map((l) => l.key));
-            parts.push(h('p', { class: 'lib-langs-h' }, L('lib.langs.matching')));
-            parts.push(found.length
-              ? h('div', { class: 'lib-langs-cols' }, found.map(option))
+            parts.push(found.length ? h('div', { class: 'lib-langs-list' }, found.slice(0, 60).map((l) => option(l)))
               : h('p', { class: 'lib-langs-none' }, L('lib.langs.none', { query: query.trim() })));
+            if (wordsMatch) {
+              parts.push(h('button', {
+                type: 'button', class: 'lib-langs-show', onpointerdown: (e) => e.preventDefault(), onclick: () => closeLangs(),
+              }, L('lib.langs.show', { n: wordsMatch }), icon('arrow-right')));
+            }
           } else {
             const mine = all.filter((l) => isMine(l.key)).sort(byCount);
-            const rest = langOrder === 'most' ? all.sort(byCount) : all.filter((l) => !isMine(l.key)).sort(byLabel);
-            if (langOrder === 'yours' && mine.length) {
-              order.push(...mine.map((l) => l.key));
-              parts.push(h('p', { class: 'lib-langs-h' }, L('lib.langs.yours')), h('div', { class: 'lib-langs-cols is-mine' }, mine.map(option)));
-            }
-            order.push(...rest.map((l) => l.key));
-            const cols = [];
+            if (mine.length) parts.push(h('div', { class: 'lib-langs-mine' }, mine.map((l) => option(l, true))));
+            const rest = langOrder === 'most' ? [...all].sort(byCount) : all.filter((l) => !isMine(l.key)).sort(byLabel);
+            if (mine.length && rest.length) parts.push(h('p', { class: 'lib-langs-sub' }, L(langOrder === 'most' ? 'lib.langs.byCount' : 'lib.langs.all', { n: all.length })));
+            const list = [];
             let letter = '';
             for (const l of rest) {
-              const first = l.label.charAt(0).toLocaleUpperCase();
-              if (langOrder === 'yours' && first !== letter) { letter = first; cols.push(h('span', { class: 'lib-langs-letter' }, first)); }
-              cols.push(option(l));
+              const first = l.label.replace(/^[^\p{L}]+/u, '').charAt(0).toLocaleUpperCase() || '#';
+              if (langOrder === 'yours' && first !== letter) {
+                letter = first;
+                letters.push(first);
+                list.push(h('span', { class: 'lib-langs-letter', dataset: { letter: first } }, first));
+              }
+              list.push(option(l));
             }
-            parts.push(h('p', { class: 'lib-langs-h' }, langOrder === 'most' ? L('lib.langs.byCount', { n: all.length }) : L('lib.langs.all', { n: all.length })),
-              h('div', { class: 'lib-langs-cols' }, cols));
+            parts.push(h('div', { class: 'lib-langs-list' }, list));
           }
           langFlat = order;
-          // Painted again with the order known, so the lit row is the right one.
+          for (const el of parts.flatMap((part) => [...(part.querySelectorAll?.('.lib-lang') ?? [])])) {
+            el.classList.toggle('is-hi', el.dataset.key === langFlat[langHi]);
+          }
+
           const sw = (id, label) => h('button', {
             type: 'button', class: 'lib-langs-o', 'aria-pressed': String(langOrder === id),
             onpointerdown: (e) => e.preventDefault(),
-            onclick: () => { langOrder = id; remember(); paintLangs(); },
+            onclick: () => { langOrder = id; remember(); paintLangs(); scroller.scrollTop = 0; },
           }, label);
-          const foot = h('div', { class: 'lib-langs-foot' },
-            q ? h('span', {}, L('lib.langs.words', { n: wordsMatch })) : null,
-            h('span', { class: 'lib-langs-keys' }, L('lib.langs.keys')),
+          const head = h('div', { class: 'lib-langs-head' },
+            h('span', { class: 'lib-langs-title' }, q ? L('lib.langs.matching') : L('lib.langs.label')),
             q ? null : h('span', { class: 'lib-langs-order', role: 'group', 'aria-label': L('lib.langs.order') },
               sw('yours', L('lib.langs.orderYours')), sw('most', L('lib.langs.orderMost'))));
-          fill(langPanel, h('div', { class: 'lib-langs-scroll' }, ...parts.map((part) => (part.classList?.contains('lib-langs-cols') ? relit(part) : part))), foot);
+          const scroller = h('div', { class: 'lib-langs-scroll' }, ...parts);
+          const index = phone && letters.length > 8 ? h('div', { class: 'lib-langs-index', 'aria-hidden': 'true' },
+            letters.map((l) => h('button', {
+              type: 'button', tabindex: '-1',
+              onpointerdown: (e) => { e.preventDefault(); jump(l); },
+              onpointerenter: (e) => { if (e.buttons) jump(l); },
+            }, l))) : null;
+          function jump(l) {
+            const at = scroller.querySelector(`.lib-langs-letter[data-letter="${CSS.escape(l)}"]`);
+            if (at) scroller.scrollTop = at.offsetTop - scroller.offsetTop;
+          }
+          const keepTop = langBody.querySelector('.lib-langs-scroll')?.scrollTop ?? 0;
+          fill(langBody, head, scroller, index, phone ? null : h('div', { class: 'lib-langs-foot' }, L('lib.langs.keys')));
+          scroller.scrollTop = keepTop;
         }
-        /** The lit row, once the order is known (the rows were drawn before it was). */
-        function relit(cols) {
-          const key = langFlat[langHi];
-          for (const el of cols.querySelectorAll('.lib-lang')) el.classList.toggle('is-hi', el.dataset.key === key);
-          return cols;
+
+        /** Under the field, as wide as it is or a little wider, inside the band. */
+        function placePanel() {
+          const fr = find.getBoundingClientRect();
+          const br = bar.getBoundingClientRect();
+          const width = Math.min(br.width - 16, Math.max(fr.width, 360), 440);
+          const left = Math.max(8, Math.min(fr.left - br.left, br.width - width - 8));
+          langPanel.style.left = `${Math.round(left)}px`;
+          langPanel.style.width = `${Math.round(width)}px`;
+          langPanel.style.top = `${Math.round(fr.bottom - br.top + 4)}px`;
         }
 
         async function render() {
@@ -1574,7 +1632,8 @@ export default {
         function matchesThing(it) {
           const q = query.trim().toLowerCase();
           if (!q) return true;
-          return [it.id, it.name, it.short, it.label, it.native, it.key, it.src === 'catalog' ? it.row.entry.publisher : it.row.license, it.src === 'catalog' ? it.row.entry.year : it.row.year]
+          // Names and languages only: "Bible Society of Myanmar" publishes in Hakha and Kachin too.
+          return [it.id, it.name, it.short, it.label, it.native, it.key]
             .filter(Boolean).join(' ').toLowerCase().includes(q);
         }
 

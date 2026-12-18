@@ -1165,9 +1165,9 @@
     "guide.data.setHint": "လမ်းညွှန်က ကတ်တလောက်မှ ဒေါင်းလုဒ်လုပ်ထားသော အဖြေများ။ ဖယ်ရှားလည်း သင်ယူထားသည်များ ကျန်ရှိပြီး အချိန်မရွေး ပြန်ဒေါင်းလုဒ်လုပ်နိုင်ပါသည်။",
     "guide.data.remove": "ဖယ်ရှားရန်",
     "guide.data.removed": "ဒေါင်းလုဒ်လုပ်ထားသော အဖြေများကို ဖယ်ရှားပြီးပါပြီ။",
-    "lib.tab.home": "ဤစက်ပေါ်တွင်",
+    "lib.tab.home": "ထည့်ပြီး",
     "lib.tab.more": "ဘာသာပြန်များ",
-    "lib.tab.study": "လေ့လာရေး အချက်အလက်",
+    "lib.tab.study": "လေ့လာရေး",
     "sd.unavailable": "ဤစက်ပေါ်တွင် လေ့လာရေး အချက်အလက်များ သိမ်းဆည်း၍ မရပါ။",
     "sd.readAs": "ဤစာအုပ်ကို ဖတ်မည့်ပုံစံ",
     "sd.readAsLede": "“{file}” သည် ကိုးကားစာအုပ် ဖြစ်သည်။ အဘိဓာန်ကို စကားလုံးဖြင့် ရှာသည်။ ခေါင်းစဉ်အညွှန်းသည် ခေါင်းစဉ်တစ်ခုစီနှင့် ဆိုင်သော အခန်းငယ်များကို ပြသည်။",
@@ -1767,8 +1767,8 @@
     "lib.src.catalog": "Lai Siangtho",
     "lib.src.getbible": "getBible",
     "lib.src.ebible": "eBible.org",
-    "lib.src.url": "ဝဘ်လိပ်စာမှ",
-    "lib.src.file": "ဖိုင်မှ",
+    "lib.src.url": "လင့်ခ်",
+    "lib.src.file": "ဖိုင်",
     "lib.src.urlSub": "ကျမ်းစာဖိုင်သို့ လင့်ခ်",
     "lib.src.fileSub": "USFM၊ OSIS၊ Zefania၊ zip…",
     "lib.src.notRead": "မဖတ်ရသေးပါ",
@@ -2338,7 +2338,7 @@
     "lib.moreLanguages": "နောက်ထပ် ဘာသာစကား {n} ခု ပြပါ (ဘာသာပြန် {rows} ခု)",
     "lib.src.all": "အားလုံး",
     "lib.allHint": "Lai Siangtho စာရင်း၊ getBible နှင့် eBible.org အားလုံး တစ်နေရာတည်း၊ နေရာများစွာတွင်ရှိသော ဘာသာပြန်ကို တစ်ကြိမ်သာ ပြသည်။",
-    "lib.filterAll": "ဘာသာပြန် သို့မဟုတ် ဘာသာစကား ရှာပါ",
+    "lib.filterAll": "ဘာသာပြန် သို့မဟုတ် ဘာသာစကား",
     "lib.alsoOn": "{names} တွင်လည်း ရှိသည်",
     "lib.inLanguage": "{language} ဖြင့် {n}",
     "lib.noneInLanguage": "{source} တွင် {language} ဖြင့် မရှိပါ။",
@@ -2353,6 +2353,8 @@
     "lib.langs.order": "ဘာသာစကား အစီအစဉ်",
     "lib.langs.orderYours": "သင့်ဟာ၊ ပြီးနောက် A–Z",
     "lib.langs.orderMost": "ဘာသာပြန် အများဆုံး",
-    "lib.langs.clear": "ဘာသာစကား ဖယ်ရှားရန်"
+    "lib.langs.clear": "ဘာသာစကား ဖယ်ရှားရန်",
+    "lib.langs.show": "ဘာသာပြန် {n} ခု ပြပါ",
+    "lib.langs.done": "ပြီးပြီ"
   }
 }
