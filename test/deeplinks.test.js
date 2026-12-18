@@ -101,6 +101,14 @@ test('the app claims the same addresses the site associates with it', () => {
   assert.equal(JSON.parse(readFileSync(root('targets/tauri/src-tauri/tauri.android.conf.json'), 'utf8')).identifier, ANDROID_PACKAGE);
 });
 
+test('beta and live name the Android app\'s signing certificate (Play app signing)', () => {
+  const toml = readFileSync(root('wrangler.toml'), 'utf8');
+  const prints = [...toml.matchAll(/^ANDROID_CERT_SHA256 = "([^"]+)"$/gm)].map((m) => m[1]);
+  assert.equal(prints.length, 2, 'set for beta and for live');
+  for (const print of prints) assert.match(print, /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+  assert.equal(new Set(prints).size, 1, 'one app, one key');
+});
+
 test('readable addresses only where the website serves the page', () => {
   const at = (href) => new URL(href);
   assert.equal(servedBySite(at('https://laisiangtho.com/')), true);

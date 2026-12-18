@@ -263,9 +263,10 @@ first.
   system asks for, and `laisiangtho://john/3/16` everywhere, a link that
   starts a second copy on the desktop going to the window already open. One
   router (shell.openLink) takes every kind of link wherever it comes from.
-  Android needs the signing certificate's fingerprint and iOS the Associated
-  Domains capability before phones trust the association; until then the
-  links open the website.
+  Android's association names Play's app signing certificate
+  (`ANDROID_CERT_SHA256`, beta and live); iOS needs the Associated Domains
+  capability on the App ID before phones trust its association; until then
+  the links open the website.
 - **A right-click menu wherever a passage is named.** A cross-reference, a
   link in a note or the Reference pane, a bookmark, a search result and a
   chapter in the Books pane all open one menu: *Open*, *Open in a new tab*,

@@ -107,7 +107,7 @@ APPLE_TEAM_ID = "AY23P8UZ8P"
 # (Play Console → App integrity → App signing), commas between several. A
 # public value. Unset, /.well-known/assetlinks.json says so and Android opens
 # the links in the browser (worker/routes/applinks.js, docs/deep-links.md).
-# ANDROID_CERT_SHA256 = ""
+ANDROID_CERT_SHA256 = "0D:07:35:D5:55:1B:83:AC:6C:99:CA:18:C7:C5:D9:AF:7E:B4:52:55:BE:C5:03:B9:39:95:8B:57:6D:9C:30:FD"
 # Email (invites): the sender, on a domain onboarded to Cloudflare Email
 # Service; sent through the EMAIL binding below (docs/accounts.md, Email).
 EMAIL_FROM = "noreply@laisiangtho.com"
@@ -184,7 +184,7 @@ APPLE_TEAM_ID = "AY23P8UZ8P"
 # (Play Console → App integrity → App signing), commas between several. A
 # public value. Unset, /.well-known/assetlinks.json says so and Android opens
 # the links in the browser (worker/routes/applinks.js, docs/deep-links.md).
-# ANDROID_CERT_SHA256 = ""
+ANDROID_CERT_SHA256 = "0D:07:35:D5:55:1B:83:AC:6C:99:CA:18:C7:C5:D9:AF:7E:B4:52:55:BE:C5:03:B9:39:95:8B:57:6D:9C:30:FD"
 # Email (invites): the sender, on a domain onboarded to Cloudflare Email
 # Service; sent through the EMAIL binding below (docs/accounts.md, Email).
 EMAIL_FROM = "noreply@laisiangtho.com"
