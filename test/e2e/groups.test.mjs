@@ -107,7 +107,8 @@ test('reading groups: start, invite, join, read and talk', { skip: !(await avail
     const shown = await page.locator('.grc-code-text').innerText();
     assert.match(shown, /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
     code = shown.replace('-', '');
-    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    // WebKit has no clipboard-write to grant: writing is allowed there anyway.
+    await page.context().grantPermissions(ENGINE === 'webkit' ? ['clipboard-read'] : ['clipboard-read', 'clipboard-write']);
     await page.locator('.grc-invite .btn', { hasText: 'Share' }).click();
     const shared = await page.evaluate(() => navigator.clipboard.readText());
     assert.match(shared, new RegExp(`Join Family on Lai Siangtho: open the link, or enter the code ${shown} in Groups\\.\\n.+/g/${code}$`));

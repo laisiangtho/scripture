@@ -41,6 +41,15 @@ const TYPES = {
 };
 
 /** Which engine the suites run in: chromium (the default) or webkit. */
+/**
+ * Console errors that say nothing is wrong with the app:
+ * - a failed request, which the test that caused it checks for itself;
+ * - WebKit not knowing the viewport's `interactive-widget` key, which
+ *   Chromium on Android reads (the page resized above the keyboard) and
+ *   every other browser ignores, as the standard says it should.
+ */
+const QUIET = [/Failed to load resource/, /^Viewport argument key "interactive-widget" not recognized and ignored\.$/];
+
 export const ENGINE = process.env.E2E_BROWSER ?? 'chromium';
 if (!['chromium', 'webkit'].includes(ENGINE)) throw new Error(`E2E_BROWSER must be chromium or webkit, not ${ENGINE}`);
 /**
@@ -240,7 +249,7 @@ export async function launch(options = {}) {
   const failed = [];
   page.__laiFailed = failed; // read by installFromLibrary's report
   page.on('requestfailed', (r) => failed.push(`${r.method()} ${r.url()} — ${r.failure()?.errorText ?? 'no reason given'}`));
-  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push(m.text()); });
+  page.on('console', (m) => { if (m.type() === 'error' && !QUIET.some((re) => re.test(m.text()))) problems.push(m.text()); });
 
   return {
     page,
