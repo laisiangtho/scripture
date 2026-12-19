@@ -50,13 +50,14 @@ const FORMS = {
 /**
  * The sets the stores take: the page's size, which screen it shows.
  * Play: phones and tablets at 9:16; the App Store: the 6.9" iPhone and 13" iPad.
+ * Each in its own system's frame (`os`): Play's pictures show no iPhone.
  */
 const SETS = [
-  { id: 'ios-phone', dir: 'app-store/en-US/iphone-6.9', width: 1320, height: 2868, form: 'phone' },
-  { id: 'ios-tablet', dir: 'app-store/en-US/ipad-13', width: 2064, height: 2752, form: 'tablet' },
-  { id: 'play-phone', dir: 'play/en-US/phoneScreenshots', width: 1080, height: 1920, form: 'phone' },
-  { id: 'play-tablet-7', dir: 'play/en-US/sevenInchScreenshots', width: 1200, height: 1920, form: 'tablet' },
-  { id: 'play-tablet-10', dir: 'play/en-US/tenInchScreenshots', width: 1600, height: 2560, form: 'tablet' },
+  { id: 'ios-phone', dir: 'app-store/en-US/iphone-6.9', width: 1320, height: 2868, form: 'phone', os: 'ios' },
+  { id: 'ios-tablet', dir: 'app-store/en-US/ipad-13', width: 2064, height: 2752, form: 'tablet', os: 'ios' },
+  { id: 'play-phone', dir: 'play/en-US/phoneScreenshots', width: 1080, height: 1920, form: 'phone', os: 'android' },
+  { id: 'play-tablet-7', dir: 'play/en-US/sevenInchScreenshots', width: 1200, height: 1920, form: 'tablet', os: 'android' },
+  { id: 'play-tablet-10', dir: 'play/en-US/tenInchScreenshots', width: 1600, height: 2560, form: 'tablet', os: 'android' },
 ];
 
 /** A press made through the page, so a bar drawn over it cannot take it. */
@@ -407,7 +408,7 @@ function gilt(s) {
 
 /**
  * A store page.
- * @param {{ width: number, height: number, form: string }} set
+ * @param {{ width: number, height: number, form: string, os: string }} set
  * @param {typeof FRAMES[number]} frame
  * @param {{ title: string, line: string }} caption
  * @param {string} shot  the screen's PNG, a path
@@ -429,7 +430,8 @@ function framed(set, frame, caption, shot, { cover }) {
   // status bar of its own (the screens are taken without one).
   const dw = frame.cover ? W * (phone ? 0.65 : 0.78) : W * (phone ? 0.74 : 0.84);
   const pad = dw * (phone ? 0.0225 : 0.016);
-  const radius = dw * (phone ? 0.153 : 0.05);
+  const android = set.os === 'android';
+  const radius = dw * (phone ? (android ? 0.11 : 0.153) : 0.05);
   const bar = dw * (phone ? 0.153 : 0.045);
   const top = frame.cover ? H * 0.69 : H * 0.245;
   const tilt = (frame.tilt ?? 0) * (phone ? 1 : 0.4);
@@ -437,7 +439,9 @@ function framed(set, frame, caption, shot, { cover }) {
   const scale = screenW / form.viewport.width;
   const ink = dark ? '#f2f2f5' : '#111';
   const screenGround = dark ? '#1b1a1f' : '#fff';
-  const status = `<div class="sb"><span>9:41</span><svg viewBox="0 0 120 34"><g fill="${ink}"><rect x="0" y="22" width="9" height="12" rx="2"/><rect x="13" y="15" width="9" height="19" rx="2"/><rect x="26" y="8" width="9" height="26" rx="2"/><rect x="39" y="1" width="9" height="33" rx="2"/><rect x="64" y="5" width="48" height="26" rx="8" fill="none" stroke="${ink}" stroke-width="3"/><rect x="69" y="10" width="36" height="16" rx="4"/></g></svg></div>`;
+  const status = android
+    ? `<div class="sb"><span>12:30</span><svg viewBox="0 0 120 34"><g fill="${ink}"><path d="M14 30 1 13a19 19 0 0 1 26 0z"/><path d="M58 31V3L30 31z"/><rect x="74" y="1" width="18" height="32" rx="3"/><rect x="79" y="-2" width="8" height="5" rx="1"/></g></svg></div>`
+    : `<div class="sb"><span>9:41</span><svg viewBox="0 0 120 34"><g fill="${ink}"><rect x="0" y="22" width="9" height="12" rx="2"/><rect x="13" y="15" width="9" height="19" rx="2"/><rect x="26" y="8" width="9" height="26" rx="2"/><rect x="39" y="1" width="9" height="33" rx="2"/><rect x="64" y="5" width="48" height="26" rx="8" fill="none" stroke="${ink}" stroke-width="3"/><rect x="69" y="10" width="36" height="16" rx="4"/></g></svg></div>`;
   const device = `<div class="dev"><div class="scr">${status}<img src="file://${shot}" alt=""></div></div>`;
 
   const fonts = ['noto-serif-hebrew', 'noto-naskh-arabic', 'noto-serif-devanagari', 'noto-serif-thai', 'noto-serif-myanmar', 'noto-serif-kr', 'noto-serif-jp']
@@ -471,9 +475,10 @@ body::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.2
 .cap p{margin:${px(30)} 0 0;max-width:${px(1050)};font-weight:500;font-size:${px(48)};line-height:1.3;color:rgba(246,239,226,.78);text-wrap:balance}
 .dev{position:absolute;left:${(W - dw) / 2}px;top:${top}px;width:${dw}px;height:${H}px;padding:${pad}px;box-sizing:border-box;border-radius:${radius}px;background:#0d0d10;
  transform:rotate(${tilt}deg);transform-origin:50% 0;box-shadow:0 0 0 ${px(3)} #34343b,0 0 0 ${px(5)} #0b0b0d,0 ${px(60)} ${px(120)} rgba(0,0,0,.45),0 ${px(20)} ${px(40)} rgba(0,0,0,.3)}
-${phone ? `.dev::after{content:"";position:absolute;left:50%;top:${dw * 0.047}px;width:${dw * 0.255}px;height:${dw * 0.073}px;margin-left:${-dw * 0.1275}px;border-radius:99px;background:#000}` : ''}
+${phone && !android ? `.dev::after{content:"";position:absolute;left:50%;top:${dw * 0.047}px;width:${dw * 0.255}px;height:${dw * 0.073}px;margin-left:${-dw * 0.1275}px;border-radius:99px;background:#000}` : ''}
+${phone && android ? `.dev::after{content:"";position:absolute;left:50%;top:${dw * 0.055}px;width:${dw * 0.045}px;height:${dw * 0.045}px;margin-left:${-dw * 0.0225}px;border-radius:50%;background:#000;box-shadow:0 0 0 ${dw * 0.004}px #1c1c22}` : ''}
 .scr{width:100%;height:100%;border-radius:${radius - pad}px;overflow:hidden;background:${screenGround}}
-.sb{height:${bar}px;display:flex;align-items:center;justify-content:space-between;padding:${phone ? `${bar * 0.15}px ${dw * 0.088}px 0` : `0 ${dw * 0.035}px`};box-sizing:border-box;font:600 ${phone ? dw * 0.047 : dw * 0.018}px "Inter",sans-serif;color:${ink}}
+.sb{height:${bar}px;display:flex;align-items:center;justify-content:space-between;padding:${phone ? `${bar * 0.15}px ${dw * 0.088}px 0` : `0 ${dw * 0.035}px`};box-sizing:border-box;font:${android ? 500 : 600} ${phone ? dw * (android ? 0.04 : 0.047) : dw * 0.018}px "Inter",sans-serif;color:${ink}}
 .sb svg{height:${phone ? dw * 0.035 : dw * 0.014}px}
 .scr img{display:block;width:100%;height:auto}
 .top{position:absolute;left:0;right:0;top:${H * 0.052}px;display:flex;flex-direction:column;align-items:center;text-align:center}
@@ -527,10 +532,10 @@ body{position:relative;background:radial-gradient(90% 130% at 25% 0%, ${shade(hu
 h1{margin:12px 0 0;font-family:"Bitstream Charter",Charter,serif;font-size:66px;line-height:1;font-weight:700}
 h2{margin:12px 0 0;font-family:"Bitstream Charter",Charter,serif;font-size:36px;font-weight:400}
 .gold{color:#e8c36a}
-.dev{position:absolute;right:90px;top:60px;width:300px;height:640px;padding:7px;box-sizing:border-box;border-radius:46px;background:#0d0d10;transform:rotate(4deg);transform-origin:50% 0;
+.dev{position:absolute;right:90px;top:60px;width:300px;height:640px;padding:7px;box-sizing:border-box;border-radius:34px;background:#0d0d10;transform:rotate(4deg);transform-origin:50% 0;
  box-shadow:0 0 0 1.5px #34343b,0 24px 50px rgba(0,0,0,.45)}
-.dev::after{content:"";position:absolute;left:50%;top:14px;width:76px;height:22px;margin-left:-38px;border-radius:99px;background:#000}
-.scr{width:100%;height:100%;border-radius:39px;overflow:hidden;background:#fff;padding-top:44px;box-sizing:border-box}
+.dev::after{content:"";position:absolute;left:50%;top:16px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#000}
+.scr{width:100%;height:100%;border-radius:27px;overflow:hidden;background:#fff;padding-top:40px;box-sizing:border-box}
 .scr img{display:block;width:100%;height:auto}
 </style></head><body><div class="wall">${lines}</div>
 <div class="l"><img src="file://${join(ROOT, 'public/icons/icon-512.png')}" alt=""><div class="name">Lai Siangtho</div><h1>The Holy Bible</h1><h2>in <span class="gold">29 languages</span></h2></div>
