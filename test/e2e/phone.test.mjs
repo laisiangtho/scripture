@@ -59,6 +59,8 @@ test('the phone shell', options, async (t) => {
   await t.test('a verse number is pointed out once, and Got it puts that away for good', async () => {
     await page.waitForSelector('.ph-hint', { timeout: 5000 });
     assert.match(await page.locator('.ph-hint b').innerText(), /verse number/);
+    // The chapter may be drawn once more as the tip comes (WebKit): the mark settles on one number.
+    await page.waitForFunction(() => document.querySelectorAll('.leaf[data-pane="0"] .vnum.is-pointed').length === 1, null, { timeout: 5000 }).catch(() => {});
     assert.equal(await page.locator('.leaf[data-pane="0"] .vnum.is-pointed').count(), 1, 'one number is the one pointed at');
     await page.locator('.ph-hint-ok').tap();
     await page.waitForFunction(() => !document.querySelector('.ph-hint'));

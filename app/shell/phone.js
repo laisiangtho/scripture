@@ -1355,6 +1355,9 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     });
     paintBooks();
     paintBar();
+    // The bar has its testaments and kinds only now: the list's room again
+    // (WebKit's ResizeObserver does not report the head growing here).
+    clearHead();
     // The book being read, just under the bar.
     const row = list.querySelector('.ph-book.is-open');
     if (row) {
