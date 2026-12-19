@@ -2440,11 +2440,12 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   const later = () => {
     if (queued) return;
     queued = true;
-    queueMicrotask(() => { queued = false; remember(); paint(); });
+    queueMicrotask(() => { queued = false; remember(); paint(); repoint(); });
   };
   new MutationObserver(later).observe(chrome.panes, { childList: true });
   // A page drawn after it came (its data read first) may turn out a canvas.
   new MutationObserver(() => {
+    repoint();
     if (body.dataset.phoneView === 'page' && Boolean(chrome.panes.querySelector(CANVAS)) !== body.classList.contains('ph-canvas')) later();
     // A page drawn again draws its tools again: the new capsule is the one measured.
     else if (body.classList.contains('ph-canvas')) holdRoom(chrome.panes.querySelector(TOOLS));
@@ -2560,7 +2561,14 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
 
   const HINT_CHAPTERS = 3;
   let hint = null;
+  /** The verse the tip points at: its number is marked again if the reading is drawn again. */
+  let hintVerse = null;
   const hintShownOn = new Set();
+  function repoint() {
+    if (!hint || hintVerse === null) return;
+    const number = chrome.panes.querySelector(`.leaf[data-pane="0"] .vblock[data-verse="${hintVerse}"] .vnum`);
+    if (number && !number.classList.contains('is-pointed')) number.classList.add('is-pointed');
+  }
   function hintSeen() {
     hint?.remove();
     hint = null;
@@ -2583,6 +2591,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     if (hintShownOn.size > HINT_CHAPTERS) { hintSeen(); return; }
     const r = number.getBoundingClientRect();
     number.classList.add('is-pointed');
+    hintVerse = number.closest('.vblock')?.dataset.verse ?? null;
     hint = h('div', { class: 'ph-hint', role: 'note', style: { top: `${Math.round(r.bottom + 12)}px`, '--arrow': `${Math.round(r.left + r.width / 2 - 16)}px` } },
       h('b', {}, L('mob.hintTitle')),
       h('p', {}, L('mob.hintBody')),
