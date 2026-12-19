@@ -187,6 +187,43 @@ export async function createAnnotations({ store, category }) {
       return { notes: checkedNotes.length, marks: checkedMarks.length };
     },
 
+    /**
+     * What the site sent of the reader's own, from their other devices
+     * (services/sync.js): written and removed as told, the store and memory
+     * together. An item this build cannot read (a newer app's) is left out
+     * and counted, not a failure of the rest. Says 'synced', not 'change',
+     * with what changed: nothing here is the reader's doing on this device.
+     * @param {{ put: { kind: 'notes'|'marks', record: object, changed: number }[], remove: { kind: 'notes'|'marks', id: string, changed: number }[] }} change
+     * @returns {Promise<{ written: number, removed: number, unread: number }>}
+     */
+    async applyRemote({ put = [], remove = [] }) {
+      const checked = [];
+      let unread = 0;
+      for (const { kind, record, changed } of put) {
+        try {
+          const parsed = kind === 'notes'
+            ? parseNote(record, { source: 'synced note', category })
+            : parseBookmark(record, { source: 'synced bookmark', category });
+          // A mark's id is its passage: one that says another is not kept under it.
+          if (parsed.id !== record.id) throw new Error('id');
+          checked.push({ kind, record: parsed, changed });
+        } catch {
+          unread += 1;
+        }
+      }
+      if (!checked.length && !remove.length) return { written: 0, removed: 0, unread };
+      await store.applySynced({ put: checked, remove });
+      for (const { kind, record } of checked) (kind === 'notes' ? notes : marks).set(record.id, record);
+      let removed = 0;
+      for (const { kind, id } of remove) if ((kind === 'notes' ? notes : marks).delete(id)) removed += 1;
+      events.dispatchEvent(new CustomEvent('synced'));
+      emit();
+      return { written: checked.length, removed, unread };
+    },
+
+    /** As the store holds them, by id, for what is sent to the site. */
+    held: () => ({ notes, marks }),
+
     on: (type, fn) => { events.addEventListener(type, fn); return () => events.removeEventListener(type, fn); },
   };
 }

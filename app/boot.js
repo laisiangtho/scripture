@@ -25,6 +25,7 @@ import { createLexicons } from './services/lexicon.js';
 import { createLemmas } from './services/lemmas.js';
 import { createStudyData } from './services/studydata.js';
 import { createRecords } from './services/records.js';
+import { createSync } from './services/sync.js';
 import { createSearch } from './services/search.js';
 import { createSettings } from './services/settings.js';
 import { openStore, resetStore } from './services/store.js';
@@ -142,8 +143,13 @@ async function boot({ root, platform, features, config: overrides }) {
       return aliasCache.get(identify);
     },
   };
+  /** The member's notes and marks kept the same on their devices (services/sync.js). */
+  ctx.sync = createSync({ store, annotations, account: ctx.account });
   ctx.shell = createShell(root, ctx);
   Object.freeze(ctx);
+  // Back in front, or the network back: what the other devices did is asked for.
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') ctx.sync.wake(); });
+  window.addEventListener('online', () => ctx.sync.wake());
 
   // One feature failing to register is not a reason for the reader to lose the
   // text. The ones that did register carry on, and the failure is named.

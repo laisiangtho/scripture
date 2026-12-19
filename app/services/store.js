@@ -10,6 +10,8 @@
  *                                                documents (plan progress, board, ink)
  *   notes         key: id                        value: note (keyed on the passage, not a translation)
  *   marks         key: "book.chapter.verse"      value: bookmark
+ *   sync          key: "kind:id" | '#state'    value: what the site has not been told yet, and
+ *                                                how far its changes have been read (core/sync.js)
  *   lexicon       key: 'H' | 'G'                 value: a Strong's lexicon
  *   guide         key: path                      value: a downloaded guide file
  *   lemmas        key: identify                  value: { stamp, index } — core/lemmas.js
@@ -28,7 +30,7 @@ import { plainVerses } from '../core/strongs.js';
 import { FAULTS, faultsOf } from '../core/translation.js';
 
 const DB_NAME = 'lai-siangtho';
-const DB_VERSION = 9;
+const DB_VERSION = 10;
 const DIAGNOSTIC_LIMIT = 400;
 
 /** Chapters read per request when a translation is scanned (see #scanRange). */
@@ -46,6 +48,11 @@ export async function openStore({ name = DB_NAME, onLost = null } = {}) {
   await store.ready();
   return store;
 }
+
+/** The key of the device's place in the site's changes, among the sync rows. */
+const SYNC_STATE = '#state';
+/** A sync row for an item the reader has just changed. @param {string} kind @param {string} id @param {boolean} deleted */
+const changedRow = (kind, id, deleted) => ({ key: `${kind}:${id}`, kind, id, changed: Date.now(), deleted, dirty: true });
 
 /**
  * One connection to the database. A connection the system closes (a phone
@@ -87,6 +94,11 @@ async function connect(name, store, onLost) {
       // read at every start. The catalog's, fetched again at will, so never
       // exported. Added in v9.
       if (!d.objectStoreNames.contains('locales')) d.createObjectStore('locales', { keyPath: 'code' });
+      // What of the notes and marks has changed since the site was last
+      // told, and how far this device has read the site's (core/sync.js):
+      // a row per item, and '#state'. Never exported: it is about this
+      // device. Added in v10.
+      if (!d.objectStoreNames.contains('sync')) d.createObjectStore('sync', { keyPath: 'key' });
     };
     req.onblocked = () => reject(new Error('Another window of this app is open with an older version of its storage. Close the other windows and reload.'));
     req.onsuccess = () => resolve(req.result);
@@ -449,15 +461,21 @@ class TranslationStore {
     return { notes, marks };
   }
 
+  // Every write of a note or a mark by the reader also writes its sync row,
+  // in the same transaction, as changed now and not yet told to the site:
+  // there is no way to change one that the other devices do not hear of.
+
   async putAnnotation(kind, record) {
-    const tx = (await this.#tx(kind, 'readwrite'));
+    const tx = (await this.#tx([kind, 'sync'], 'readwrite'));
     tx.objectStore(kind).put(record);
+    tx.objectStore('sync').put(changedRow(kind, record.id, false));
     await done(tx);
   }
 
   async deleteAnnotation(kind, id) {
-    const tx = (await this.#tx(kind, 'readwrite'));
+    const tx = (await this.#tx([kind, 'sync'], 'readwrite'));
     tx.objectStore(kind).delete(id);
+    tx.objectStore('sync').put(changedRow(kind, id, true));
     await done(tx);
   }
 
@@ -470,18 +488,78 @@ class TranslationStore {
    * @param {{ remove?: string[], put?: object[] }} change
    */
   async replaceAnnotations(kind, { remove = [], put = [] }) {
-    const tx = (await this.#tx(kind, 'readwrite'));
+    const tx = (await this.#tx([kind, 'sync'], 'readwrite'));
     const os = tx.objectStore(kind);
-    for (const id of remove) os.delete(id);
-    for (const record of put) os.put(record);
+    const rows = tx.objectStore('sync');
+    for (const id of remove) { os.delete(id); rows.put(changedRow(kind, id, true)); }
+    for (const record of put) { os.put(record); rows.put(changedRow(kind, record.id, false)); }
     await done(tx);
   }
 
   /** Bulk replace used by import; existing records with the same id are overwritten. */
   async mergeAnnotations({ notes = [], marks = [] }) {
-    const tx = (await this.#tx(['notes', 'marks'], 'readwrite'));
-    for (const note of notes) tx.objectStore('notes').put(note);
-    for (const mark of marks) tx.objectStore('marks').put(mark);
+    const tx = (await this.#tx(['notes', 'marks', 'sync'], 'readwrite'));
+    for (const note of notes) { tx.objectStore('notes').put(note); tx.objectStore('sync').put(changedRow('notes', note.id, false)); }
+    for (const mark of marks) { tx.objectStore('marks').put(mark); tx.objectStore('sync').put(changedRow('marks', mark.id, false)); }
+    await done(tx);
+  }
+
+  // ---- sync (core/sync.js, services/sync.js) --------------------------------
+
+  /** Every sync row, and the device's place in the site's changes (null before the first sync). */
+  async syncRows() {
+    const all = await request((await this.#tx('sync')).objectStore('sync').getAll());
+    return { rows: all.filter((r) => r.key !== SYNC_STATE), state: all.find((r) => r.key === SYNC_STATE) ?? null };
+  }
+
+  /** @param {{ user: number, rev: number, at: number | null }} state */
+  async putSyncState(state) {
+    const tx = (await this.#tx('sync', 'readwrite'));
+    tx.objectStore('sync').put({ key: SYNC_STATE, ...state });
+    await done(tx);
+  }
+
+  /** The rows replaced by these, and the place set: a member's first sync on this device. */
+  async resetSync(rows, state) {
+    const tx = (await this.#tx('sync', 'readwrite'));
+    const os = tx.objectStore('sync');
+    os.clear();
+    for (const row of rows) os.put(row);
+    os.put({ key: SYNC_STATE, ...state });
+    await done(tx);
+  }
+
+  /**
+   * What the site sent, written: the items and their rows in one
+   * transaction, as told (not dirty), so a failure leaves neither.
+   * @param {{ put: { kind: string, record: { id: string }, changed: number }[], remove: { kind: string, id: string, changed: number }[] }} change
+   */
+  async applySynced({ put = [], remove = [] }) {
+    const tx = (await this.#tx(['notes', 'marks', 'sync'], 'readwrite'));
+    const rows = tx.objectStore('sync');
+    for (const { kind, record, changed } of put) {
+      tx.objectStore(kind).put(record);
+      rows.put({ key: `${kind}:${record.id}`, kind, id: record.id, changed, deleted: false, dirty: false });
+    }
+    for (const { kind, id, changed } of remove) {
+      tx.objectStore(kind).delete(id);
+      rows.put({ key: `${kind}:${id}`, kind, id, changed, deleted: true, dirty: false });
+    }
+    await done(tx);
+  }
+
+  /**
+   * The site has these changes: their rows are no longer dirty, unless the
+   * item was changed again while they were on their way.
+   * @param {{ kind: string, id: string, changed: number }[]} sent
+   */
+  async settleSynced(sent) {
+    const tx = (await this.#tx('sync', 'readwrite'));
+    const os = tx.objectStore('sync');
+    await Promise.all(sent.map(async ({ kind, id, changed }) => {
+      const row = await request(os.get(`${kind}:${id}`));
+      if (row && row.dirty && row.changed === changed) os.put({ ...row, dirty: false });
+    }));
     await done(tx);
   }
 
