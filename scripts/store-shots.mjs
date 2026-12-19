@@ -366,12 +366,13 @@ function esc(s) {
 
 /**
  * The cover's verse, John 3:16, in nine translations of the catalog whose
- * text is free to show: read from the catalog as the app reads it (the
+ * text is free to show, in scripts whose fonts are small (Korean and
+ * Japanese were 184 MB of fonts for two lines): read from the catalog as the app reads it (the
  * cache the scenes keep).
  * @returns {Promise<{ name: string, text: string, rtl: boolean }[]>}
  */
 async function coverVerses() {
-  const wanted = [['tedim1932', false], ['judson1835', false], ['2220', true], ['1', false], ['88', false], ['1683', false], ['13', true], ['81', false], ['175', false]];
+  const wanted = [['tedim1932', false], ['judson1835', false], ['2220', true], ['1', false], ['339', false], ['1683', false], ['13', true], ['luther1912', false], ['175', false]];
   const config = await readFile(join(ROOT, 'app/config.js'), 'utf8');
   const template = /translationUrl:\s*'([^']+)'/.exec(config)?.[1];
   if (!template) throw new Error('app/config.js: no translationUrl');
@@ -444,7 +445,7 @@ function framed(set, frame, caption, shot, { cover }) {
     : `<div class="sb"><span>9:41</span><svg viewBox="0 0 120 34"><g fill="${ink}"><rect x="0" y="22" width="9" height="12" rx="2"/><rect x="13" y="15" width="9" height="19" rx="2"/><rect x="26" y="8" width="9" height="26" rx="2"/><rect x="39" y="1" width="9" height="33" rx="2"/><rect x="64" y="5" width="48" height="26" rx="8" fill="none" stroke="${ink}" stroke-width="3"/><rect x="69" y="10" width="36" height="16" rx="4"/></g></svg></div>`;
   const device = `<div class="dev"><div class="scr">${status}<img src="file://${shot}" alt=""></div></div>`;
 
-  const fonts = ['noto-serif-hebrew', 'noto-naskh-arabic', 'noto-serif-devanagari', 'noto-serif-thai', 'noto-serif-myanmar', 'noto-serif-kr', 'noto-serif-jp']
+  const fonts = ['noto-serif-hebrew', 'noto-naskh-arabic', 'noto-serif-devanagari', 'noto-serif-thai', 'noto-serif-myanmar', 'noto-serif-tamil']
     .map((f) => `<link rel="stylesheet" href="file://${join(ROOT, 'node_modules/@fontsource', f, '400.css')}">`).join('');
 
   let body = '';
@@ -489,7 +490,7 @@ ${phone && android ? `.dev::after{content:"";position:absolute;left:50%;top:${dw
 .wall{position:absolute;left:${-W * 0.15}px;right:${-W * 0.15}px;top:${H * 0.36}px;transform:rotate(-7deg);display:flex;flex-direction:column;gap:${px(34)};
  -webkit-mask-image:linear-gradient(90deg,transparent 4%,#000 22%,#000 78%,transparent 96%)}
 .ln{white-space:nowrap;font-size:${px(64)};line-height:1.5;opacity:calc(.92 - var(--i) * .075);margin-inline-start:calc(var(--i) * ${px(-90)});
- font-family:"Bitstream Charter","Noto Serif Hebrew","Noto Naskh Arabic","Noto Serif Devanagari","Noto Serif Thai","Noto Serif Myanmar","Noto Serif KR","Noto Serif JP",serif}
+ font-family:"Bitstream Charter","Noto Serif Hebrew","Noto Naskh Arabic","Noto Serif Devanagari","Noto Serif Thai","Noto Serif Myanmar","Noto Serif Tamil",serif}
 .np{position:absolute;left:${W * 0.053}px;width:${Math.min(W * 0.894, 1180 * u * 1.15)}px;top:${H * 0.725}px;padding:${px(44)} ${px(48)} ${px(40)};box-sizing:border-box;border-radius:${px(64)};
  background:rgba(28,18,32,.74);backdrop-filter:blur(${px(30)});box-shadow:0 0 0 ${px(2)} rgba(255,255,255,.10),0 ${px(50)} ${px(100)} rgba(0,0,0,.5)}
 .np .row{display:flex;align-items:center;gap:${px(36)}}
@@ -515,7 +516,7 @@ ${phone && android ? `.dev::after{content:"";position:absolute;left:50%;top:${dw
  * @param {{ text: string, rtl: boolean }[]} verses
  */
 function feature(shot, verses) {
-  const fonts = ['noto-serif-hebrew', 'noto-naskh-arabic', 'noto-serif-devanagari', 'noto-serif-thai', 'noto-serif-myanmar', 'noto-serif-kr', 'noto-serif-jp']
+  const fonts = ['noto-serif-hebrew', 'noto-naskh-arabic', 'noto-serif-devanagari', 'noto-serif-thai', 'noto-serif-myanmar', 'noto-serif-tamil']
     .map((f) => `<link rel="stylesheet" href="file://${join(ROOT, 'node_modules/@fontsource', f, '400.css')}">`).join('');
   const lines = verses.map((v, i) => `<div class="ln" style="--i:${i}" dir="${v.rtl ? 'rtl' : 'ltr'}">${esc(v.text)}</div>`).join('');
   const hue = FRAMES[0].hue;
@@ -525,7 +526,7 @@ body{position:relative;background:radial-gradient(90% 130% at 25% 0%, ${shade(hu
 .wall{position:absolute;left:-80px;right:-80px;top:20px;transform:rotate(-7deg);display:flex;flex-direction:column;gap:10px;opacity:.15;
  -webkit-mask-image:linear-gradient(90deg,transparent 0%,#000 15%,#000 60%,transparent 80%)}
 .ln{white-space:nowrap;font-size:30px;line-height:1.5;margin-inline-start:calc(var(--i) * -40px);
- font-family:"Bitstream Charter","Noto Serif Hebrew","Noto Naskh Arabic","Noto Serif Devanagari","Noto Serif Thai","Noto Serif Myanmar","Noto Serif KR","Noto Serif JP",serif}
+ font-family:"Bitstream Charter","Noto Serif Hebrew","Noto Naskh Arabic","Noto Serif Devanagari","Noto Serif Thai","Noto Serif Myanmar","Noto Serif Tamil",serif}
 .l{position:absolute;left:70px;top:0;bottom:0;width:520px;display:flex;flex-direction:column;justify-content:center}
 .l img{width:92px;height:92px;border-radius:22px;box-shadow:0 10px 26px rgba(0,0,0,.35)}
 .name{margin-top:22px;font-size:20px;font-weight:600;letter-spacing:.32em;text-transform:uppercase;color:#e8c36a}
