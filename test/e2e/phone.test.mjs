@@ -90,7 +90,8 @@ test('the phone shell', options, async (t) => {
     // The testaments and the kinds are part of the head, never under it, and the list starts below them.
     const [name, tool, list] = await page.evaluate(() => ['.ph-sheet-name', '.ph-sheet-tool', '.ph-sheet-b'].map((s) => document.querySelector(s).getBoundingClientRect()).map((r) => ({ top: r.top, bottom: r.bottom })));
     assert.ok(tool.top >= name.bottom, 'the controls under the name');
-    assert.ok(await page.evaluate(() => getComputedStyle(document.querySelector('.ph-sheet-b')).paddingTop.replace('px', '') * 1) >= tool.bottom - list.top, 'the list starts below the controls');
+    const room = await page.evaluate(() => getComputedStyle(document.querySelector('.ph-sheet-b')).paddingTop.replace('px', '') * 1);
+    assert.ok(room >= tool.bottom - list.top, `the list starts below the controls (its room ${room}, the controls' foot ${Math.round(tool.bottom - list.top)} below its top; name ${JSON.stringify(name)}, tool ${JSON.stringify(tool)}, list ${JSON.stringify(list)})`);
     // The row of kinds slides under a finger (a touch drawn through Chromium's own protocol).
     if (ENGINE === 'chromium') {
       const row = await page.locator('.ph-bk-kinds').boundingBox();
