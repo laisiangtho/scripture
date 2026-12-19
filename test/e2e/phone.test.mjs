@@ -708,8 +708,15 @@ test('the phone shell', options, async (t) => {
   await t.test('a sheet is pulled down to put it away', async () => {
     await page.locator('.ph-menu').tap();
     await sheet.waitFor();
-    await page.waitForTimeout(450); // the sheet arrives; its handle is measured once it has
-    const grab = await page.locator('.ph-grab').boundingBox();
+    // The sheet arrives: its handle measured once it has stopped moving (a
+    // fixed wait was too short on a slow machine, and the drag missed it).
+    let grab = null;
+    for (let i = 0; i < 40; i += 1) {
+      await page.waitForTimeout(100);
+      const now = await page.locator('.ph-grab').boundingBox();
+      if (now && grab && Math.abs(now.y - grab.y) < 0.5) break;
+      grab = now;
+    }
     await page.mouse.move(grab.x + grab.width / 2, grab.y + 6);
     await page.mouse.down();
     await page.mouse.move(grab.x + grab.width / 2, grab.y + 160, { steps: 4 });
