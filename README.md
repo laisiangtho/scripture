@@ -49,6 +49,9 @@ Feature:
 - Bookmark
 - Search (instant suggestion and result)
 - Strong's numbers and word study, where a translation has them
+- Read aloud, with the voices of the device, on with the screen off
+- Links to a passage, such as laisiangtho.com/john/3/16, that open the app
+- Study data: cross-references, topical Bibles and dictionaries
 - Quotes, Highlight and Note to verses
 - Offline
 - Customizable, text size from small to very large

@@ -729,6 +729,8 @@ body[data-phone][data-phone-view="read"] .ph-ps::before {
   content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--ph-ps); opacity: var(--ph-open, 0);
 }
 body[data-phone].ph-tracking .ph-ps, body[data-phone].ph-row-drag .ph-ps { transition: none; }
+/* The ink's tools stand where the strip does: the strip gives way while they are up. */
+body[data-phone]:has(.ink-bar) .ph-ps { visibility: hidden; pointer-events: none; }
 .ph-ps-grip { position: absolute; top: 6px; left: 50%; width: 38px; height: 5px; margin-left: -19px; border-radius: 99px; background: var(--base-35, var(--border)); }
 body.ph-row-drag .ph-ps-grip { background: var(--text-muted); }
 .ph-ps-b { justify-self: center; width: 48px; height: 40px; display: grid; place-items: center; border-radius: 99px; color: var(--text-normal); -webkit-tap-highlight-color: transparent; }

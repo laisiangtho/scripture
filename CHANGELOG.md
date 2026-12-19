@@ -251,6 +251,14 @@ first.
 
 #### Reading
 
+- **Files fetched through the site arrive whole.** A file its source sent
+  compressed was passed on with the compressed size as its length, which
+  could cut it short; the length is now passed on only for a file sent as
+  it came.
+- **One menu from the menu key in every browser.** Firefox sends its menu
+  event at the key's release, so the app's own stand-in for Safari could
+  open a second; it now waits for the release and sends one only if the
+  browser sent none.
 - **iPhones: Back in its place, a verse keeps its tint.** On a page opened
   from a list, the bar's Back and title no longer stay 28px to the side
   after sliding in; a verse pressed stays tinted while its sheet is up, and
@@ -405,6 +413,18 @@ first.
 
 #### Phones
 
+- **The verse tip stays with the reading.** Pressing a tab before *Got it*
+  left the tip over Settings, Search and every other page; it now goes with
+  the reading and comes back with it.
+- **The Library's Get and Update buttons have names** for a screen reader,
+  each saying what it gets; on a phone they were a word drawn by the
+  stylesheet, which names nothing.
+- **The bar of books, finished.** In a right-to-left page the part under the
+  finger is the one gone to, and the arrow keys follow the page's direction;
+  the keys step from the book last gone to; a bubble is never left behind
+  when the results are drawn again under a finger.
+- **The ink's tools are not laid over the side-by-side strip**, which gives
+  way while they are up.
 - **The reading strip says "Side by side"** while no second translation is
   open, short enough to be read whole on a phone; the sheet keeps "Read
   another alongside".

@@ -670,17 +670,31 @@ export function phoneSearch(host) {
       'aria-label': L('find.jumpBook'), 'aria-valuemin': '0', 'aria-valuemax': String(books.length - 1), 'aria-valuenow': '0',
       'aria-valuetext': ws.bookName(books[0].id),
     }, books.map(({ id, n }, i) => h('span', { class: i % 2 ? 'is-b' : 'is-a', dataset: { book: String(id) }, style: { flexGrow: String(n) } })));
+    // A bubble left by the bar this one takes the place of (drawn again with a
+    // finger still on it, its pointerup never came).
+    for (const old of document.querySelectorAll('body > .sp-bubble')) old.remove();
     const bubble = h('div', { class: 'sp-bubble', hidden: true, 'aria-hidden': 'true' });
+    /** The part lit (-1: none), and the book last gone to, which the keys step from. */
     let at = -1;
+    let cur = 0;
     let held = false;
     let fading = 0;
+    const rtl = () => getComputedStyle(bar).direction === 'rtl';
 
+    // The part under x, or the nearest to it: by where each is, not by their
+    // order, which runs the other way in a right-to-left page.
     const indexAt = (x) => {
-      const parts = [...bar.children];
-      const found = parts.findIndex((part) => x < part.getBoundingClientRect().right + 1);
-      return found < 0 ? parts.length - 1 : found;
+      let best = 0;
+      let gap = Infinity;
+      for (const [i, part] of [...bar.children].entries()) {
+        const r = part.getBoundingClientRect();
+        const d = x < r.left ? r.left - x : x > r.right ? x - r.right : 0;
+        if (d < gap) { gap = d; best = i; }
+      }
+      return best;
     };
     const name = (i) => {
+      if (!bar.isConnected) { bubble.remove(); return; }
       const { id, n } = books[i];
       fill(bubble, h('b', { lang: ws.lang() }, ws.bookName(id)), h('span', {}, L('find.verses', { n })));
       const part = bar.children[i].getBoundingClientRect();
@@ -698,15 +712,17 @@ export function phoneSearch(host) {
     const go = (i, { jump = true } = {}) => {
       if (i === at) return;
       at = i;
+      if (jump) cur = i;
       for (const [k, part] of [...bar.children].entries()) part.classList.toggle('is-on', k === i);
       bar.setAttribute('aria-valuenow', String(i));
       bar.setAttribute('aria-valuetext', ws.bookName(books[i].id));
       if (!jump) return;
       // At once, not smoothly: the list follows the finger. The book's
       // heading is put just under the bar, which stays where it is.
+      // Twice: the bar itself rises to where it is held as the list first moves.
       const book = list.querySelector(`[data-book="${books[i].id}"]`);
       const box = scroller();
-      if (book && box) box.scrollTop += book.getBoundingClientRect().top - bar.getBoundingClientRect().bottom - 12;
+      for (let pass = 0; book && box && pass < 2; pass += 1) box.scrollTop += book.getBoundingClientRect().top - bar.getBoundingClientRect().bottom - 12;
       if (held) navigator.vibrate?.(6);
     };
     const letGo = () => {
@@ -737,8 +753,10 @@ export function phoneSearch(host) {
     bar.addEventListener('pointercancel', letGo);
     bar.addEventListener('pointerleave', () => { if (!held) letGo(); });
     bar.addEventListener('keydown', (event) => {
-      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-      const to = event.key === 'Home' ? 0 : event.key === 'End' ? books.length - 1 : step ? Math.max(0, Math.min(books.length - 1, (at < 0 ? -1 : at) + step)) : null;
+      // Left and right follow the page's direction; from the book last gone to.
+      const side = rtl() ? -1 : 1;
+      const step = { ArrowRight: side, ArrowDown: 1, ArrowLeft: -side, ArrowUp: -1 }[event.key];
+      const to = event.key === 'Home' ? 0 : event.key === 'End' ? books.length - 1 : step ? Math.max(0, Math.min(books.length - 1, cur + step)) : null;
       if (to === null) return;
       event.preventDefault();
       go(to);

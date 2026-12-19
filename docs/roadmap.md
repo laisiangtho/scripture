@@ -5,30 +5,13 @@ and what "done" means, so it can be picked up cold. Items marked **decide**
 need an architecture discussion before any code: they change what the app
 stores, fetches or promises.
 
-Last reviewed at 26.10.01.3.
+Last reviewed at 26.12.19+263 (19 December 2026). Numbers are kept as they
+were, so a number said elsewhere still finds its item; what is done is listed
+at the foot.
 
 ---
 
 ## Now — gaps a reader can hit today
-
-1. **Publish the lexicons the app already asks for.**
-   `config.lexiconUrl` points at `lexicon/strongs-{h,g}.json` in the catalog
-   repository, which does not exist yet (404 on 1 October 2026), so the
-   popover's *Fetch the Hebrew lexicon* fails for every reader who has not
-   imported TBESH/TBESG by hand.
-   Done when: a stdlib script (`scripts/lexicon.mjs`, dry run by default)
-   converts STEPBible's TBESH and TBESG into the app's lexicon JSON with the
-   CC BY attribution in its header, the two files are in the catalog
-   repository, and an e2e test fetches one through the harness.
-
-2. **Versification between a translation and its original.**
-   The word study and the interlinear line match verses by number. Where the
-   Hebrew numbers differently — Malachi 4 is Hebrew 3:19–24, Joel 2–3, the
-   psalm titles that are verse 1 in Hebrew, chapter breaks in Numbers and
-   Isaiah — the original shown is the wrong verse.
-   Done when: a mapping (STEPBible's TVTMS, CC BY, is the candidate) is
-   generated into a pure core table, `verseWords` and the interlinear line go
-   through it, and Malachi 4:1 shows Hebrew 3:19 in a test.
 
 3. **A Greek original, tested.** Only Hebrew has gone through the import,
    word study and interlinear line end to end. Robinson's codes, the Greek
@@ -37,11 +20,19 @@ Last reviewed at 26.10.01.3.
    or USFX text with Strong's numbers) runs through the same e2e steps as the
    Hebrew one.
 
-4. **Burmese review.** Every Burmese interface string, including the word
-   study, interlinear and Help topics added in 26.10.01.1, was written without
-   a native reader's check. Settings marks the language as *review*.
-   Done when: a native reader has gone through `locale/my.json` and the mark is
-   removed.
+4. **Burmese and Zolai review.** Every Burmese and Zolai (Tedim) interface
+   string was written without a native reader's check, the phone's and the
+   groups' among them. Settings marks both languages as *review*.
+   Done when: a native reader has gone through `locale/my.json` and
+   `locale/ctd.json` and the marks are removed.
+
+4a. **Say only what signing in does.** The Account page (`acct.why`) and both
+   stores' descriptions say an account keeps notes, bookmarks and highlights
+   across devices. Nothing uploads them: they stay on the device, and an
+   account is for writing to the maintainers and for reading groups. A store
+   may refuse a listing that promises what the app does not do.
+   Done when: either the words say what an account is for today, or item 19
+   is built. **decide** which.
 
 5. **Strong's tense codes.** The KJV's morphology is `strongMorph:TH8804`,
    which the word study shows as a raw code.
@@ -69,11 +60,6 @@ Last reviewed at 26.10.01.3.
    keyed on book/chapter/verse today; a second key is a schema change and an
    export-format change.
 
-10. **Study packs.** A topical index, a Bible dictionary and cross-reference
-    sets, downloaded like guide data and keyed by reference, so answers can
-    quote the reader's own translation. **decide**: pack formats, licences of
-    the sources, and where they are hosted.
-
 11. **Guide data for the new features.** Downloadable answers in the catalog
     repository's `guide/` for word study, originals, interlinear and lexicons,
     in all three languages.
@@ -93,9 +79,10 @@ Last reviewed at 26.10.01.3.
     Bible is estimated at a second or two and has not been measured. Add it
     to `test:perf`, and show progress in the pane if it is slow.
 
-15. **Crawl in CI.** `npm run test:crawl` found real faults three releases
-    running and only runs by hand. Run it nightly (scheduled workflow) and on
-    release commits, with its screenshots as artifacts.
+15. **Crawl on release commits.** `npm run test:crawl` runs every night on
+    `dev`, by hand, and whenever the crawler changes (`crawl.yml`): six
+    screens, each its own job, with its screenshots kept when it finds
+    anything. Still to do: run it as part of a release's gate.
 
 16. **Accessibility pass.** A screen-reader and keyboard-only walk through the
     card studio, the board, the graph and the word study, which the crawl's
@@ -112,19 +99,17 @@ Last reviewed at 26.10.01.3.
 ## Ideas that need a decision first
 
 19. **Moving material between devices without a file.** Notes, bookmarks and
-    projects travel only as an export today. Options run from a folder the
-    desktop app watches (a synced folder the reader already has) to a hosted
-    service. **decide**: the app has no account and no server, and that is a
-    promise worth keeping.
+    projects travel only as an export today. The site now has accounts and a
+    database (`docs/accounts.md`), so the hosted way is open: the member's
+    own marks kept with the account, merged by id as an import is. **decide**:
+    what is uploaded and when, how two devices' changes meet, and what the
+    privacy page then says. See 4a.
 
-20. **An interface in Zolai (Tedim)**, and any other language with a reader
-    willing to check it. The string files and their parity test make a new
-    language a translation job, not a code job.
-
-21. **Audio.** eBible.org and others publish recorded audio for some
-    translations; playing it verse by verse needs timing data most of them do
-    not have. **decide**: which sources have verse timings, and their
-    licences.
+21. **Recorded audio.** Read aloud speaks with the device's voices, which
+    have no Zolai and often no Burmese. eBible.org and others publish
+    recordings for some translations; playing them verse by verse needs
+    timing data most do not have. **decide**: which sources have verse
+    timings, and their licences.
 
 22. **A generative model with the reader's own key**, for questions the guide
     cannot answer. Deliberately not done: it needs a network and a trust the
@@ -156,3 +141,33 @@ testaments. In the order suggested.
 27. **Chapters read.** A dot on each chapter read in the opened chapter grid.
     **decide**: what counts as read, and whether a reading history is kept
     (and synced) at all.
+
+## The stores
+
+28. **A fuller Library page for the tablets' pictures.** The page taken for
+    the stores shows four Zolai rows and an empty half (`scripts/store-shots.mjs`,
+    scene `library`).
+
+29. **Passage links on iPhones.** The site serves the association file and
+    the app declares the domains; the App ID needs Associated Domains turned
+    on in the developer portal, and a build made after it, before
+    `laisiangtho.com/john/3/16` opens the app (`docs/deep-links.md`).
+
+30. **Play's foreground-service declaration.** Read aloud with the screen
+    off uses a media-playback service; Play holds a production release until
+    the declaration is filled in the console
+    (`store/play/en-US/review-notes.txt`).
+
+## Done since the review of 1 October 2026
+
+- 1, the lexicons: `lexicon/strongs-h.json` and `strongs-g.json` are in the
+  catalog repository (`scripts/lexicon.mjs`).
+- 2, versification between a translation and its original
+  (`scripts/versification.mjs`, `test/e2e/versification.test.mjs`).
+- 10, study packs, as Study data: cross-references, Nave's Topical Bible and
+  others, got from the Library (`docs/architecture.md`, 3d-x-c-iii).
+- 20, an interface in Zolai (Tedim): shipped, awaiting review (item 4).
+- Reading aloud, reading groups, accounts, passage links that open the app,
+  and the phone shell were not on this list and are described in
+  `docs/architecture.md`, `docs/groups.md`, `docs/accounts.md` and
+  `docs/deep-links.md`.

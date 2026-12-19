@@ -236,12 +236,32 @@ The listings are kept in the repository, in `store/`: each store's texts as
 plain files and its pictures as PNG, sent by `google listing` and `apple
 listing` (`scripts/play-listing.mjs`, `scripts/app-store.mjs`; the files and
 each store's limits are listed at the top of each). A file left out leaves
-that part as the store has it. The screenshots are taken of the app itself,
-with real translations from the catalog, by `node scripts/store-shots.mjs`
-(after `npm run build`; `--only <set>` for one set). The feature graphic and
-the Play icon are drawn by `node scripts/store-art.mjs`. The App Privacy
-answers (Apple) and the Data safety form (Play) stay in each store's own
-console.
+that part as the store has it. The App Privacy answers (Apple) and the Data
+safety form (Play) stay in each store's own console.
+
+### The stores' pictures
+
+`node scripts/store-shots.mjs` (after `npm run build`) takes the screens of
+the app itself, with real translations from the catalog, and sets each on a
+page of the store's size; it also draws Play's feature graphic and copies
+the Play icon. `--only <set>` makes one set (`ios-phone`, `ios-tablet`,
+`play-phone`, `play-tablet-7`, `play-tablet-10`, `play-feature`), `--raw`
+the screens alone (`dist/store-raw`), `--scenes a,b` those screens only.
+
+| Part | What decides it |
+|---|---|
+| Pages and their order | `FRAMES` in the script: the cover, then one page per scene, each on the cloth colour of one of the Library's book marks |
+| Words | `store/captions.json`: a `title` and a `line` per page, `*these words*` in gold; a page may carry words for one form (`"tablet": { … }`) |
+| The cover | John 3:16 in nine translations of the catalog whose text is free to show, over the reading; the figure in its caption (languages) is checked by hand against the catalog |
+| Device frame | Each store its own (`os` on the set): the App Store's an iPhone and its status bar, Play's a phone with a punch-hole camera and Android's status bar. Play does not take another platform's device in its pictures |
+| Who the app thinks is there | A signed-in member with reading groups open, answered by the script in place of the website, so the tab bar is the one readers have |
+| Read aloud | A stand-in voice that reads two verses and holds on the third (a computer here has no voices). The lock-screen player beside it is drawn, not captured |
+| Tablets | Taken as an 11-inch iPad (834 points wide): at 13 inches the text is too small in the frame |
+| Fonts | Charter and Inter installed where the script runs; the cover's other scripts from `@fontsource/noto-*` (development dependencies, never in the app) |
+
+A caption promises only what every device does: Read aloud is "in the
+voices of your device", since no phone has a Zolai voice and many none for
+Burmese.
 
 What's new and the notes for review are kept there too, and written for each
 release:

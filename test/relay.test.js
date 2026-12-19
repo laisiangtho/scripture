@@ -76,6 +76,21 @@ test('relay: the source’s status comes back as its own, and too large is refus
   assert.equal((await relay(ask(big), env, fetcher).catch((e) => e)).status, 400);
 });
 
+test('relay: a length is passed on only for a body sent as it came', async () => {
+  const env = { RATE_FETCH: limiter() };
+  const plain = 'https://ebible.org/Scriptures/plain_usfx.zip';
+  const packed = 'https://ebible.org/Scriptures/packed.json';
+  const { fetcher } = upstream({
+    [plain]: file('abcdef', 'application/zip', { 'content-length': '6' }),
+    // As a compressed answer reaches a Worker: unpacked, its headers still the compressed ones.
+    [packed]: file('{"a":"unpacked, and longer than it says"}', 'application/json', { 'content-length': '9', 'content-encoding': 'gzip' }),
+  });
+  assert.equal((await relay(ask(plain), env, fetcher)).headers.get('content-length'), '6');
+  const answer = await relay(ask(packed), env, fetcher);
+  assert.equal(answer.headers.get('content-length'), null, 'the compressed size is not the size of what is sent');
+  assert.equal(await answer.text(), '{"a":"unpacked, and longer than it says"}');
+});
+
 test('relay: redirects are followed and checked again, at most three', async () => {
   const env = { RATE_FETCH: limiter() };
   const moved = (to) => () => new Response(null, { status: 302, headers: { location: to } });

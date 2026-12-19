@@ -62,6 +62,12 @@ test('the phone shell', options, async (t) => {
     // The chapter may be drawn once more as the tip comes (WebKit): the mark settles on one number.
     await page.waitForFunction(() => document.querySelectorAll('.leaf[data-pane="0"] .vnum.is-pointed').length === 1, null, { timeout: 5000 }).catch(() => {});
     assert.equal(await page.locator('.leaf[data-pane="0"] .vnum.is-pointed').count(), 1, 'one number is the one pointed at');
+    // It points at the reading: on another tab it is not there, and it is back with the reading.
+    await tab('search').tap();
+    await page.waitForFunction(() => !document.querySelector('.ph-hint'));
+    assert.equal(await page.locator('.vnum.is-pointed').count(), 0, 'nor is a number left marked');
+    await tab('read').tap();
+    await page.waitForSelector('.ph-hint', { timeout: 5000 });
     await page.locator('.ph-hint-ok').tap();
     await page.waitForFunction(() => !document.querySelector('.ph-hint'));
     await page.waitForTimeout(800);
