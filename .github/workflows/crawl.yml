@@ -1,0 +1,70 @@
+# The crawl (test/e2e/crawl.mjs): every command in the palette run from a
+# known state, and the screen inspected after each for what a reader would
+# call broken. Too slow for every push (a few minutes a screen), so: every
+# night on dev, by hand, and whenever the crawler itself changes.
+#
+# A scheduled run uses this file as it is on the default branch and checks
+# out dev, where the work is.
+name: crawl
+
+on:
+  schedule:
+    # 02:17 UTC: off the hour, when scheduled runs start late.
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: The branch to crawl
+        type: string
+        default: dev
+  push:
+    branches: [dev]
+    paths: ['test/e2e/crawl.mjs', '.github/workflows/crawl.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crawl-${{ github.event_name }}-${{ inputs.ref || 'dev' }}
+  cancel-in-progress: true
+
+jobs:
+  crawl:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      # Every screen reports: one finding does not hide another's.
+      fail-fast: false
+      matrix:
+        include:
+          - { name: desktop-dark, width: 1440, height: 900, locale: en, scheme: dark }
+          - { name: desktop-light, width: 1440, height: 900, locale: en, scheme: light }
+          - { name: desktop-nb, width: 1100, height: 800, locale: nb, scheme: light }
+          - { name: phone-en, width: 390, height: 844, locale: en, scheme: dark }
+          - { name: phone-my, width: 390, height: 844, locale: my, scheme: dark }
+          - { name: phone-ctd, width: 390, height: 844, locale: ctd, scheme: light }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || 'dev' }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright-core install --with-deps chromium
+      # The fonts a reader has: a label is measured in the glyphs it is drawn
+      # with, and Burmese drawn in a fallback font is not the Burmese shipped.
+      - run: sudo apt-get update && sudo apt-get install -y fonts-noto-core fonts-inter
+      - run: npm run build
+      - run: node test/e2e/crawl.mjs ${{ matrix.width }} ${{ matrix.height }} ${{ matrix.name }} ${{ matrix.locale }} ${{ matrix.scheme }}
+        env:
+          TMPDIR: ${{ runner.temp }}
+      # What it saw, wherever it found something.
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crawl-${{ matrix.name }}
+          path: ${{ runner.temp }}/lai-crawl/${{ matrix.name }}
+          retention-days: 14

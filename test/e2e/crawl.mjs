@@ -41,6 +41,8 @@ const inspect = () => page.evaluate(() => {
   for (const el of document.querySelectorAll('body *')) {
     if (el.children.length || !el.textContent.trim() || !vis(el)) continue;
     const s = getComputedStyle(el);
+    // Kept for whoever has the page read aloud, and shown to nobody (a 1px box, clipped): not a label cut short.
+    if (el.clientWidth <= 1 && el.clientHeight <= 1 && s.position === 'absolute') continue;
     if (el.closest('.chapter, .cd-stage, textarea, .source, .modal-list, .scroll')) { /* content areas scroll */ }
     const clipX = el.scrollWidth > el.clientWidth + 2 && /hidden|clip/.test(s.overflowX) && s.textOverflow !== 'ellipsis' && el.clientWidth > 0;
     const clipY = el.scrollHeight > el.clientHeight + 3 && /hidden|clip/.test(s.overflowY) && !/-webkit-box/.test(s.display) && el.clientHeight > 0 && s.webkitLineClamp === 'none';
@@ -86,7 +88,8 @@ const inspect = () => page.evaluate(() => {
   }
   // Floating things off screen.
   for (const el of document.querySelectorAll('.popover, .modal, .menu, .cd-panel, .rpanel, .toast')) {
-    if (!vis(el)) continue;
+    // Set in a phone's sheet, it is the sheet's content and scrolls with it.
+    if (!vis(el) || el.classList.contains('in-sheet')) continue;
     const r = el.getBoundingClientRect();
     if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) out.push(`off screen: .${String(el.className).split(' ').join('.')} ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}×${Math.round(r.height)}`);
   }
