@@ -90,13 +90,14 @@ at the foot.
 
 ## Ideas that need a decision first
 
-19. **Sync the rest of a reader's own.** Notes, bookmarks and highlights
-    sync (`docs/sync.md`). Reading plans, memory verses, projects, the board,
-    ink, cards and settings do not: each is one record, so the newer whole
-    record would replace the older and lose its change. **decide**: which of
-    them are worth it, and whether the large ones are split into items first.
-    Also: the Workspace's Members page showing how many items a member keeps
-    (never what), and pruning rows deleted long ago.
+19. **Large records synced item by item.** Everything of a reader's own
+    syncs (`docs/sync.md`), but the reading plan, projects, the board, cards
+    and ink each sync as one record: two devices changing the same one
+    before either syncs leaves the later, and the other's change is lost.
+    Done when the ones readers change on two devices (the board, ink,
+    projects) keep each card, stroke or entry as its own item. Also: the
+    Workspace's Members page showing how many items a member keeps (never
+    what), and pruning rows deleted long ago.
 
 21. **Recorded audio.** Read aloud speaks with the device's voices, which
     have no Zolai and often no Burmese. eBible.org and others publish
@@ -147,8 +148,9 @@ testaments. In the order suggested.
     `laisiangtho.com/john/3/16` opens the app (`docs/deep-links.md`).
 
 31. **The stores' forms for sync.** Play's Data safety form and the App
-    Store's privacy answers have to name notes, bookmarks and highlights as
-    user content kept with the account before a build with sync is released
+    Store's privacy answers have to name what a reader makes (notes, bookmarks,
+    highlights, plans, projects and the rest) as user content kept with the
+    account before a build with sync is released
     (`docs/sync.md`, Privacy).
 
 30. **Play's foreground-service declaration.** Read aloud with the screen
@@ -165,8 +167,8 @@ testaments. In the order suggested.
 - 10, study packs, as Study data: cross-references, Nave's Topical Bible and
   others, got from the Library (`docs/architecture.md`, 3d-x-c-iii).
 - 20, an interface in Zolai (Tedim): shipped, awaiting review (item 4).
-- 19, in part: a signed-in reader's notes, bookmarks and highlights on every
-  device (`docs/sync.md`).
+- 19, in part: everything a signed-in reader makes is the same on every
+  device (`docs/sync.md`); the large records whole.
 - Reading aloud, reading groups, accounts, passage links that open the app,
   and the phone shell were not on this list and are described in
   `docs/architecture.md`, `docs/groups.md`, `docs/accounts.md` and

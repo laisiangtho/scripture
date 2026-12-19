@@ -8,7 +8,7 @@ in one D1 database, `laisiangtho-app`, which beta and live share.
 |---|---|
 | Tables | `assets/db/migrations/` (members, sign-in identities, sessions, app links, role history, settings; `0013_test_accounts.sql`: test accounts, invites) |
 | Sign-in | `worker/routes/auth.js`, `worker/lib/apple.js` |
-| Notes, bookmarks and highlights on every device | `worker/routes/sync.js`, `0015_sync.sql` (`docs/sync.md`) |
+| What a member makes, on every device | `worker/routes/sync.js`, `0015_sync.sql`, `0016_sync_all.sql` (`docs/sync.md`) |
 | Sessions | `worker/lib/session.js`: a `__Host-` cookie on the site, a bearer token in the app; stored only as SHA-256 hashes |
 | Linking the app | `worker/routes/link.js` |
 | Members and levels | `worker/routes/members.js`, `worker/lib/roles.js` |
@@ -113,9 +113,9 @@ suspend anyone but themselves; an admin suspends and reinstates members.
 Nobody changes their own level or suspends themselves. Every change of level
 is kept with who made it.
 
-Members' own notes, bookmarks and highlights, once they are kept here, are
-private in content: admins see how many there are and when they were written,
-never what they say.
+What a member makes and keeps here (`docs/sync.md`: notes, bookmarks,
+highlights, plans, projects and the rest) is private: no page of the
+Workspace lists it or counts it yet, and none will show what it says.
 
 ## Test accounts
 
