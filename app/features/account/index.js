@@ -473,6 +473,32 @@ export default {
       if (shown) check();
     }
 
+    /**
+     * The member's notes on every device (services/sync.js): what is kept,
+     * when it was last synced, what is waiting, and a button to sync now.
+     * The line follows the engine while the page is shown.
+     */
+    function syncPanel(member) {
+      const { sync } = ctx;
+      const line = h('p', { class: 'acct-note acct-sync-line', role: 'status' });
+      const now = h('button', { type: 'button', class: 'btn small', onclick: () => sync.run() }, icon('sync'), L('sync.now'));
+      const paint = (state) => {
+        const text = member.acting ? L('sync.acting')
+          : state.status === 'syncing' ? L('sync.syncing')
+            : state.status === 'failed' ? (state.waiting ? L('sync.failed', { n: state.waiting }) : L('sync.failedNone'))
+              : state.at ? L('sync.last', { when: dates.ago(state.at) }) : L('sync.never');
+        line.textContent = text;
+        line.dataset.status = member.acting ? 'off' : state.status;
+        now.disabled = Boolean(member.acting) || state.status === 'syncing';
+      };
+      paint(sync.state);
+      const stop = sync.onChange((state) => { if (line.isConnected) paint(state); else stop(); });
+      return h('div', { class: 'acct-sync' },
+        h('h2', {}, L('sync.title')),
+        h('p', { class: 'acct-note' }, L('sync.what')),
+        h('div', { class: 'acct-row' }, line, now));
+    }
+
     function signedIn(member) {
       const back = member.acting ? h('button', { type: 'button', class: 'btn small' }, icon('undo'), L('test.backTo', { name: member.acting.name })) : null;
       back?.addEventListener('click', () => goBack(back));
@@ -500,6 +526,7 @@ export default {
             icon('briefcase'), h('span', {}, L('acct.openWorkspace')),
             member.unread ? h('span', { class: 'wk-badge' }, member.unread > 99 ? '99+' : String(member.unread)) : null, icon('chev'))
           : null,
+        syncPanel(member),
         h('h2', {}, L('acct.devices')),
         h('div', { class: 'acct-devices' }, h('p', { class: 'acct-note' }, L('acct.loading'))),
         h('h2', {}, L('acct.messages')),

@@ -2246,6 +2246,10 @@ body:not([data-phone]) .lib-find.is-open { border-color: var(--accent-line); bac
 .acct-name { font-weight: 600; font-size: 1.1rem; }
 .acct-email, .acct-role { color: var(--text-muted); font-size: var(--fs-ui-s); }
 .acct-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 6px 0 18px; }
+/* Notes on every device (features/account, syncPanel). */
+.acct-sync > .acct-note { margin: 0; max-width: 60ch; }
+.acct-sync-line { margin: 0; }
+.acct-sync-line[data-status="failed"] { color: var(--text-normal); }
 .acct-actions { display: flex; align-items: center; gap: 16px; margin: 18px 0 8px; }
 /* Deleting the account: folded away at the foot, opened on purpose. */
 .acct-delete { margin: 28px 0 8px; padding-top: 14px; border-top: 1px solid var(--border); }
