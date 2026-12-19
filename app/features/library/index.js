@@ -1338,7 +1338,7 @@ export default {
               ? h('span', { class: 'muted' }, busy)
               : [
                 row.state === 'update'
-                  ? h('button', { class: 'btn soft', dataset: { place: `install:${row.identify}`, short: L('lib.update') }, onclick: () => act(row.identify, 'install') }, icon('sync'), h('span', { class: 'btn-t' }, L('lib.update')))
+                  ? h('button', { class: 'btn soft', 'aria-label': `${L('lib.update')}: ${row.entry ? row.entry.name : ownTitle(row)}`, dataset: { place: `install:${row.identify}`, short: L('lib.update') }, onclick: () => act(row.identify, 'install') }, icon('sync'), h('span', { class: 'btn-t' }, L('lib.update')))
                   : null,
                 h('button', {
                   class: 'lib-act', title: L('lib.read'), 'aria-label': L('lib.read'),
@@ -1521,7 +1521,7 @@ export default {
                 onclick: (e) => studyMenu(e.currentTarget, src, set),
               }, icon('more'))
               : h('button', {
-                class: 'btn primary', dataset: { get: src.id, short: L('lib.get') }, onclick: () => getStudy(src),
+                class: 'btn primary', 'aria-label': `${L('lib.get')}: ${name}`, dataset: { get: src.id, short: L('lib.get') }, onclick: () => getStudy(src),
               }, icon('download'), h('span', { class: 'btn-t' }, L('sd.get'))))));
         }
 
@@ -1803,9 +1803,9 @@ export default {
             h('div', { class: 'library-actions' }, busy
               ? h('span', { class: 'muted' }, busy)
               : !here
-                ? h('button', { class: 'btn soft', dataset: { place: `install:${row.identify}`, short: L('lib.get') }, onclick: () => act(row.identify, 'install') }, icon('download'), h('span', { class: 'btn-t' }, L('lib.install')))
+                ? h('button', { class: 'btn soft', 'aria-label': `${L('lib.install')}: ${e.name}`, dataset: { place: `install:${row.identify}`, short: L('lib.get') }, onclick: () => act(row.identify, 'install') }, icon('download'), h('span', { class: 'btn-t' }, L('lib.install')))
                 : row.state === 'update'
-                  ? h('button', { class: 'btn soft', dataset: { place: `install:${row.identify}`, short: L('lib.update') }, onclick: () => act(row.identify, 'install') }, icon('sync'), h('span', { class: 'btn-t' }, L('lib.update')))
+                  ? h('button', { class: 'btn soft', 'aria-label': `${L('lib.update')}: ${e.name}`, dataset: { place: `install:${row.identify}`, short: L('lib.update') }, onclick: () => act(row.identify, 'install') }, icon('sync'), h('span', { class: 'btn-t' }, L('lib.update')))
                   : h('button', { class: 'lib-act', title: L('lib.more'), 'aria-label': L('lib.more'), 'aria-haspopup': 'menu', onclick: (ev) => rowMenu(ev.currentTarget, row) }, icon('more')))));
         }
 
@@ -1824,7 +1824,7 @@ export default {
               ? h('span', { class: 'muted' }, busy)
               : found.exact
                 ? null
-                : h('button', { class: 'btn soft', dataset: { short: L('lib.get') }, onclick: () => installFrom(row) }, icon('download'), h('span', { class: 'btn-t' }, L('lib.get'))))));
+                : h('button', { class: 'btn soft', 'aria-label': `${L('lib.get')}: ${row.name}`, dataset: { short: L('lib.get') }, onclick: () => installFrom(row) }, icon('download'), h('span', { class: 'btn-t' }, L('lib.get'))))));
         }
 
         function paintUrl() {

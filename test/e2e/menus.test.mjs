@@ -108,7 +108,7 @@ test('commands and menus', options, async (t) => {
     const chip = page.locator('.ch-chip[data-passage^="1.4."]').first();
     await chip.focus();
     // A key the page alone sees: no browser turns a script's keydown into a menu.
-    await page.evaluate(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true })));
+    await page.evaluate(() => { for (const type of ['keydown', 'keyup']) document.activeElement.dispatchEvent(new KeyboardEvent(type, { key: 'ContextMenu', bubbles: true })); });
     await menu.waitFor();
     const [m, c] = await Promise.all([menu.boundingBox(), chip.boundingBox()]);
     assert.ok(m.y >= c.y + c.height - 2 && Math.abs(m.x - c.x) < 40, 'under the chip');

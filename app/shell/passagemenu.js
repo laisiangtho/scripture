@@ -51,17 +51,22 @@ export function fromKeyboard(event) {
  * The menu key and Shift+F10 where the browser does not turn them into a
  * `contextmenu` event of its own (Safari and WebKit): one is sent to the
  * focused element, at no point (so `fromKeyboard`), once the browser has had
- * a moment to send its own. Every menu then opens from the keyboard the way
+ * its chance to send its own. Every menu then opens from the keyboard the way
  * it does from a pointer, with nothing of its own to add.
  */
 export function keyboardMenus() {
-  let waiting = 0;
-  document.addEventListener('contextmenu', () => { clearTimeout(waiting); waiting = 0; }, true);
-  document.addEventListener('keydown', (event) => {
-    if (!(event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))) return;
-    clearTimeout(waiting);
-    waiting = setTimeout(() => {
-      waiting = 0;
+  // Browsers that do send one send it at the key's press (Chromium) or at
+  // its release (Firefox): ours goes a moment after the release, and only
+  // if none has been seen since the press.
+  let seen = true;
+  const asks = (/** @type {KeyboardEvent} */ event) => event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey);
+  document.addEventListener('contextmenu', () => { seen = true; }, true);
+  document.addEventListener('keydown', (event) => { if (asks(event) && !event.repeat) seen = false; });
+  document.addEventListener('keyup', (event) => {
+    if (seen || !(event.key === 'ContextMenu' || event.key === 'F10')) return;
+    setTimeout(() => {
+      if (seen) return;
+      seen = true;
       const target = document.activeElement instanceof Element ? document.activeElement : document.body;
       target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true, button: -1 }));
     }, 60);

@@ -59,5 +59,12 @@ test('Library languages, as a phone has them', options, async (t) => {
     await sheet.waitFor({ state: 'hidden' });
   });
 
+  await t.test('a row\'s button, shown as one short word, is named with what it gets', async () => {
+    const names = await page.locator('.library-actions .btn[data-short]').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')));
+    assert.ok(names.length > 0, 'there are rows to get');
+    for (const name of names) assert.match(name ?? '', /.+: .+/, `named (${name})`);
+    assert.equal(new Set(names).size, names.length, 'each its own');
+  });
+
   await t.test('nothing went wrong on the way', () => assert.deepEqual(app.problems, []));
 });

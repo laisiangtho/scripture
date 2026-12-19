@@ -94,6 +94,13 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   const nav = h('header', { class: 'ph-nav' });
   /** The read-aloud player in the top bar, while there is one (nowPlaying). */
   let playing = null;
+  // The verse tip (below, offerHint): declared here because the first paint,
+  // which may put it away, runs before the end of this function.
+  const HINT_CHAPTERS = 3;
+  let hint = null;
+  /** The verse the tip points at: its number is marked again if the reading is drawn again. */
+  let hintVerse = null;
+  const hintShownOn = new Set();
   const rootTitle = h('h1', { class: 'ph-root-title' });
   // Navigation between places, not a tab widget: a landmark of plain buttons,
   // the one in front marked as the current page.
@@ -546,6 +553,8 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     const own = now === 'groups';
     const paged = !list && !reading && now !== 'search' && now !== 'library' && !own;
     body.dataset.phoneView = list ? 'list' : reading ? 'read' : paged ? 'page' : own ? 'groups' : 'root';
+    // The verse tip points at a number of the reading: it does not stay over another page.
+    if (!reading) dropHint();
 
     // Built once and updated in place: a control rebuilt under a finger, a
     // focus or a screen reader's cursor is a control taken away.
@@ -912,6 +921,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
    *        controls, held under the head.
    */
   function openSheet(title, content, { tall = false, closed = null, sub = '', lead = [], actions = [], tool = null } = {}) {
+    dropHint();
     if (sheetOpen()) onClose?.();
     else {
       opener = document.activeElement;
@@ -2564,11 +2574,6 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   // good with Got it, with the first verse opened or words held, or after
   // the third chapter it was shown on.
 
-  const HINT_CHAPTERS = 3;
-  let hint = null;
-  /** The verse the tip points at: its number is marked again if the reading is drawn again. */
-  let hintVerse = null;
-  const hintShownOn = new Set();
   function repoint() {
     if (!hint || hintVerse === null) return;
     const number = chrome.panes.querySelector(`.leaf[data-pane="0"] .vblock[data-verse="${hintVerse}"] .vnum`);

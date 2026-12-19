@@ -138,6 +138,9 @@ export async function relay(request, env, fetcher = fetch) {
     'cache-control': 'no-store',
     'x-relayed-from': u.hostname,
   });
-  if (length) headers.set('content-length', String(length));
+  // The length is passed on only for a body sent as it is: of one that came
+  // compressed (gzip, br) it is the compressed size, while the body here is
+  // already unpacked, and a length that is short cuts the file off.
+  if (length && !answer.headers.get('content-encoding')) headers.set('content-length', String(length));
   return new Response(body, { status: 200, headers });
 }
