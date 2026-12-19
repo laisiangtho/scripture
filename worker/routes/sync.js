@@ -1,11 +1,17 @@
 /**
- * A member's own notes, bookmarks and highlights, the same on every device
- * they sign in on (docs/sync.md).
+ * A member's own material, the same on every device they sign in on
+ * (docs/sync.md): notes; marks (bookmarks and highlights); the records
+ * features keep (a reading plan, memory verses, projects, the board, cards,
+ * ink, what the guide learned), each whole; and the settings that are the
+ * reader's. The site keeps each item as the device sent it and does not look
+ * inside: which records and settings are sent is the app's to say
+ * (app/core/sync.js).
  *
  *   GET  /api/sync?since=<rev>   the member's items written after `since`,
  *                                oldest first, a page at a time:
  *                                { items: [{ kind, id, changed, deleted, body, rev }], rev, more }
- *   POST /api/sync               { items: [{ kind, id, changed, deleted?, body? }] }, at most PUSH_MAX:
+ *   POST /api/sync               { items: [{ kind, id, changed, deleted?, body? }] }, at most PUSH_MAX
+ *                                and POST_MAX characters of bodies together:
  *                                { rev, kept }
  *
  * Of two changes to one item the later is kept, by `changed` (the device's
@@ -27,12 +33,14 @@ import { body as bodyOf, json } from '../lib/http.js';
 /** @typedef {import('../lib/session.js').Member} Member */
 
 const NO_STORE = { headers: { 'cache-control': 'no-store' } };
-export const KINDS = Object.freeze(['notes', 'marks']);
+export const KINDS = Object.freeze(['notes', 'marks', 'records', 'settings']);
 /** Items in one POST, and in one page of a GET. */
 export const PUSH_MAX = 100;
 export const PAGE = 500;
-/** The longest an item's JSON may be, by kind: a long note; a bookmark is a few fields. */
-export const BODY_MAX = Object.freeze({ notes: 64_000, marks: 1_000 });
+/** The longest an item's JSON may be, by kind: a long note; a bookmark is a few fields; a record may be a board or a Bible's worth of ink. */
+export const BODY_MAX = Object.freeze({ notes: 64_000, marks: 1_000, records: 1_000_000, settings: 8_000 });
+/** The bodies of one POST together. */
+export const POST_MAX = 2_000_000;
 /** Items a member may keep (deleted ones apart). */
 export const ITEMS_MAX = 20_000;
 const ID = /^[A-Za-z0-9._:-]{1,80}$/;
@@ -81,7 +89,7 @@ function checked(raw, at, now) {
     if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new AppError('bad_request', `${where}.body is the item, an object`);
     if (/** @type {{ id?: unknown }} */ (body).id !== id) throw new AppError('bad_request', `${where}.body.id is not ${id}`);
     text = JSON.stringify(body);
-    const max = BODY_MAX[/** @type {'notes'|'marks'} */ (kind)];
+    const max = BODY_MAX[/** @type {keyof typeof BODY_MAX} */ (kind)];
     if (text.length > max) throw new AppError('bad_request', `${where} is ${text.length} characters; one of ${kind} is at most ${max}`);
   }
   return { kind, id, changed: Math.min(/** @type {number} */ (changed), now), deleted, text };
@@ -96,13 +104,15 @@ async function push(request, env, actor) {
   const list = items.map((raw, at) => checked(raw, at, now));
   const keys = new Set(list.map((i) => `${i.kind}:${i.id}`));
   if (keys.size !== list.length) throw new AppError('bad_request', 'An item is in the list twice.');
+  const size = list.reduce((n, i) => n + (i.text?.length ?? 0), 0);
+  if (size > POST_MAX) throw new AppError('too_large', `${size} characters of items; at most ${POST_MAX} are sent at once`);
 
   const adding = list.filter((i) => !i.deleted).length;
   if (adding) {
     const row = await env.APP.prepare('SELECT COUNT(*) AS n FROM sync_items WHERE user_id = ?1 AND deleted = 0').bind(actor.id).first();
     // Counted as if every one sent were new: over by at most one POST, never by more.
     if (Number(row?.n ?? 0) + adding > ITEMS_MAX + PUSH_MAX) {
-      throw new AppError('too_large', `An account keeps at most ${ITEMS_MAX} notes and bookmarks; this one has ${row?.n}.`);
+      throw new AppError('too_large', `An account keeps at most ${ITEMS_MAX} items; this one has ${row?.n}.`);
     }
   }
 

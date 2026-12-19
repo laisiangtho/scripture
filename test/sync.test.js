@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import worker from '../worker/index.js';
 import { memberFor } from '../worker/routes/auth.js';
 import { eraseMember } from '../worker/routes/account.js';
-import { BODY_MAX, PAGE, PUSH_MAX } from '../worker/routes/sync.js';
+import { BODY_MAX, PAGE, POST_MAX, PUSH_MAX } from '../worker/routes/sync.js';
 import { startSession } from '../worker/lib/session.js';
 import { d1 } from './d1.js';
 
@@ -115,7 +115,7 @@ test('sync: what is not an item is refused, with where it is, and nothing of the
     assert.equal(r.status, 400, JSON.stringify(r.body));
     assert.match(r.body.error.message, re);
   };
-  await bad([note('n1', 'fine'), { ...note('n2', 'x'), kind: 'settings' }], /items\[1\]\.kind/);
+  await bad([note('n1', 'fine'), { ...note('n2', 'x'), kind: 'translations' }], /items\[1\]\.kind/);
   await bad([{ ...note('n1', 'x'), id: 'has spaces' }], /items\[0\]\.id/);
   await bad([{ ...note('n1', 'x'), changed: 'yesterday' }], /changed/);
   await bad([{ kind: 'notes', id: 'n1', changed: T, body: { id: 'other' } }], /body\.id/);
@@ -126,6 +126,33 @@ test('sync: what is not an item is refused, with where it is, and nothing of the
   assert.equal((await ana.post('/api/sync', {})).status, 400);
   assert.equal((await ana.get('/api/sync?since=abc')).status, 400);
   assert.deepEqual((await ana.get('/api/sync')).body.items, [], 'nothing of a refused list was kept');
+});
+
+test('sync: a record whole and the reader’s settings, as large as a board; too much at once is refused', async () => {
+  const { as } = await site();
+  const ana = as('ana');
+  const record = (id, value, changed = T) => ({ kind: 'records', id, changed, body: { id, value } });
+  const big = 'x'.repeat(900_000);
+  const sent = await ana.post('/api/sync', { items: [
+    record('plan', { id: 'year', start: '2026-12-01', read: { 1: true } }),
+    record('ink', { '43.3': big }),
+    { kind: 'settings', id: 'reader', changed: T, body: { id: 'reader', values: { theme: 'dark', markNames: { yellow: 'Promises' } } } },
+  ] });
+  assert.deepEqual(sent.body, { rev: 3, kept: 3 });
+  const got = (await ana.get('/api/sync')).body.items;
+  assert.deepEqual(got.map((i) => `${i.kind}:${i.id}`), ['records:plan', 'records:ink', 'settings:reader']);
+  assert.equal(got[1].body.value['43.3'].length, 900_000);
+  assert.equal(got[2].body.values.markNames.yellow, 'Promises');
+  // The newer whole record replaces the older.
+  await ana.post('/api/sync', { items: [record('plan', { id: 'year', start: '2026-12-01', read: { 1: true, 2: true } }, T + 1000)] });
+  assert.deepEqual((await ana.get('/api/sync?since=3')).body.items[0].body.value.read, { 1: true, 2: true });
+  // One record over its size, and several that are too much together.
+  const over = await ana.post('/api/sync', { items: [record('board', { cards: 'x'.repeat(BODY_MAX.records) })] });
+  assert.equal(over.status, 400);
+  const many = await ana.post('/api/sync', { items: ['a', 'b', 'c'].map((id) => record(id, big, T + 5000)) });
+  assert.equal(many.status, 413);
+  assert.match(many.body.error.message, new RegExp(`at most ${POST_MAX}`));
+  assert.equal((await ana.get('/api/sync?since=4')).body.items.length, 0, 'nothing of it kept');
 });
 
 test('sync: more than a page comes a page at a time, none missed', async () => {
