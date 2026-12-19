@@ -494,7 +494,12 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     // The controls come with the page they belong to: the new page's name and
     // Back slide in a little from its side as they fade in.
     const by = (direction === 'push') !== rtl ? 28 : -28;
-    nav.animate([{ opacity: 0, transform: `translateX(${by}px)` }, { opacity: 1, transform: 'none' }], { duration: 360, easing: 'cubic-bezier(.32, .72, 0, 1)' });
+    const entering = nav.animate([{ opacity: 0, transform: `translateX(${by}px)` }, { opacity: 1, transform: 'none' }], { duration: 360, easing: 'cubic-bezier(.32, .72, 0, 1)' });
+    // Taken off once its time is up, finished or not: in WebKit the bar was
+    // left at the animation's start, 28px to the side, Back and all.
+    const off = () => { clearTimeout(late); entering.cancel(); };
+    const late = setTimeout(off, 420);
+    entering.addEventListener('finish', off, { once: true });
   }
 
   // A canvas page's tools are a capsule of glass (phone.css). On its side the
