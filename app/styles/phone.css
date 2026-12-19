@@ -1215,6 +1215,8 @@ body[data-phone].ph-scrolled .search-pane:is([data-phase="focus"], [data-phase="
 body[data-phone][data-phone-view="root"]:has(.search-pane:is([data-phase="focus"], [data-phase="typing"])) .leaf-pane > .pane-view > .pane-body { padding-top: max(12px, calc(var(--ph-safe-top) + 6px)); }
 body[data-phone]:has(.search-pane:is([data-phase="focus"], [data-phase="typing"])) :is(.ph-root-title, .ph-nav) { opacity: 0 !important; visibility: hidden; }
 body[data-phone]:has(.search-pane:is([data-phase="focus"], [data-phase="typing"])) .ph-tabs { transform: translateY(140%); opacity: 0; pointer-events: none; }
+/* With the keyboard up, the list scrolls to its end above it (--ph-kb: phone.js). */
+body[data-phone].ph-kb-up:has(.search-pane:is([data-phase="focus"], [data-phase="typing"])) .leaf-pane > .pane-view > .pane-body { padding-bottom: calc(var(--ph-kb, 0px) + 24px); }
 /* Taken, the field stays where it is while what is under it scrolls: the
    page's ground carried up behind it to the top of the screen. */
 body[data-phone]:has(.search-pane:is([data-phase="focus"], [data-phase="typing"])) .search-pane .search-top {

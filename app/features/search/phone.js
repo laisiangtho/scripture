@@ -235,9 +235,12 @@ export function phoneSearch(host) {
     requestAnimationFrame(() => requestAnimationFrame(seatCaret));
     viewport?.addEventListener('resize', settle);
     viewport?.addEventListener('scroll', settle);
-    // The box under the field scrolled while it is held (the list of
-    // suggestions moved by the finger): the caret is placed again.
-    scroller()?.addEventListener('scroll', settle, { passive: true });
+    // The box under the field scrolled while it is held (the list moved by
+    // the finger): the caret is placed again once the list is at rest, never
+    // while it moves. A focused field's caret set during a scroll makes iOS
+    // (and Android) bring the caret back into view, which undoes the scroll
+    // as it happens: the list would not move under the finger at all.
+    scroller()?.addEventListener('scroll', settleAtRest, { passive: true });
   });
   const viewport = window.visualViewport;
   let settling = 0;
@@ -256,11 +259,17 @@ export function phoneSearch(host) {
     cancelAnimationFrame(settling);
     settling = requestAnimationFrame(seatCaret);
   }
+  let resting = 0;
+  function settleAtRest() {
+    clearTimeout(resting);
+    resting = setTimeout(settle, 220);
+  }
   input.addEventListener('blur', () => {
     taking = false;
     viewport?.removeEventListener('resize', settle);
     viewport?.removeEventListener('scroll', settle);
-    scroller()?.removeEventListener('scroll', settle);
+    scroller()?.removeEventListener('scroll', settleAtRest);
+    clearTimeout(resting);
   });
   input.addEventListener('blur', () => {
     if (!on()) return;

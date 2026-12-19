@@ -54,6 +54,37 @@ test('Search, as a phone has it', options, async (t) => {
     assert.equal(await phase(), 'focus', 'cleared, it is still focused');
   });
 
+  await t.test('with the keyboard up, the list scrolls: the caret is left alone until it is at rest', async () => {
+    await field.fill('the');
+    await page.waitForSelector('.sp-peek-v');
+    // The keyboard as the shell sees it (phone.js, kb), and a count of every
+    // time the field's caret is set.
+    await page.evaluate(() => {
+      document.body.classList.add('ph-kb-up');
+      document.body.style.setProperty('--ph-kb', '300px');
+      const input = document.querySelector('.search-pane input[type="search"]');
+      window.__carets = 0;
+      const set = input.setSelectionRange.bind(input);
+      input.setSelectionRange = (...args) => { window.__carets += 1; return set(...args); };
+    });
+    const scroller = page.locator('.leaf-pane > .pane-view > .pane-body').first();
+    assert.ok(await scroller.evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom)) >= 300, 'room for the list\'s end above the keyboard');
+    // A finger moving the list: a scroll every 40 ms for half a second.
+    await scroller.evaluate(async (el) => {
+      for (let i = 0; i < 12; i += 1) {
+        el.scrollTop += 20;
+        el.dispatchEvent(new Event('scroll'));
+        await new Promise((r) => setTimeout(r, 40));
+      }
+    });
+    assert.equal(await page.evaluate(() => window.__carets), 0, 'nothing done to the field while the list moves');
+    await page.waitForTimeout(400);
+    assert.ok(await page.evaluate(() => window.__carets) > 0, 'the caret placed again once it is at rest');
+    assert.equal(await field.inputValue(), 'the', 'and what was typed is as it was');
+    await page.evaluate(() => { document.body.classList.remove('ph-kb-up'); document.body.style.removeProperty('--ph-kb'); });
+    await page.locator('.sp-clear').tap();
+  });
+
   await t.test('a passage typed is somewhere to go', async () => {
     await field.fill('gen 1:3');
     await page.waitForSelector('.sp-goto');
