@@ -13,7 +13,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { available, launch } from './harness.mjs';
+import { available, launch, QUIET } from './harness.mjs';
 import { makeZip } from '../../app/services/zip.js';
 import { root } from '../helpers.js';
 
@@ -43,7 +43,7 @@ test('word study from imported originals', options, async (t) => {
   t.after(() => app.close());
   const errors = [];
   page.on('pageerror', (err) => errors.push(err.message));
-  page.on('console', (message) => { if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) errors.push(message.text()); });
+  page.on('console', (message) => { if (message.type() === 'error' && !QUIET.some((re) => re.test(message.text()))) errors.push(message.text()); });
   await app.open();
   await page.waitForSelector('.wl', { timeout: 20000 });
   await page.locator('.wl .btn.primary').click();

@@ -18,7 +18,7 @@ import { createTree } from './tree.js';
 import { createReadingPanel, applyReading } from './readingpanel.js';
 import { createVerseBar } from './versebar.js';
 import { createVerseMenu } from './versemenu.js';
-import { createPassageMenu } from './passagemenu.js';
+import { createPassageMenu, keyboardMenus } from './passagemenu.js';
 import { createPhone } from './phone.js';
 import { createWorkspace } from './workspace.js';
 import { fill, formatBytes, h } from './dom.js';
@@ -199,6 +199,7 @@ export function createShell(root, ctx) {
     verseBar = createVerseBar(ctx);
     createVerseMenu(ctx);
     createPassageMenu(() => shell);
+    keyboardMenus();
     readingPanel = createReadingPanel(ctx);
     navPop = createNavPop(ctx, {
       bookName: (id) => workspace.bookName(id),
@@ -232,11 +233,16 @@ export function createShell(root, ctx) {
     // change only its sheet: drawing the reading again for them would put
     // both translations back where they were, under the reader's finger.
     const QUIET = new Set(['besideOpen', 'besideShare', 'besideLast']);
+    // Kept, and drawn nowhere: the verse tip once put away. Drawing the reading
+    // again for it took the tint off the verse whose sheet it was put away
+    // for (WebKit draws after the tint, Chromium before).
+    const UNSEEN = new Set(['verseHintSeen']);
     let seen = ctx.state.get();
     ctx.state.subscribe((value) => {
       const changed = Object.keys(value).filter((k) => value[k] !== seen[k]);
       seen = value;
-      if (changed.length && changed.every((k) => QUIET.has(k))) { phone?.rowsDrawn(); return; }
+      if (changed.length && changed.every((k) => UNSEEN.has(k))) return;
+      if (changed.length && changed.every((k) => QUIET.has(k) || UNSEEN.has(k))) { phone?.rowsDrawn(); return; }
       refresh();
     });
     ctx.library.on('change', () => { refresh(); measureStorage(); });

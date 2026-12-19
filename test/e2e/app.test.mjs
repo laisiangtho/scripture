@@ -18,13 +18,16 @@ test('the app in a browser', options, async (t) => {
   // test can press them as headphones or a lock screen would.
   const app = await launch({
     init: () => {
-      const session = navigator.mediaSession;
-      if (!session) return;
+      // On the prototype: WebKit need not give the same object each time
+      // navigator.mediaSession is read, so one patched object is not the one
+      // the app is given.
+      if (!navigator.mediaSession || typeof MediaSession === 'undefined') return;
       window.__media = {};
-      const set = session.setActionHandler.bind(session);
-      session.setActionHandler = (action, run) => { window.__media[action] = run; set(action, run); };
-      const place = session.setPositionState.bind(session);
-      session.setPositionState = (state) => { window.__position = state; place(state); };
+      const proto = MediaSession.prototype;
+      const set = proto.setActionHandler;
+      proto.setActionHandler = function (action, run) { window.__media[action] = run; return set.call(this, action, run); };
+      const place = proto.setPositionState;
+      if (place) proto.setPositionState = function (state) { window.__position = state; return place.call(this, state); };
     },
   });
   const { page } = app;

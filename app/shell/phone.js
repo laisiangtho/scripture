@@ -180,9 +180,23 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   // starts below them.
   const sheetTool = h('div', { class: 'ph-sheet-tool', hidden: true });
   const sheetTop = h('div', { class: 'ph-sheet-top' }, null);
-  new ResizeObserver(() => {
-    sheetBody.style.paddingTop = sheetTool.hidden ? '' : `${sheetTop.offsetHeight + 6}px`;
-  }).observe(sheetTop);
+  /**
+   * The list's room at its top: down to the foot of the head, measured from
+   * where the list starts rather than taken as the head's height, since the
+   * head need not start where the list does (WebKit sets it lower).
+   */
+  const clearHead = () => {
+    if (sheetTool.hidden) { sheetBody.style.paddingTop = ''; return; }
+    // To the foot of its lowest part: in WebKit the head's own box stopped
+    // short of its controls (90px of 152), which hung out of it.
+    const foot = Math.max(...[sheetTop, sheetHead, sheetTool].map((el) => el.getBoundingClientRect().bottom));
+    const room = foot - sheetBody.getBoundingClientRect().top;
+    sheetBody.style.paddingTop = `${Math.ceil(Math.max(room, sheetTop.offsetHeight)) + 6}px`;
+  };
+  // Each part watched, not only the whole: WebKit took the head's height
+  // before its controls were laid out (90px of 150) and told nothing after.
+  const headWatch = new ResizeObserver(clearHead);
+  for (const part of [sheetTop, sheetHead, sheetTool]) headWatch.observe(part);
   /**
    * An action in the sheet's head: a word, or an icon with its name for a
    * screen reader.
@@ -198,6 +212,8 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     sheetTop, sheetBody);
   sheetTop.append(grab, sheetHead, sheetTool);
   sheet.inert = true;
+  // Once it has slid in, everything in its head has its size.
+  sheet.addEventListener('transitionend', (event) => { if (event.target === sheet) clearHead(); });
   // The second translation's sheet (the reading, upright): its heading, which
   // waits as a strip over the tab bar, and stands on the row's top edge once
   // the row is brought up. See "the second translation's sheet" below.
@@ -478,7 +494,12 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     // The controls come with the page they belong to: the new page's name and
     // Back slide in a little from its side as they fade in.
     const by = (direction === 'push') !== rtl ? 28 : -28;
-    nav.animate([{ opacity: 0, transform: `translateX(${by}px)` }, { opacity: 1, transform: 'none' }], { duration: 360, easing: 'cubic-bezier(.32, .72, 0, 1)' });
+    const entering = nav.animate([{ opacity: 0, transform: `translateX(${by}px)` }, { opacity: 1, transform: 'none' }], { duration: 360, easing: 'cubic-bezier(.32, .72, 0, 1)' });
+    // Taken off once its time is up, finished or not: in WebKit the bar was
+    // left at the animation's start, 28px to the side, Back and all.
+    const off = () => { clearTimeout(late); entering.cancel(); };
+    const late = setTimeout(off, 420);
+    entering.addEventListener('finish', off, { once: true });
   }
 
   // A canvas page's tools are a capsule of glass (phone.css). On its side the
@@ -905,7 +926,8 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     fill(sheetTrail, sheetDone, ...actions.map(headAction));
     fill(sheetTool, tool);
     sheetTool.hidden = !tool;
-    sheetBody.style.paddingTop = tool ? `${sheetTop.offsetHeight + 6}px` : '';
+    clearHead();
+    requestAnimationFrame(clearHead);
     fill(sheetBody, ...content);
     sheetBody.scrollTop = 0;
     sheet.classList.remove('is-scrolled');
@@ -1338,6 +1360,9 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     });
     paintBooks();
     paintBar();
+    // The bar has its testaments and kinds only now: the list's room again
+    // (WebKit's ResizeObserver does not report the head growing here).
+    clearHead();
     // The book being read, just under the bar.
     const row = list.querySelector('.ph-book.is-open');
     if (row) {
@@ -2420,11 +2445,12 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   const later = () => {
     if (queued) return;
     queued = true;
-    queueMicrotask(() => { queued = false; remember(); paint(); });
+    queueMicrotask(() => { queued = false; remember(); paint(); repoint(); });
   };
   new MutationObserver(later).observe(chrome.panes, { childList: true });
   // A page drawn after it came (its data read first) may turn out a canvas.
   new MutationObserver(() => {
+    repoint();
     if (body.dataset.phoneView === 'page' && Boolean(chrome.panes.querySelector(CANVAS)) !== body.classList.contains('ph-canvas')) later();
     // A page drawn again draws its tools again: the new capsule is the one measured.
     else if (body.classList.contains('ph-canvas')) holdRoom(chrome.panes.querySelector(TOOLS));
@@ -2540,7 +2566,14 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
 
   const HINT_CHAPTERS = 3;
   let hint = null;
+  /** The verse the tip points at: its number is marked again if the reading is drawn again. */
+  let hintVerse = null;
   const hintShownOn = new Set();
+  function repoint() {
+    if (!hint || hintVerse === null) return;
+    const number = chrome.panes.querySelector(`.leaf[data-pane="0"] .vblock[data-verse="${hintVerse}"] .vnum`);
+    if (number && !number.classList.contains('is-pointed')) number.classList.add('is-pointed');
+  }
   function hintSeen() {
     hint?.remove();
     hint = null;
@@ -2563,6 +2596,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     if (hintShownOn.size > HINT_CHAPTERS) { hintSeen(); return; }
     const r = number.getBoundingClientRect();
     number.classList.add('is-pointed');
+    hintVerse = number.closest('.vblock')?.dataset.verse ?? null;
     hint = h('div', { class: 'ph-hint', role: 'note', style: { top: `${Math.round(r.bottom + 12)}px`, '--arrow': `${Math.round(r.left + r.width / 2 - 16)}px` } },
       h('b', {}, L('mob.hintTitle')),
       h('p', {}, L('mob.hintBody')),

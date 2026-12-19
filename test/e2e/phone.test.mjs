@@ -59,6 +59,8 @@ test('the phone shell', options, async (t) => {
   await t.test('a verse number is pointed out once, and Got it puts that away for good', async () => {
     await page.waitForSelector('.ph-hint', { timeout: 5000 });
     assert.match(await page.locator('.ph-hint b').innerText(), /verse number/);
+    // The chapter may be drawn once more as the tip comes (WebKit): the mark settles on one number.
+    await page.waitForFunction(() => document.querySelectorAll('.leaf[data-pane="0"] .vnum.is-pointed').length === 1, null, { timeout: 5000 }).catch(() => {});
     assert.equal(await page.locator('.leaf[data-pane="0"] .vnum.is-pointed').count(), 1, 'one number is the one pointed at');
     await page.locator('.ph-hint-ok').tap();
     await page.waitForFunction(() => !document.querySelector('.ph-hint'));
@@ -90,7 +92,9 @@ test('the phone shell', options, async (t) => {
     // The testaments and the kinds are part of the head, never under it, and the list starts below them.
     const [name, tool, list] = await page.evaluate(() => ['.ph-sheet-name', '.ph-sheet-tool', '.ph-sheet-b'].map((s) => document.querySelector(s).getBoundingClientRect()).map((r) => ({ top: r.top, bottom: r.bottom })));
     assert.ok(tool.top >= name.bottom, 'the controls under the name');
-    assert.ok(await page.evaluate(() => getComputedStyle(document.querySelector('.ph-sheet-b')).paddingTop.replace('px', '') * 1) >= tool.bottom - list.top, 'the list starts below the controls');
+    const room = await page.evaluate(() => getComputedStyle(document.querySelector('.ph-sheet-b')).paddingTop.replace('px', '') * 1);
+    const head = await page.evaluate(() => { const top = document.querySelector('.ph-sheet-top'); const r = top.getBoundingClientRect(); return { offset: top.offsetHeight, top: Math.round(r.top), bottom: Math.round(r.bottom), style: top.getAttribute('style'), tool: getComputedStyle(document.querySelector('.ph-sheet-tool')).position }; });
+    assert.ok(room >= tool.bottom - list.top, `the list starts below the controls (its room ${room}, the controls' foot ${Math.round(tool.bottom - list.top)} below its top; name ${JSON.stringify(name)}, tool ${JSON.stringify(tool)}, list ${JSON.stringify(list)}, head ${JSON.stringify(head)})`);
     // The row of kinds slides under a finger (a touch drawn through Chromium's own protocol).
     if (ENGINE === 'chromium') {
       const row = await page.locator('.ph-bk-kinds').boundingBox();
@@ -121,13 +125,25 @@ test('the phone shell', options, async (t) => {
   });
 
   await t.test('a verse pressed opens its actions, each with its name', async () => {
+    const before = await page.evaluate(() => {
+      const v = document.querySelectorAll('.leaf[data-pane="0"] .verse')[1];
+      if (v) v.dataset.probe = '1';
+      return { width: document.documentElement.clientWidth, leaf: Math.round(document.querySelector('.leaf[data-pane="0"]')?.getBoundingClientRect().width ?? 0) };
+    });
     await page.locator('.leaf[data-pane="0"] .vnum').nth(1).tap();
     await sheet.waitFor();
+    const after = await page.evaluate(() => ({
+      same: Boolean(document.querySelector('.leaf[data-pane="0"] .verse[data-probe]')),
+      selected: document.querySelectorAll('.verse.is-selected').length,
+      width: document.documentElement.clientWidth,
+      leaf: Math.round(document.querySelector('.leaf[data-pane="0"]')?.getBoundingClientRect().width ?? 0),
+    }));
+    const probe = JSON.stringify({ before, after });
     assert.equal(await page.locator('#ph-sheet-title').innerText(), 'Psalm 23:2');
     assert.equal(await page.locator('.vbar').isVisible(), false, 'not the desktop\'s popover');
     const names = await page.locator('.ph-act span').allInnerTexts();
     assert.ok(names.includes('Bookmark') && names.includes('Note') && names.includes('Copy verse'), names.join(', '));
-    assert.equal(await page.locator('.leaf[data-pane="0"] .verse.is-selected').count(), 1, 'the verse is tinted while the sheet is up');
+    assert.equal(await page.locator('.leaf[data-pane="0"] .verse.is-selected').count(), 1, `the verse is tinted while the sheet is up ${probe}`);
     assert.deepEqual(await page.locator('.ph-dot-name').allInnerTexts(), ['None', 'Yellow', 'Green', 'Blue', 'Purple', 'Red'], 'each colour says its name');
     await page.locator('.ph-dot[data-colour="green"]').tap();
     await page.waitForSelector('.leaf[data-pane="0"] .verse.is-marked[data-colour="green"]');

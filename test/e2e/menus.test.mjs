@@ -104,5 +104,29 @@ test('commands and menus', options, async (t) => {
     await page.keyboard.press('Escape');
   });
 
+  await t.test('where the browser sends no menu of its own for the key (Safari), the app opens it', async () => {
+    const chip = page.locator('.ch-chip[data-passage^="1.4."]').first();
+    await chip.focus();
+    // A key the page alone sees: no browser turns a script's keydown into a menu.
+    await page.evaluate(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true })));
+    await menu.waitFor();
+    const [m, c] = await Promise.all([menu.boundingBox(), chip.boundingBox()]);
+    assert.ok(m.y >= c.y + c.height - 2 && Math.abs(m.x - c.x) < 40, 'under the chip');
+    await page.keyboard.press('Escape');
+    // And once only where the browser does send its own (Chromium's Shift+F10).
+    await chip.focus();
+    const opened = await page.evaluate(() => {
+      window.__menus = 0;
+      document.addEventListener('contextmenu', () => { window.__menus += 1; }, true);
+      return true;
+    });
+    assert.ok(opened);
+    await page.keyboard.press('Shift+F10');
+    await menu.waitFor();
+    await page.waitForTimeout(200);
+    assert.equal(await page.evaluate(() => window.__menus), 1, 'one menu event, not the browser\'s and the app\'s');
+    await page.keyboard.press('Escape');
+  });
+
   await t.test('nothing went wrong on the way', () => assert.deepEqual(app.problems, []));
 });
