@@ -9,7 +9,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { available, headOf, installFromLibrary, launch } from './harness.mjs';
+import { available, headOf, installFromLibrary, launch, settled } from './harness.mjs';
 
 const ready = await available();
 const options = ready.ok ? {} : { skip: `end-to-end: ${ready.why}` };
@@ -45,8 +45,7 @@ test('one head on every phone page', options, async (t) => {
     for (const id of ['search', 'library']) {
       await tab(id).tap();
       await page.waitForFunction((want) => document.querySelector(`.ph-tab[data-tab="${want}"]`)?.getAttribute('aria-current') === 'page', id);
-      await page.waitForTimeout(300);
-      const head = await headOf(page);
+      const head = await settled(() => headOf(page), { what: `${id}'s head` });
       assert.equal(head.back, null, `${id}: a tab has no Back`);
       await check(id, { backExpected: false });
     }

@@ -11,7 +11,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { available, installFromLibrary, launch } from './harness.mjs';
+import { available, installFromLibrary, launch, settled } from './harness.mjs';
 
 const ready = await available();
 const options = ready.ok ? {} : { skip: `end-to-end: ${ready.why}` };
@@ -183,8 +183,7 @@ test('the app across a restart', options, async (t) => {
 
     await restart();
     await page.locator('.ink-layer').waitFor();
-    await page.waitForTimeout(400);
-    const again = await under(3);
+    const again = await settled(() => under(3), { what: 'verse 3 after a restart' });
     assert.ok(await inkAt(again.x + 60, again.y - 2) > 0, 'and there after a restart');
   });
 

@@ -6,7 +6,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { available, launch } from './harness.mjs';
+import { available, launch, settled } from './harness.mjs';
 
 const ready = await available();
 const options = ready.ok ? {} : { skip: `end-to-end: ${ready.why}` };
@@ -143,8 +143,7 @@ test('the guide on a phone keeps its field above the bar', options, async (t) =>
   await page.waitForTimeout(250);
   await page.keyboard.press('Enter');
   await page.waitForSelector('.gd-card', { timeout: 10000 });
-  await page.waitForTimeout(400);
-  const [field, bar] = await Promise.all([page.locator('.gd-foot').boundingBox(), page.locator('.ph-tabs').boundingBox()]);
+  const [field, bar] = await settled(() => Promise.all([page.locator('.gd-foot').boundingBox(), page.locator('.ph-tabs').boundingBox()]), { what: 'the guide\'s field and the tab bar' });
   assert.ok(field.y + field.height <= bar.y, `the field ends (${Math.round(field.y + field.height)}) above the bar (${Math.round(bar.y)})`);
   assert.deepEqual(app.problems, []);
 });

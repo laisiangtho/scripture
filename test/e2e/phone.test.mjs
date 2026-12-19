@@ -6,7 +6,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { available, ENGINE, installFromLibrary, launch, NO_TOUCH } from './harness.mjs';
+import { available, ENGINE, installFromLibrary, launch, NO_TOUCH, settled, settledBox, until } from './harness.mjs';
 
 const ready = await available();
 const options = ready.ok ? {} : { skip: `end-to-end: ${ready.why}` };
@@ -173,9 +173,8 @@ test('the phone shell', options, async (t) => {
     assert.match(await page.locator('.ph-sel-quote').innerText(), /^“.+”$/);
     assert.equal(await page.locator('.ph-sel-dot').count(), 5);
     assert.equal(await at(), before, 'nothing in the reading moved');
-    await page.waitForTimeout(450);
-    const bar = await page.locator('.ph-sel-bar').boundingBox();
-    const tabs = await page.locator('.ph-tabs').boundingBox();
+    const bar = await settledBox(page.locator('.ph-sel-bar'));
+    const tabs = await settledBox(page.locator('.ph-tabs'));
     assert.ok(Math.abs(bar.y + bar.height - (tabs.y + tabs.height)) < 2 && Math.abs(bar.height - tabs.height) < 2,
       `in the tab bar's place and size (${JSON.stringify(bar)} over ${JSON.stringify(tabs)})`);
 
@@ -472,12 +471,12 @@ test('the phone shell', options, async (t) => {
 
     // The rows move together, verse for verse.
     await page.locator('.leaf-scroll').first().evaluate((el) => el.scrollBy(0, 400));
-    await page.waitForTimeout(500);
     const tops = async () => page.locator('.leaf-scroll').evaluateAll((els) => els.map((el) => {
       const at = el.getBoundingClientRect().top + 8;
       return [...el.querySelectorAll('.vblock')].find((v) => v.getBoundingClientRect().bottom >= at)?.dataset.verse;
     }));
-    const before = await tops();
+    // The other row follows a moment later: read once both have come to rest.
+    const before = await settled(tops, { what: 'the rows after a scroll' });
     assert.equal(before[0], before[1], 'the same verse at the top of both');
 
     const pull = async (to, { hold = false } = {}) => {
@@ -557,9 +556,8 @@ test('the phone shell', options, async (t) => {
     await page.waitForFunction(() => document.querySelector('.ph-nav .ph-sync')?.getAttribute('aria-pressed') === 'false');
     await page.waitForTimeout(400);
     await page.locator('.leaf-scroll').evaluateAll((els) => els.forEach((el) => { el.scrollTop = 0; }));
-    await page.waitForTimeout(300);
     if (!NO_TOUCH) {
-      const lb = await page.locator('.panes > .leaf[data-pane="0"] .leaf-scroll').boundingBox();
+      const lb = await settledBox(page.locator('.panes > .leaf[data-pane="0"] .leaf-scroll'));
       await page.mouse.move(lb.x + 80, lb.y + 150);
       for (let i = 0; i < 8; i++) { await page.mouse.wheel(0, 60); await page.waitForTimeout(50); }
       await page.waitForTimeout(800);
@@ -613,8 +611,7 @@ test('the phone shell', options, async (t) => {
   await t.test('a sheet pulled up grows to its tallest and dims the page; pulled back, it rests', { skip: NO_TOUCH }, async () => {
     await page.locator('.ph-tr').tap();
     await sheet.waitFor();
-    await page.waitForTimeout(450);
-    const rest = (await sheet.boundingBox()).height;
+    const rest = (await settledBox(sheet)).height;
     const pull = async (by) => {
       const grab = await page.locator('.ph-grab').boundingBox();
       await page.mouse.move(grab.x + grab.width / 2, grab.y + 6);
@@ -663,15 +660,14 @@ test('the phone shell', options, async (t) => {
     const before = await translation();
     await page.locator('.ph-tr').tap();
     await sheet.waitFor();
-    await page.waitForTimeout(550);
     // On a row of what it holds, a little way down and slowly: the sheet
     // goes with the finger and comes back, and the row was not pressed.
+    const at = await settledBox(sheet);
     const row = await sheet.locator('.ph-row').first().boundingBox();
-    const at = await sheet.boundingBox();
     await swipe(row.x + row.width / 2, row.y + row.height / 2, 40, 60);
-    await page.waitForTimeout(600);
+    const back = await until(() => sheet.boundingBox(), (b) => b && Math.abs(b.y - at.y) <= 1, { what: 'the sheet back where it rested' });
     assert.equal(await sheet.count(), 1, 'still up');
-    assert.ok(Math.abs((await sheet.boundingBox()).y - at.y) <= 1, 'back where it rested');
+    assert.ok(Math.abs(back.y - at.y) <= 1, 'back where it rested');
     assert.equal(await translation(), before, 'a drag is not a press on the row under it');
     // The same place, further: it is put away, from where the finger left it.
     await swipe(row.x + row.width / 2, row.y + row.height / 2, 260, 16);
@@ -708,8 +704,9 @@ test('the phone shell', options, async (t) => {
   await t.test('a sheet is pulled down to put it away', async () => {
     await page.locator('.ph-menu').tap();
     await sheet.waitFor();
-    await page.waitForTimeout(450); // the sheet arrives; its handle is measured once it has
-    const grab = await page.locator('.ph-grab').boundingBox();
+    // The sheet arrives: its handle measured once it has stopped moving (a
+    // fixed wait was too short on a slow machine, and the drag missed it).
+    const grab = await settledBox(page.locator('.ph-grab'));
     await page.mouse.move(grab.x + grab.width / 2, grab.y + 6);
     await page.mouse.down();
     await page.mouse.move(grab.x + grab.width / 2, grab.y + 160, { steps: 4 });

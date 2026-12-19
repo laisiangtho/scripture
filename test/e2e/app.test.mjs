@@ -8,7 +8,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { available, installFromLibrary, launch, openSidebars } from './harness.mjs';
+import { available, installFromLibrary, launch, openSidebars, settled, settledBox, until } from './harness.mjs';
 
 const ready = await available();
 const options = ready.ok ? {} : { skip: `end-to-end: ${ready.why}` };
@@ -488,8 +488,7 @@ test('the app in a browser', options, async (t) => {
     await page.mouse.move(back.x, back.y);
     await page.mouse.down();
     await page.mouse.move(page.viewportSize().width - 40, 400, { steps: 18 });
-    await page.waitForTimeout(200);
-    const rail = await page.locator('.sidebar.right').boundingBox();
+    const rail = await settledBox(page.locator('.sidebar.right'));
     assert.ok(rail && rail.width > 0, 'an empty sidebar still offers a rail to drop onto');
     await page.mouse.up();
     await page.waitForTimeout(400);
@@ -724,8 +723,7 @@ test('the app in a browser', options, async (t) => {
     await page.mouse.down();
     await page.mouse.move(box.x + box.width / 2 - 60, box.y + box.height / 2 + 40, { steps: 6 });
     await page.mouse.up();
-    await page.waitForTimeout(200);
-    const after = await page.locator('.composer').boundingBox();
+    const after = await settledBox(page.locator('.composer'));
     assert.ok(Math.round(before.x - after.x) >= 50 && Math.round(after.y - before.y) >= 30,
       `the window followed the title (${before.x}→${after.x}, ${before.y}→${after.y})`);
 
@@ -739,8 +737,7 @@ test('the app in a browser', options, async (t) => {
     await page.mouse.down();
     await page.mouse.move(now.x + 90, now.y + now.height / 2 + 40, { steps: 6 });
     await page.mouse.up();
-    await page.waitForTimeout(200);
-    assert.equal(Math.round((await page.locator('.composer').boundingBox()).x), Math.round(parked.x),
+    assert.equal(Math.round((await settledBox(page.locator('.composer'))).x), Math.round(parked.x),
       'selecting the title does not move the window');
 
     await page.locator('.composer .cw-tool.danger').click();
@@ -952,8 +949,7 @@ test('the app in a browser', options, async (t) => {
     await page.mouse.down();
     await page.mouse.move(corner.x - 90, corner.y - 60, { steps: 10 });
     await page.mouse.up();
-    await page.waitForTimeout(400);
-    const sized = await frame();
+    const sized = await settled(frame, { what: 'the card' });
     assert.ok(sized.w < moved2.w && sized.h < moved2.h, 'the corner resized it');
     assert.deepEqual([sized.x, sized.y], [moved2.x, moved2.y], 'and the opposite corner stayed put');
 
@@ -964,15 +960,13 @@ test('the app in a browser', options, async (t) => {
     await page.mouse.down();
     await page.mouse.move(west.x + 70, west.y, { steps: 8 });
     await page.mouse.up();
-    await page.waitForTimeout(400);
-    const pulled = await frame();
+    const pulled = await settled(frame, { what: 'the card' });
     assert.ok(Math.abs((pulled.x + pulled.w) - right) <= 2, 'the right edge did not move');
 
     // Arrows nudge, and everything done here can be taken back.
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowRight');
-    await page.waitForTimeout(250);
-    assert.equal((await frame()).x, pulled.x + 2, 'a pixel of the card per press');
+    assert.equal((await until(frame, (f) => f.x === pulled.x + 2, { what: 'the card nudged' })).x, pulled.x + 2, 'a pixel of the card per press');
     await page.keyboard.press('Control+z');
     await page.keyboard.press('Control+z');
     await page.keyboard.press('Control+z');
