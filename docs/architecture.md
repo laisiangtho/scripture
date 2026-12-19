@@ -293,7 +293,7 @@ Layout:
 - **Notes and bookmarks** (`core/annotations.js`) key on book/chapter/verse, never on a translation: an annotation belongs to the verse, so it shows in every translation. Notes: chapter-level or verse-level, several per verse, random ids. Bookmarks: one per verse, id derived from the passage. Both validate against `category.json` (unknown book, chapter out of range, unknown colour are errors).
 - Stored in IndexedDB v3 (`notes`, `marks`), held in memory for the reading surface to consult per verse, and carried in the export under `data`. Import merges by id — nothing is dropped.
 - The verse bar is the shell's; its buttons come from `registry.verseAction()`, so a build without a feature simply has fewer.
-- The same actions open three ways, from one list: the verse number's bar, the right button on a verse (shell/versemenu.js, desktop; with the words selected first: copy, copy with the reference, look up, search, quote in a note), and on a phone the verse's sheet, opened from the number or from words held, whose two bars then name the verse and hold the colours, a note and More. The browser keeps its own menu on links, headings, fields and margins, with Shift held, and when Settings › Reading turns the verse menu off.
+- The same actions open three ways, from one list: the verse number's bar, the right button on a verse (shell/versemenu.js, desktop; with the words selected first: copy, copy with the reference, look up, search, quote in a note), and on a phone the verse's sheet, opened from the number or from words held, whose two bars then name the verse and hold the colours, a note and More. The browser keeps its own menu on links, headings, fields and margins, with Shift held, and when Settings › Reading turns the verse menu off. A passage anywhere (a reference, a chip, a bookmark, a search row; `data-passage`) has its own menu (shell/passagemenu.js): open, open in a new tab, read it here, copy the reference, copy a link. The menu key and Shift+F10 open every such menu under the focused element; where the browser sends no `contextmenu` for them (WebKit), `keyboardMenus()` sends one a moment after the key's release, and only if none was seen since its press, so no browser gets two.
 - Settings writes: only the reading position is coalesced; other changes write immediately, because a write started from `pagehide` is not reliably completed.
 
 ### 3b-i. Sidebar rows
@@ -1036,6 +1036,17 @@ presentation, not a second app:
 - Translations read alongside are not panes on a phone: the workspace draws
   the first one's leaf only and hands the others to `chapterNote` as `under`,
   which puts each one's verse beneath the first's.
+- The bar of books under a search's count (`scrubber`, features/search/phone.js)
+  is a slider: a finger pressed on it and moved along puts the book under it
+  just below the bar (the list jumps, it does not glide), a bubble on the
+  body naming the book and its verses; a mouse names on hover and goes on a
+  press; the arrow keys step from the book last gone to, left and right by
+  the page's direction. The part under the finger is found by where each
+  part is, not by its order. The strip is 7 px in a 26 px target, held under
+  the field's row in portrait (`--sp-top-h`, measured). With the keyboard up
+  the list has the keyboard's height as room at its foot, and the caret is
+  re-seated only once scrolling rests (220 ms): moving the caret of a
+  focused field makes iOS scroll it back into view, which froze the list.
 - Search runs on the Search key, not on input, where `shell.phone.on`;
   Settings shows one section at a time from its own navigation, and rows
   marked `desk-only` are left out.
@@ -1600,6 +1611,60 @@ symptom appeared a long way from the cause.
   wrong glyphs. Noto Sans Myanmar is now installed there before screenshots
   are taken.
 
+- **A test waits for the thing, not for a time.** A step dragged a sheet by
+  its handle 450 ms after the sheet was asked for; on a slow machine the
+  sheet was still sliding, the drag missed, and `master` went red on code
+  that had passed three times. Before a measure or a press at a position,
+  a browser test uses `settled(read)` or `settledBox(locator)` (the answer
+  once it holds still for 120 ms) or `until(read, wanted)` (an expected
+  change), all in `test/e2e/harness.mjs`; each fails with what it last saw.
+  A fixed wait stays only where the time is the subject (a toast's five
+  seconds, a field shown not to move).
+
+- **A check that is allowed to fail is not read.** The WebKit job reported
+  without blocking for weeks and showed 81 failures nobody opened. Most
+  were one console notice; under them were five defects iPhones had: the
+  bar's Back left 28 px aside when its slide-in did not finish, a pressed
+  verse losing its tint to a redraw, the Books list under its controls, no
+  menu from the keyboard, the source view short of its pane. An advisory
+  job gets a date by which it is required or removed.
+
+- **State that draws nothing redraws nothing.** `verseHintSeen` is kept and
+  shown nowhere, yet setting it drew the reading again, which took the tint
+  off the verse whose sheet had just opened (WebKit draws after the tint,
+  Chromium before). The shell's subscriber skips keys in `UNSEEN`.
+
+- **An animation is taken off by the clock as well as by its end.** WebKit
+  left the phone bar at the first frame of `nav.animate(...)` when the
+  animation was interrupted. Whatever is animated into place is cancelled
+  when its time is up, finished or not, so the resting place is the
+  stylesheet's.
+
+- **What points at one page leaves with it.** The verse tip is appended to
+  the body, so it stayed over Settings, Search and every other page when a
+  tab was pressed before *Got it*; the crawl found it as a button on top of
+  each page's own. It is put away whenever the reading is not in front or a
+  sheet opens, and offered again with the reading. Its state is declared
+  above the first paint, which may be the one to put it away.
+
+- **A word shown by the stylesheet names nothing.** On a phone the Library's
+  *Get* is a `::after` from `data-short`, with the icon and the text span
+  hidden: a button with no name for whoever has the page read aloud. Each
+  carries an `aria-label` that says what it gets ("Get: Nave's Topical
+  Bible").
+
+- **Say what the app does, checked against the code.** The stores'
+  descriptions and the Account page said an account keeps notes across
+  devices; nothing uploads them. The notes for review now say what an
+  account is for today; the words readers see are item 4a of the roadmap.
+
+- **Measure a sticky head after it is filled, from its lowest part.** The
+  Books sheet's list took its top room from the head's height before the
+  testament and kind controls were painted, and WebKit's `ResizeObserver`
+  did not report the growth. `clearHead()` (shell/phone.js) measures to
+  the lowest foot of the head's parts, and is called again once the
+  controls are painted and when the sheet has slid in.
+
 ## 4. Catalog update flow
 
 1. First run: bundled catalog, labelled with its date as potentially outdated.
@@ -1713,7 +1778,7 @@ Mechanisms:
 | Variation | Mechanism |
 |---|---|
 | Feature on/off | Feature modules listed in the target entry. Unlisted features are tree-shaken out of the bundle. |
-| Colours, spacing, typography | `app/styles/tokens.css` defines tokens; `targets/*/theme.css` overrides them. CSS only. |
+| Colours, spacing, typography | `app/styles/shell.css` defines the tokens (its `:root` block); `targets/*/theme.css` overrides them. CSS only. |
 | Native capabilities (dialogs, window, menus, external links, auto-update) | `platform` object injected at boot; features declare `requires: ['saveFile']`. |
 | URLs, defaults, limits | Plain `config` object passed to `start`; unknown keys are rejected. |
 
@@ -1889,7 +1954,7 @@ The check runs at most once a day, silently unless there is something to say, an
 - Releases are made in `laisiangtho/scripture`, the same repository the updater reads; the tag (`v26.09.24.3`) is the stamped version with a `v`.
 - Targets: AppImage, `.deb` and `.rpm` (x64, built on Ubuntu 22.04 so the AppImage runs on it and later); the NSIS installer (x64); one universal `.dmg` and the `.app` the updater installs (ad-hoc signed); a signed Android APK and AAB; a signed iOS build uploaded to App Store Connect. The Electron build's portable `.exe` and Linux `.tar.gz` have no Tauri equivalent and were dropped. `docs/releasing.md` has the reasons for each.
 - Window chrome and window state: section 9, *Window*.
-- `.github/workflows/ci.yml` runs on every push: the unit tests and the browser suite in Chromium; the suite again in WebKit; the shell's Rust tests and Clippy, then the Linux app built and driven over WebDriver (`test/e2e/tauri.mjs`); and debug builds for Android and iOS. The WebKit job is advisory (it reports without blocking) until its suites pass, and the iOS build until macOS runners are reliably assigned to this repository; the Android build is required. `deploy.yml` deploys the website to its Cloudflare Worker: `dev` to `beta.laisiangtho.com` on every push, `master` to `laisiangtho.com` only once the repository variable `LIVE_ENABLED` is `true` (`docs/website.md`). `release.yml` runs when the head commit of a push to `master` starts with `release:web`, `release:desktop` or `release:all`: it calls the same checks as its gate, then publishes the web build to `laisiangtho.github.io`, the installers and `latest.json` to a GitHub release, or both. The iOS and Android store builds are `app.yml`, one build per run from the Actions tab: a test APK, the Play bundle, or the iOS app uploaded to TestFlight. `scripts/release-plan.mjs` reads the commit message and refuses a version the stamped files disagree about, and a desktop release while the updater has no real public key; the procedure and its one-time setup are in `docs/releasing.md`.
+- `.github/workflows/ci.yml` runs once for every pushed commit: the unit tests and the browser suite in Chromium (`test`); the suite again in WebKit (`webkit`); the shell's Rust tests and Clippy, then the Linux app built and driven over WebDriver (`test/e2e/tauri.mjs`); and debug builds for Android and iOS. A pull request starts no run of its own: it shows the run of its head commit's push. A newer push to a branch cancels the run it supersedes, except on `master`. The WebKit job is required since it first passed (19 December 2026); the iOS build is advisory until macOS runners are reliably assigned to this repository; the Android build is required. A ruleset on `master` (repository settings, "master: checks pass before merging") refuses a merge until `test` and `webkit` pass on the commit, and forbids deleting the branch or pushing over it. The same workflow is started by hand for one browser, with all suites or the named ones (`gh workflow run ci.yml --ref dev -f browser=webkit -f only="test/e2e/phone.test.mjs"`); runs started by hand do not cancel one another, so the same suites run several times side by side show a step that fails only now and then. `crawl.yml` runs the crawl (`npm run test:crawl`, six screens, each its own job) every night on `dev`, by hand, and when the crawler changes; a screen with a finding fails and keeps its screenshots as an artifact. `deploy.yml` deploys the website to its Cloudflare Worker: `dev` to `beta.laisiangtho.com` on every push, `master` to `laisiangtho.com` only once the repository variable `LIVE_ENABLED` is `true` (`docs/website.md`). `release.yml` runs when the head commit of a push to `master` starts with `release:web`, `release:desktop` or `release:all`: it calls the same checks as its gate, then publishes the web build to `laisiangtho.github.io`, the installers and `latest.json` to a GitHub release, or both. The iOS and Android store builds are `app.yml`, one build per run from the Actions tab: a test APK, the Play bundle, or the iOS app uploaded to TestFlight. `scripts/release-plan.mjs` reads the commit message and refuses a version the stamped files disagree about, and a desktop release while the updater has no real public key; the procedure and its one-time setup are in `docs/releasing.md`.
 
 ---
 
