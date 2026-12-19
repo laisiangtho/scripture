@@ -2397,4 +2397,5 @@ export default {
   'pm.openTab': 'Åpne i ny fane',
   'pm.peek': 'Les den her',
   'find.jumpBook': 'Gå til en bok',
+  'mob.sideBySide': 'Side om side',
 };

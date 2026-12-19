@@ -397,6 +397,9 @@ first.
 
 #### Phones
 
+- **The reading strip says "Side by side"** while no second translation is
+  open, short enough to be read whole on a phone; the sheet keeps "Read
+  another alongside".
 - **The bar of books in Search is a way through them.** Pressed and moved
   along, as the letters down the side of a phone's contacts are, it takes the
   list to the book under the finger, with the book's name and verses in a
