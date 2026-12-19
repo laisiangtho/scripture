@@ -40,8 +40,9 @@ on:
 # Version commit come seconds apart); master and the release gate are never
 # cancelled part way.
 concurrency:
-  group: check-${{ github.ref }}-${{ inputs.gate && 'gate' || github.event_name }}
-  cancel-in-progress: ${{ !inputs.gate && github.ref != 'refs/heads/master' }}
+  # A run started by hand is a group of its own: several can run side by side.
+  group: check-${{ github.ref }}-${{ inputs.gate && 'gate' || (github.event_name == 'workflow_dispatch' && github.run_id) || github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref != 'refs/heads/master' }}
 
 env:
   CARGO_TERM_COLOR: always
