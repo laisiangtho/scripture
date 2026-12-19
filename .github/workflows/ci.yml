@@ -1,4 +1,6 @@
-# Every push and pull request.
+# Every push. A pull request shows the run of the push of its head commit
+# (from this repository, always pushed first): running it again for the
+# pull request tested the same commit twice.
 #
 # The release workflow calls this same file as its gate (with `gate: true`),
 # so a release is tested by exactly these steps. A push whose message starts
@@ -14,13 +16,19 @@ on:
   push:
     branches: ['**']
     tags-ignore: ['v*']
-  pull_request:
   workflow_call:
     inputs:
       gate:
         description: Called as the release gate; run whatever the commit message says.
         type: boolean
         default: false
+
+# A newer push to a branch replaces the run it supersedes (a change and its
+# Version commit come seconds apart); master and the release gate are never
+# cancelled part way.
+concurrency:
+  group: check-${{ github.ref }}-${{ inputs.gate && 'gate' || 'push' }}
+  cancel-in-progress: ${{ !inputs.gate && github.ref != 'refs/heads/master' }}
 
 env:
   CARGO_TERM_COLOR: always

@@ -54,6 +54,37 @@ test('Search, as a phone has it', options, async (t) => {
     assert.equal(await phase(), 'focus', 'cleared, it is still focused');
   });
 
+  await t.test('with the keyboard up, the list scrolls: the caret is left alone until it is at rest', async () => {
+    await field.fill('the');
+    await page.waitForSelector('.sp-peek-v');
+    // The keyboard as the shell sees it (phone.js, kb), and a count of every
+    // time the field's caret is set.
+    await page.evaluate(() => {
+      document.body.classList.add('ph-kb-up');
+      document.body.style.setProperty('--ph-kb', '300px');
+      const input = document.querySelector('.search-pane input[type="search"]');
+      window.__carets = 0;
+      const set = input.setSelectionRange.bind(input);
+      input.setSelectionRange = (...args) => { window.__carets += 1; return set(...args); };
+    });
+    const scroller = page.locator('.leaf-pane > .pane-view > .pane-body').first();
+    assert.ok(await scroller.evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom)) >= 300, 'room for the list\'s end above the keyboard');
+    // A finger moving the list: a scroll every 40 ms for half a second.
+    await scroller.evaluate(async (el) => {
+      for (let i = 0; i < 12; i += 1) {
+        el.scrollTop += 20;
+        el.dispatchEvent(new Event('scroll'));
+        await new Promise((r) => setTimeout(r, 40));
+      }
+    });
+    assert.equal(await page.evaluate(() => window.__carets), 0, 'nothing done to the field while the list moves');
+    await page.waitForTimeout(400);
+    assert.ok(await page.evaluate(() => window.__carets) > 0, 'the caret placed again once it is at rest');
+    assert.equal(await field.inputValue(), 'the', 'and what was typed is as it was');
+    await page.evaluate(() => { document.body.classList.remove('ph-kb-up'); document.body.style.removeProperty('--ph-kb'); });
+    await page.locator('.sp-clear').tap();
+  });
+
   await t.test('a passage typed is somewhere to go', async () => {
     await field.fill('gen 1:3');
     await page.waitForSelector('.sp-goto');
@@ -86,6 +117,46 @@ test('Search, as a phone has it', options, async (t) => {
     assert.equal(await page.locator('.sp-star').getAttribute('aria-pressed'), 'false', 'a different search is not the one saved');
     await page.locator('.sp-chip', { hasText: 'Whole words' }).tap();
     await page.waitForFunction(() => document.querySelector('.sp-star').getAttribute('aria-pressed') === 'true');
+  });
+
+  await t.test('the bar of books: a finger moved along it takes the list to the book under it', async () => {
+    const bar = page.locator('.sp-bar');
+    await bar.waitFor();
+    assert.equal(await bar.getAttribute('role'), 'slider');
+    const box = await bar.boundingBox();
+    assert.ok(box.height >= 24, `a finger can find it (${box.height}px)`);
+    const books = await page.locator('.sp-bar > span').evaluateAll((parts) => parts.map((p) => p.dataset.book));
+    assert.ok(books.length > 3, 'several books');
+    (await import('node:fs')).mkdirSync('/tmp/look', { recursive: true });
+    // Pressed past the middle, then moved back, without letting go.
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width * 0.6, y);
+    await page.mouse.down();
+    const bubble = page.locator('.sp-bubble');
+    await bubble.waitFor({ state: 'visible' });
+    const first = await page.locator('.sp-bar > .is-on').getAttribute('data-book');
+    const topOf = (id) => page.locator(`.sp-book[data-book="${id}"]`).evaluate((el) => el.getBoundingClientRect().top);
+    const barBottom = async () => (await bar.boundingBox()).y + (await bar.boundingBox()).height;
+    assert.ok(Math.abs(await topOf(first) - await barBottom()) < 140, `the book is up under the bar (${await topOf(first)} / ${await barBottom()})`);
+    await page.mouse.move(box.x + box.width * 0.3, y, { steps: 6 });
+    const on = await page.locator('.sp-bar > .is-on').getAttribute('data-book');
+    assert.notEqual(on, first);
+    assert.equal(await bar.getAttribute('aria-valuetext'), await page.locator(`.sp-book[data-book="${on}"] h2`).innerText());
+    assert.match(await bubble.innerText(), /verse/);
+    await page.screenshot({ path: '/tmp/look/scrub.png' });
+    assert.ok(Math.abs(await topOf(on) - await barBottom()) < 140, 'and follows the finger');
+    assert.ok((await bar.boundingBox()).y >= 0, 'the bar stays in sight as the list moves');
+    await page.mouse.up();
+    await page.waitForFunction(() => !document.querySelector('.sp-bubble'));
+    assert.equal(await page.locator('.sp-bar > .is-on').count(), 0);
+    // The keys go book by book.
+    await bar.focus();
+    await page.keyboard.press('Home');
+    assert.equal(await bar.getAttribute('aria-valuenow'), '0');
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await bar.getAttribute('aria-valuenow'), '1');
+    await page.evaluate(() => document.activeElement.blur());
+    await page.locator('.leaf-pane > .pane-view > .pane-body').first().evaluate((el) => { el.scrollTop = 0; });
   });
 
   await t.test('the page is at its top before the field is taken (iOS places the caret as it is focused)', async () => {

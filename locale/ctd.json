@@ -2359,6 +2359,8 @@
     "rf.see": "En in",
     "pm.open": "Hong in",
     "pm.openTab": "Tab thak ah hong in",
-    "pm.peek": "Hih mun ah sim in"
+    "pm.peek": "Hih mun ah sim in",
+    "find.jumpBook": "Laibu khat ah pai in",
+    "mob.sideBySide": "A gei-ah sim"
   }
 }

@@ -48,7 +48,7 @@ on:
         type: string
         default: '100'
       notes:
-        description: play-aab — release notes (empty, "Lai Siangtho <version>")
+        description: play-aab — release notes (empty, store/play/en-US/whats-new.txt)
         type: string
         default: ''
       upload:
@@ -242,7 +242,10 @@ jobs:
           TRACK: ${{ inputs.track }}
           ROLLOUT: ${{ inputs.rollout }}
           NOTES: ${{ inputs.notes }}
-        run: node scripts/play-upload.mjs "LaiSiangtho-play-$VERSION.aab" --track "$TRACK" --rollout "$ROLLOUT" --notes "${NOTES:-Lai Siangtho $VERSION}" --apply
+        run: |
+          args=()
+          if [ -n "$NOTES" ]; then args=(--notes "$NOTES"); fi
+          node scripts/play-upload.mjs "LaiSiangtho-play-$VERSION.aab" --track "$TRACK" --rollout "$ROLLOUT" "${args[@]}" --apply
 
       - uses: actions/upload-artifact@v4
         with:

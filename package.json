@@ -1,7 +1,7 @@
 {
   "name": "lai-siangtho",
   "productName": "Lai Siangtho",
-  "version": "26.12.18+258",
+  "version": "26.12.19+261",
   "description": "Read and study the Bible offline: translations side by side in their own scripts, notes and projects, and word study in the Hebrew and Greek.",
   "author": {
     "name": "Lai Siangtho"
@@ -42,6 +42,13 @@
     "test:app": "node test/e2e/tauri.mjs"
   },
   "devDependencies": {
+    "@fontsource/noto-naskh-arabic": "^5.3.1",
+    "@fontsource/noto-serif-devanagari": "^5.3.1",
+    "@fontsource/noto-serif-hebrew": "^5.3.1",
+    "@fontsource/noto-serif-jp": "^5.3.2",
+    "@fontsource/noto-serif-kr": "^5.3.2",
+    "@fontsource/noto-serif-myanmar": "^5.3.1",
+    "@fontsource/noto-serif-thai": "^5.3.1",
     "@tauri-apps/cli": "2.13.1",
     "playwright-core": "^1.66.0",
     "vite": "^7.3.8",

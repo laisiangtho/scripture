@@ -1565,7 +1565,8 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
         if (names.has(named)) paintName();
       }).catch((err) => console.warn('phone: the translations could not be listed:', err));
     }
-    const name = named ? names.get(named) ?? '' : L('mob.addAlongside');
+    // Short: the strip has room for a word or two beside its buttons.
+    const name = named ? names.get(named) ?? '' : L('mob.sideBySide');
     dockName.replaceChildren(h('span', {}, name), icon('chev'));
     dockName.setAttribute('aria-label', named ? `${name} — ${L('mob.second')}` : L('mob.addAlongside'));
   }

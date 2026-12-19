@@ -397,6 +397,22 @@ first.
 
 #### Phones
 
+- **The reading strip says "Side by side"** while no second translation is
+  open, short enough to be read whole on a phone; the sheet keeps "Read
+  another alongside".
+- **The bar of books in Search is a way through them.** Pressed and moved
+  along, as the letters down the side of a phone's contacts are, it takes the
+  list to the book under the finger, with the book's name and verses in a
+  bubble over it; it stays in sight under the field as the list scrolls, and
+  the arrow keys go book by book.
+- **Search scrolls with the keyboard up.** While the field had the
+  keyboard, every scroll of the list under it set the field's caret again
+  (the fix for iOS drawing it below a held field), and a focused field's
+  caret set during a scroll makes iOS, and Android, bring it back into view:
+  the list would not move under the finger. The caret is now placed again
+  only once the list is at rest, and the list has room for its end above
+  the keyboard.
+
 - **The head's buttons are plain at rest.** Away from the reading, Back and
   a page's own buttons (Library's + and refresh, More's Settings, a group's
   search) are just their icons while the page is at its top; the round

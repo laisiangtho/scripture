@@ -29,7 +29,10 @@ test('the interface follows the device, and the reader can choose', options, asy
   assert.equal(await page.locator('.library-item .btn.soft').first().innerText(), 'Gjør tilgjengelig uten nett');
 
   await t.test('dates are written in the interface language', async () => {
-    // The catalog's dates are the detail behind the Library's readout.
+    // The catalog's dates are the detail behind the Library's readout, with
+    // the catalog chosen (All sources, the first, describes the merged list).
+    await page.locator('.lib-src[data-source="catalog"]').click();
+    await page.waitForFunction(() => /\d/.test(document.querySelector('.lib-readout')?.title ?? ''));
     const line = await page.locator('.lib-readout').getAttribute('title');
     // Norwegian writes 1.9.2026; the fixture catalog was updated 2026-09-01.
     assert.match(line, /1\.9\.2026/, `the catalog date is Norwegian: ${line}`);

@@ -1,0 +1,15 @@
+No account is needed. Every feature for reading works without signing in: open the app, choose a translation in the Library, and read.
+
+SIGNING IN (optional)
+Signing in with Apple, Google or GitHub only keeps the same bookmarks, highlights and notes across devices. An account is deleted from within the app: More › the account at the top › Delete the account, confirmed by typing the text it asks for. It is also reached at https://laisiangtho.com/account.
+
+TRANSLATIONS
+The translations are downloaded once from the Lai Siangtho catalog (github.com/laisiangtho/bible) and from the public sources getBible.net and eBible.org, then read offline. The app does not change their text.
+
+READ ALOUD AND BACKGROUND AUDIO
+The audio background mode is used only for Read aloud: a chapter is spoken with the device's own voices (AVSpeechSynthesizer), and goes on when the screen is locked, with play, pause and next/previous chapter in Now Playing (lock screen, Control Centre, headphones and a car's controls). To try it: open a chapter, choose Read aloud from the ⋯ menu at the top (the speaker button in the side rail on iPad), then lock the device.
+
+LINKS
+Associated domains (laisiangtho.com, beta.laisiangtho.com) open a passage link such as https://laisiangtho.com/john/3/16 in the app.
+
+No ads, no in-app purchases, and no tracking. Open source: https://github.com/laisiangtho/scripture
