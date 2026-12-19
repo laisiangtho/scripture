@@ -417,8 +417,14 @@ test('reading groups on a phone: a tab of their own, one part at a time', { skip
   // A page's Back, to hold Groups' to (phone-heads.test.mjs walks every other page).
   await page.locator('.ph-screen .ph-row', { hasText: 'Settings' }).first().tap();
   await page.waitForFunction(() => document.body.dataset.phoneView === 'page');
-  await page.waitForTimeout(500); // the page slides in
-  const pageBack = (await headOf(page)).back;
+  // The page slides in: Back measured once it has stopped moving.
+  let pageBack = null;
+  for (let i = 0; i < 40; i += 1) {
+    await page.waitForTimeout(100);
+    const now = (await headOf(page)).back;
+    if (now && pageBack && now.x === pageBack.x && now.y === pageBack.y) break;
+    pageBack = now;
+  }
   await page.locator('.ph-nav .ph-back').tap();
   await page.waitForFunction(() => document.body.dataset.phoneView !== 'page');
   await page.locator('.ph-tab[data-tab="groups"]').tap();
