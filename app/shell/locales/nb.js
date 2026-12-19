@@ -2396,4 +2396,5 @@ export default {
   'pm.open': 'Åpne',
   'pm.openTab': 'Åpne i ny fane',
   'pm.peek': 'Les den her',
+  'find.jumpBook': 'Gå til en bok',
 };

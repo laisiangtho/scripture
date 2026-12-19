@@ -2384,4 +2384,5 @@ export default {
   'pm.open': 'Open',
   'pm.openTab': 'Open in a new tab',
   'pm.peek': 'Read it here',
+  'find.jumpBook': 'Go to a book',
 };

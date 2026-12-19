@@ -1329,8 +1329,34 @@ body[data-phone] .search-pane[data-phase="results"] .sp-results { display: block
 body[data-phone] .sp-sum { padding: 6px 4px 0; }
 body[data-phone] .sp-sum-t { margin: 0; font-size: 15px; color: var(--text-muted); }
 body[data-phone] .sp-sum-t b { font-weight: 600; color: var(--text-normal); }
-body[data-phone] .sp-bar { display: flex; gap: 2px; height: 7px; margin-top: 8px; border-radius: 99px; overflow: hidden; }
-body[data-phone] .sp-bar > span { flex: 1 1 0; min-width: 3px; }
+/* The bar of books: a way through them (features/search/phone.js, scrubber).
+   Held under the head as the list scrolls; pressed and moved along, it takes
+   the list to the book under the finger. Its strip is 7 px; the finger has
+   26 px to find it. */
+@media (orientation: portrait) {
+body[data-phone] .search-pane[data-phase="results"] .sp-side {
+    /* Under the field's row, which is held at -50px (above). */
+    position: sticky; z-index: 4; top: calc(var(--sp-top-h, 60px) - 50px); margin-inline: -16px; padding: 0 16px 2px;
+    background: var(--ph-ground); box-shadow: 0 -24px 0 var(--ph-ground), 0 8px 10px -6px var(--ph-ground);
+  }
+}
+body[data-phone] .sp-bar {
+  display: flex; align-items: center; gap: 2px; height: 26px; margin-top: 0; cursor: pointer;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; outline-offset: 2px;
+}
+body[data-phone] .sp-bar > span { flex: 1 1 0; min-width: 3px; height: 7px; transition: height .12s ease; }
+body[data-phone] .sp-bar > span:first-child { border-radius: 99px 0 0 99px; }
+body[data-phone] .sp-bar > span:last-child { border-radius: 0 99px 99px 0; }
+body[data-phone] .sp-bar > span.is-on { height: 16px; border-radius: 4px; background: var(--accent); }
+body[data-phone] .sp-bubble {
+  position: fixed; z-index: 60; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 14px; pointer-events: none;
+  border-radius: 14px; background: var(--bg-elevated, var(--bg-primary)); box-shadow: 0 0 0 .5px var(--border), 0 10px 30px rgba(0, 0, 0, .22);
+  transition: opacity .25s ease;
+}
+body[data-phone] .sp-bubble[hidden] { display: none; }
+body[data-phone] .sp-bubble.is-gone { opacity: 0; }
+body[data-phone] .sp-bubble b { font-size: 19px; font-weight: 700; white-space: nowrap; color: var(--text-normal); }
+body[data-phone] .sp-bubble span { font-size: 12.5px; color: var(--text-muted); }
 body[data-phone] .sp-bar > .is-a { background: var(--accent); }
 body[data-phone] .sp-bar > .is-b { background: color-mix(in srgb, var(--accent) 55%, var(--bg-primary)); }
 body[data-phone] .sp-index { display: none; }

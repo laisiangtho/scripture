@@ -70,6 +70,9 @@ export function phoneSearch(host) {
   const saved = kept(SAVED);
   const on = () => shell.phone?.on === true;
   const ws = shell.workspace;
+  // The bar of books stays in sight just under the field, which stays too:
+  // how tall the field's row is, kept for the stylesheet (--sp-top-h).
+  new ResizeObserver(() => pane.style.setProperty('--sp-top-h', `${top.offsetHeight}px`)).observe(top);
 
   // ---- a press that leaves the keyboard up -------------------------------------
   // The field keeps the focus while these are pressed: a mouse's press is held
@@ -623,9 +626,7 @@ export function phoneSearch(host) {
       verses ? h('p', { class: 'sp-sum-t' },
         h('b', {}, L('find.verses', { n: verses })), ' ', h('span', {}, L('find.inBooks', { n: bookCount })),
         running ? h('span', { class: 'sp-dim' }, ` · ${L('msg.searching')}`) : null) : null,
-      verses && order.length > 1 ? h('div', { class: 'sp-bar', 'aria-hidden': 'true' }, order.map((id, i) => h('span', {
-        class: i % 2 ? 'is-b' : 'is-a', style: { flexGrow: String(shape.get(id)?.verses ?? found.get(id)?.size ?? 1) },
-      }))) : null);
+      verses && order.length > 1 ? scrubber(order.map((id) => ({ id, n: shape.get(id)?.verses ?? found.get(id)?.size ?? 1 }))) : null);
     fill(index, order.map((id) => h('button', {
       class: 'sp-index-b', type: 'button', dataset: { book: String(id) },
       onclick: () => { host.openBook(id); requestAnimationFrame(() => list.querySelector(`[data-book="${id}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })); },
@@ -650,6 +651,101 @@ export function phoneSearch(host) {
           h('span', { class: 'sp-v-t', lang: ws.lang() }, many ? h('span', { class: 'sp-v-tr' }, row.identify) : null, row.before, h('mark', {}, row.hit), row.after)))
           : h('p', { class: 'sp-loading' }, L('msg.searching'))) : null);
     }));
+  }
+
+  // ---- the bar of books, a way through them ---------------------------------
+
+  /**
+   * Where the verses are, book by book, each as wide as its share; and a way
+   * through them, as the letters down the side of a phone's contacts are.
+   * A finger pressed on it and moved along takes the list to the book under
+   * it, a bubble over the finger naming the book and its verses; letting go
+   * leaves the list there. A pointer that hovers names the book, and a press
+   * goes to it; the arrow keys go from book to book.
+   * @param {{ id: number, n: number }[]} books
+   */
+  function scrubber(books) {
+    const bar = h('div', {
+      class: 'sp-bar', role: 'slider', tabindex: '0', 'data-noswipe': '',
+      'aria-label': L('find.jumpBook'), 'aria-valuemin': '0', 'aria-valuemax': String(books.length - 1), 'aria-valuenow': '0',
+      'aria-valuetext': ws.bookName(books[0].id),
+    }, books.map(({ id, n }, i) => h('span', { class: i % 2 ? 'is-b' : 'is-a', dataset: { book: String(id) }, style: { flexGrow: String(n) } })));
+    const bubble = h('div', { class: 'sp-bubble', hidden: true, 'aria-hidden': 'true' });
+    let at = -1;
+    let held = false;
+    let fading = 0;
+
+    const indexAt = (x) => {
+      const parts = [...bar.children];
+      const found = parts.findIndex((part) => x < part.getBoundingClientRect().right + 1);
+      return found < 0 ? parts.length - 1 : found;
+    };
+    const name = (i) => {
+      const { id, n } = books[i];
+      fill(bubble, h('b', { lang: ws.lang() }, ws.bookName(id)), h('span', {}, L('find.verses', { n })));
+      const part = bar.children[i].getBoundingClientRect();
+      const box = bar.getBoundingClientRect();
+      // Over everything, the field's row too: it is the body's, not the bar's.
+      if (!bubble.isConnected) document.body.append(bubble);
+      bubble.hidden = false;
+      clearTimeout(fading);
+      bubble.classList.remove('is-gone');
+      const width = bubble.offsetWidth;
+      const middle = part.left + part.width / 2;
+      bubble.style.left = `${Math.round(Math.max(8, Math.min(window.innerWidth - width - 8, middle - width / 2)))}px`;
+      bubble.style.top = `${Math.round(box.top - bubble.offsetHeight - 10)}px`;
+    };
+    const go = (i, { jump = true } = {}) => {
+      if (i === at) return;
+      at = i;
+      for (const [k, part] of [...bar.children].entries()) part.classList.toggle('is-on', k === i);
+      bar.setAttribute('aria-valuenow', String(i));
+      bar.setAttribute('aria-valuetext', ws.bookName(books[i].id));
+      if (!jump) return;
+      // At once, not smoothly: the list follows the finger. The book's
+      // heading is put just under the bar, which stays where it is.
+      const book = list.querySelector(`[data-book="${books[i].id}"]`);
+      const box = scroller();
+      if (book && box) box.scrollTop += book.getBoundingClientRect().top - bar.getBoundingClientRect().bottom - 12;
+      if (held) navigator.vibrate?.(6);
+    };
+    const letGo = () => {
+      held = false;
+      for (const part of bar.children) part.classList.remove('is-on');
+      at = -1;
+      bubble.classList.add('is-gone');
+      fading = setTimeout(() => { bubble.hidden = true; bubble.remove(); }, 260);
+    };
+
+    bar.addEventListener('pointerdown', (event) => {
+      if (event.button > 0) return;
+      event.preventDefault();
+      held = true;
+      bar.setPointerCapture(event.pointerId);
+      const i = indexAt(event.clientX);
+      go(i);
+      name(i);
+    });
+    bar.addEventListener('pointermove', (event) => {
+      const i = indexAt(event.clientX);
+      if (held) go(i);
+      else if (event.pointerType === 'mouse') go(i, { jump: false });
+      else return;
+      name(i);
+    });
+    bar.addEventListener('pointerup', letGo);
+    bar.addEventListener('pointercancel', letGo);
+    bar.addEventListener('pointerleave', () => { if (!held) letGo(); });
+    bar.addEventListener('keydown', (event) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+      const to = event.key === 'Home' ? 0 : event.key === 'End' ? books.length - 1 : step ? Math.max(0, Math.min(books.length - 1, (at < 0 ? -1 : at) + step)) : null;
+      if (to === null) return;
+      event.preventDefault();
+      go(to);
+      name(to);
+    });
+    bar.addEventListener('blur', letGo);
+    return bar;
   }
 
   // ---- a row slid to the left shows Remove ----------------------------------

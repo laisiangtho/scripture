@@ -397,6 +397,11 @@ first.
 
 #### Phones
 
+- **The bar of books in Search is a way through them.** Pressed and moved
+  along, as the letters down the side of a phone's contacts are, it takes the
+  list to the book under the finger, with the book's name and verses in a
+  bubble over it; it stays in sight under the field as the list scrolls, and
+  the arrow keys go book by book.
 - **Search scrolls with the keyboard up.** While the field had the
   keyboard, every scroll of the list under it set the field's caret again
   (the fix for iOS drawing it below a held field), and a focused field's
