@@ -251,6 +251,10 @@ first.
 
 #### Reading
 
+- **iPhones: Back in its place, a verse keeps its tint.** On a page opened
+  from a list, the bar's Back and title no longer stay 28px to the side
+  after sliding in; a verse pressed stays tinted while its sheet is up, and
+  the verse tip keeps pointing at its number.
 - **Menus from the keyboard in Safari.** The menu key and Shift+F10 open a
   passage's, a row's or a tab's menu under the focused element in Safari too,
   which sends no menu event for them; the source view fills its pane there,

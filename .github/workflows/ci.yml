@@ -68,11 +68,11 @@ jobs:
           ONLY: ${{ inputs.only }}
 
   # The same suites in WebKit: the engine of the app on macOS, iOS and Linux,
-  # where Tauri uses the system's webview. Advisory until seen green.
+  # where Tauri uses the system's webview. Required since its first green
+  # run (19 December 2026).
   webkit:
     if: ${{ (github.event_name != 'workflow_dispatch' || inputs.browser == 'webkit') && (inputs.gate || github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release:')) }}
     runs-on: ubuntu-latest
-    continue-on-error: true
     # WebKit runs the suites about three times slower than Chromium.
     timeout-minutes: 45
     steps:
