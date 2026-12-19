@@ -91,7 +91,8 @@ test('the phone shell', options, async (t) => {
     const [name, tool, list] = await page.evaluate(() => ['.ph-sheet-name', '.ph-sheet-tool', '.ph-sheet-b'].map((s) => document.querySelector(s).getBoundingClientRect()).map((r) => ({ top: r.top, bottom: r.bottom })));
     assert.ok(tool.top >= name.bottom, 'the controls under the name');
     const room = await page.evaluate(() => getComputedStyle(document.querySelector('.ph-sheet-b')).paddingTop.replace('px', '') * 1);
-    assert.ok(room >= tool.bottom - list.top, `the list starts below the controls (its room ${room}, the controls' foot ${Math.round(tool.bottom - list.top)} below its top; name ${JSON.stringify(name)}, tool ${JSON.stringify(tool)}, list ${JSON.stringify(list)})`);
+    const head = await page.evaluate(() => { const top = document.querySelector('.ph-sheet-top'); const r = top.getBoundingClientRect(); return { offset: top.offsetHeight, top: Math.round(r.top), bottom: Math.round(r.bottom), style: top.getAttribute('style'), tool: getComputedStyle(document.querySelector('.ph-sheet-tool')).position }; });
+    assert.ok(room >= tool.bottom - list.top, `the list starts below the controls (its room ${room}, the controls' foot ${Math.round(tool.bottom - list.top)} below its top; name ${JSON.stringify(name)}, tool ${JSON.stringify(tool)}, list ${JSON.stringify(list)}, head ${JSON.stringify(head)})`);
     // The row of kinds slides under a finger (a touch drawn through Chromium's own protocol).
     if (ENGINE === 'chromium') {
       const row = await page.locator('.ph-bk-kinds').boundingBox();

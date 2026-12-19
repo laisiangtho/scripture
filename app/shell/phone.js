@@ -187,7 +187,10 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
    */
   const clearHead = () => {
     if (sheetTool.hidden) { sheetBody.style.paddingTop = ''; return; }
-    const room = sheetTop.getBoundingClientRect().bottom - sheetBody.getBoundingClientRect().top;
+    // To the foot of its lowest part: in WebKit the head's own box stopped
+    // short of its controls (90px of 152), which hung out of it.
+    const foot = Math.max(...[sheetTop, sheetHead, sheetTool].map((el) => el.getBoundingClientRect().bottom));
+    const room = foot - sheetBody.getBoundingClientRect().top;
     sheetBody.style.paddingTop = `${Math.ceil(Math.max(room, sheetTop.offsetHeight)) + 6}px`;
   };
   // Each part watched, not only the whole: WebKit took the head's height
