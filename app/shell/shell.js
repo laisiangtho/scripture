@@ -119,6 +119,18 @@ export function createShell(root, ctx) {
     openPaletteWith: (query) => openPaletteWith(query),
     /** The palette's suggestions, asked again while it is open. */
     refreshPalette: () => modal.refresh(),
+    /**
+     * The settings were changed from outside the page that sets them (the
+     * reader's other device, services/sync.js): what a setting's own control
+     * applies by hand is applied here, from the state as it now is.
+     */
+    settingsChanged() {
+      const now = ctx.state.get();
+      applyTheme(now.theme);
+      applyAccent(now.accent);
+      applyReading(now);
+      chrome.refreshThemeIcon();
+    },
     openTranslationPicker,
     /** The one modal, for a feature that needs to offer a list of its own. */
     pick: (options) => modal.open(options),

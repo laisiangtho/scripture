@@ -50,6 +50,13 @@ export default {
       return Array.isArray(list) ? list.map((s) => ({ ...s, points: [...s.points] })) : [];
     };
     const saveStrokes = (key, list) => records.save(KEY, { ...all(), [key]: list });
+    // Drawn on another of the reader's devices (services/sync.js): the
+    // layer over this chapter holds the old strokes, so it is put up again.
+    records.on('change', ({ detail }) => {
+      if (!detail?.remote || detail.key !== KEY || !mounted) return;
+      unmount();
+      sync();
+    });
 
     registry.command({
       id: 'ink.toggle',

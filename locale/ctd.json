@@ -1071,7 +1071,7 @@
     "guide.t.keys.a": "Shortcut laimai in hih version in a zat key khempeuh le palette in a theih kammalte gual hi.",
     "guide.t.privacy.title": "Ka data kei bek adingin om hiam?",
     "guide.t.privacy.q": "privacy\nbang khat peuh upload kibawl hiam\ntracking\naccount\ndata na kaikhawm hiam",
-    "guide.t.privacy.a": "A vekpi hih set sungah om hi: thugelh, ciptehna, project le lamlahna in a sinte. Teikhiatnate pen a kingen ciangin download kibawl a, nangma thu bangmah koi mah ah kipuak lo hi.",
+    "guide.t.privacy.a": "A vekpi hih set sungah kikem hi: thugelh, ciptehna, project le lamlahna in a sinte. Teikhiatnate pen a kingen ciangin download kibawl hi. Na sign in kei leh bangmah kipuak lo hi: na sign in leh na thugelh te, ciptehna te leh mark te na account tawh zong kikem a, na zatna dangte ah zong kibang hi; nang bek in na sim thei hi.",
     "guide.t.strongs.title": "Strong nambat",
     "guide.t.strongs.q": "strongs\nstrong nambat\nkammal nunga nambatte\nlexicon\nkammalbu",
     "guide.t.strongs.a": "Teikhiatna khat in Strong nambat a neih leh status bar pan lak in, tua khit ciangin a lexicon thu en nadingin khat mek in.",
@@ -2361,6 +2361,16 @@
     "pm.openTab": "Tab thak ah hong in",
     "pm.peek": "Hih mun ah sim in",
     "find.jumpBook": "Laibu khat ah pai in",
-    "mob.sideBySide": "A gei-ah sim"
+    "mob.sideBySide": "A gei-ah sim",
+    "sync.title": "Zatna khempeuh ah",
+    "sync.what": "Na bawlte na account tawh kikem a, na sign in na zatna khempeuh ah kibang hi: note te, bookmark te leh mark te, na simna plan leh lungsim-a kem verse te, project te, study board, card template te leh ink, leh lai a kigelh dan na deihna. A lian a neu, na simna mun leh pane te koihna pen zatna tek ah om hi.",
+    "sync.last": "A nunung sync: {when}.",
+    "sync.never": "Sync kibawl nai lo hi.",
+    "sync.syncing": "Sync kibawl lai…",
+    "sync.failed": "Site kizom thei lo hi. Kikhelna {n} ngak a, a theih ciangin kikhak ding hi.",
+    "sync.failedNone": "Site kizom thei lo hi. Amah leh amah kibawl kik ding hi.",
+    "sync.now": "Tu-in sync in",
+    "sync.acting": "Test account-in sign in laitakin sync kibawl lo hi.",
+    "sync.tooLarge": "{what} pen na account tawh kem dingin lian lua a, hih zatna ah om lai hi."
   }
 }

@@ -194,6 +194,11 @@ export function createAccount({ apiBase = '', fetch: doFetch = globalThis.fetch?
       decide: (id, status, note) => send(`/api/corrections/${id}`, { status, ...(note ? { note } : {}) }),
       exportFor: (translation) => call(`/api/corrections/export?translation=${encodeURIComponent(translation)}`),
     },
+    /** The member's own notes and marks on the site (worker/routes/sync.js). */
+    sync: {
+      pull: (since = 0) => call(`/api/sync?since=${since}`),
+      push: (items) => send('/api/sync', { items }),
+    },
     /** How counting is set for the site: { counting, live, pulse (seconds), staff }. */
     get usage() { return usage; },
     /** Whether the site has accounts at all; null before the first refresh. */

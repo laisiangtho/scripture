@@ -77,6 +77,7 @@ export async function eraseMember(db, id) {
     db.prepare('UPDATE messages SET handled_by = NULL WHERE handled_by = ?1').bind(id),
     db.prepare('UPDATE messages SET answered_by = NULL WHERE answered_by = ?1').bind(id),
     db.prepare('UPDATE sessions SET acting_from = NULL WHERE acting_from = ?1').bind(id),
+    db.prepare('DELETE FROM sync_items WHERE user_id = ?1').bind(id),
     db.prepare('DELETE FROM sessions WHERE user_id = ?1').bind(id),
     // A code approved minutes ago still names the account.
     db.prepare('DELETE FROM device_links WHERE user_id = ?1').bind(id),

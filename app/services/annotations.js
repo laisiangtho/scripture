@@ -187,6 +187,48 @@ export async function createAnnotations({ store, category }) {
       return { notes: checkedNotes.length, marks: checkedMarks.length };
     },
 
+    /**
+     * A note or mark the site sent (services/sync.js), read as any other is:
+     * the record, or null for one this build cannot read (a newer app's).
+     * @param {'notes'|'marks'} kind @param {{ id?: unknown }} raw
+     */
+    readRemote(kind, raw) {
+      try {
+        const parsed = kind === 'notes'
+          ? parseNote(raw, { source: 'synced note', category })
+          : parseBookmark(raw, { source: 'synced bookmark', category });
+        // A mark's id is its passage: one that says another is not kept under it.
+        return parsed.id === raw.id ? parsed : null;
+      } catch {
+        return null;
+      }
+    },
+
+    /**
+     * What the site sent, now in the store (services/sync.js wrote it): the
+     * same in memory, and every view told. Says 'synced' before 'change':
+     * nothing here is the reader's doing on this device.
+     * @param {{ put: { kind: string, record: { id: string } }[], remove: { kind: string, id: string }[] }} change
+     */
+    adoptRemote({ put = [], remove = [] }) {
+      let touched = false;
+      for (const { kind, record } of put) {
+        if (kind !== 'notes' && kind !== 'marks') continue;
+        (kind === 'notes' ? notes : marks).set(record.id, record);
+        touched = true;
+      }
+      for (const { kind, id } of remove) {
+        if (kind !== 'notes' && kind !== 'marks') continue;
+        if ((kind === 'notes' ? notes : marks).delete(id)) touched = true;
+      }
+      if (!touched) return;
+      events.dispatchEvent(new CustomEvent('synced'));
+      emit();
+    },
+
+    /** As the store holds them, by id, for what is sent to the site. */
+    held: () => ({ notes, marks }),
+
     on: (type, fn) => { events.addEventListener(type, fn); return () => events.removeEventListener(type, fn); },
   };
 }

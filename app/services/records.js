@@ -44,6 +44,20 @@ export async function createRecords({ store }) {
       return keys.length;
     },
 
+    /**
+     * Records the site sent from the reader's other devices, now in the
+     * store (services/sync.js wrote them): the same in memory, and each
+     * said as changed with `remote: true`, so a feature that keeps a copy
+     * of its record reads it again, and nothing takes it for a change to send.
+     * @param {{ put: { kind: string, record: { id: string, value: unknown } }[], remove: { kind: string, id: string }[] }} change
+     */
+    adoptRemote({ put = [], remove = [] }) {
+      const keys = [];
+      for (const { kind, record } of put) if (kind === 'records') { records.set(record.id, record.value); keys.push(record.id); }
+      for (const { kind, id } of remove) if (kind === 'records' && records.delete(id)) keys.push(id);
+      for (const key of keys) events.dispatchEvent(new CustomEvent('change', { detail: { key, remote: true } }));
+    },
+
     on: (type, fn) => { events.addEventListener(type, fn); return () => events.removeEventListener(type, fn); },
   };
 }

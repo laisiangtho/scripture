@@ -14,7 +14,7 @@
 
 import { resolveConfig } from './config.js';
 import { parseCategory } from './core/category.js';
-import { defaultSettings, READING } from './core/settings.js';
+import { defaultSettings, parseSettings, READING } from './core/settings.js';
 import { checkFeatures, createRegistry, createState } from './registry.js';
 import { loadAliases } from './services/aliases.js';
 import { createAccount, tokenStore } from './services/account.js';
@@ -25,6 +25,8 @@ import { createLexicons } from './services/lexicon.js';
 import { createLemmas } from './services/lemmas.js';
 import { createStudyData } from './services/studydata.js';
 import { createRecords } from './services/records.js';
+import { createSync } from './services/sync.js';
+import { readerSettings } from './core/sync.js';
 import { createSearch } from './services/search.js';
 import { createSettings } from './services/settings.js';
 import { openStore, resetStore } from './services/store.js';
@@ -142,8 +144,42 @@ async function boot({ root, platform, features, config: overrides }) {
       return aliasCache.get(identify);
     },
   };
+  /** The member's notes and marks kept the same on their devices (services/sync.js). */
+  ctx.sync = createSync({
+    store, annotations, records, account: ctx.account,
+    // The settings that go with the reader (core/sync.js): read from the
+    // session, checked as stored settings are, set through the session.
+    settings: (() => {
+      const now = () => JSON.stringify(readerSettings(state.get()));
+      let last = now();
+      return {
+        held: () => readerSettings(state.get()),
+        untouched: () => now() === JSON.stringify(readerSettings(defaultSettings)),
+        read(values) {
+          if (values === null || typeof values !== 'object' || Array.isArray(values)) return null;
+          try {
+            return readerSettings(parseSettings({ ...settings.get(), ...readerSettings(values) }, { source: 'synced settings', category }));
+          } catch {
+            return null;
+          }
+        },
+        apply: (values) => { state.set(values); ctx.shell.settingsChanged(); },
+        onChange(fn) {
+          state.subscribe(() => {
+            const next = now();
+            if (next === last) return;
+            last = next;
+            fn();
+          });
+        },
+      };
+    })(),
+  });
   ctx.shell = createShell(root, ctx);
   Object.freeze(ctx);
+  // Back in front, or the network back: what the other devices did is asked for.
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') ctx.sync.wake(); });
+  window.addEventListener('online', () => ctx.sync.wake());
 
   // One feature failing to register is not a reason for the reader to lose the
   // text. The ones that did register carry on, and the failure is named.

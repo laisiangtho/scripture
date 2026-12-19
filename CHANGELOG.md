@@ -251,6 +251,18 @@ first.
 
 #### Reading
 
+- **What you make, on every device.** Signed in, your notes, bookmarks and
+  highlights, your reading plan and memory verses, projects, the study
+  board, card templates, ink, and how you like the text set (theme, font,
+  highlight names and the rest) are kept with your account and are the same
+  on every device you sign in on: sent a few seconds after a change, fetched
+  when the app opens or comes back to the front, and waiting when there is
+  no network. A deletion on one device removes it from the others. Of two
+  edits to one note the later is kept; a plan, a board or a chapter's ink is
+  kept whole, the later one. Sizes, the place you are reading and the
+  arrangement of panes stay with each device. The Account page says when it
+  last synced and has *Sync now*. Only you can read what is kept; it goes
+  with the account when it is deleted.
 - **Files fetched through the site arrive whole.** A file its source sent
   compressed was passed on with the compressed size as its length, which
   could cut it short; the length is now passed on only for a file sent as
