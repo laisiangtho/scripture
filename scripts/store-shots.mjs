@@ -129,7 +129,8 @@ const SCENES = [
         await page.waitForTimeout(600);
       } else {
         await chapter(page, form, '#/43/3');
-        await press(page, '.pane-tab[aria-label="Search"]');
+        // Its own key (search.open, Mod+F): the pane's tab is not there while the side is shut.
+        await page.keyboard.press('Control+f');
         await page.waitForTimeout(800);
       }
       const box = page.locator('input[aria-label="Search scripture"]:visible').first();
@@ -323,7 +324,8 @@ if (!RAW_ONLY) {
     await rm(out, { recursive: true, force: true });
     await mkdir(out, { recursive: true });
     for (const [i, frame] of FRAMES.entries()) {
-      const caption = captions[frame.name];
+      // A form may have words of its own (a tablet has no bar of books).
+      const caption = captions[frame.name]?.[set.form] ?? captions[frame.name];
       if (!caption) throw new Error(`store/captions.json has no caption for ${frame.name}`);
       const shot = join(RAW, set.form, `${frame.screen}.png`);
       await writeFile(join(RAW, 'page.html'), framed(set, frame, caption, shot, { cover }));
@@ -338,11 +340,12 @@ if (!RAW_ONLY) {
     }
   }
   if (!ONLY || ONLY === 'play-feature') {
-    const read = (await readFile(join(RAW, 'phone', 'read.png'))).toString('base64');
-    const icon = (await readFile(join(ROOT, 'public/icons/icon-512.png'))).toString('base64');
+    await writeFile(join(RAW, 'page.html'), feature(join(RAW, 'phone', 'read.png'), cover));
     await page.setViewportSize({ width: 1024, height: 500 });
-    await page.setContent(feature(icon, read));
+    await page.goto(`file://${join(RAW, 'page.html')}`);
+    await page.evaluate(() => document.fonts.ready);
     await page.waitForFunction(() => [...document.images].every((img) => img.complete));
+    await page.waitForTimeout(300);
     await mkdir(join(ROOT, 'store/play/en-US/featureGraphic'), { recursive: true });
     await page.screenshot({ path: join(ROOT, 'store/play/en-US/featureGraphic/feature.png') });
     await mkdir(join(ROOT, 'store/play/en-US/icon'), { recursive: true });
@@ -414,7 +417,8 @@ function framed(set, frame, caption, shot, { cover }) {
   const { width: W, height: H } = set;
   const phone = set.form === 'phone';
   const form = FORMS[/** @type {keyof typeof FORMS} */ (set.form)];
-  const u = Math.min(W / 1320, H / 2868);
+  // Type in proportion to the page; a little larger on a tablet's wide one.
+  const u = Math.min(W / 1320, H / 2868) * (phone ? 1 : 1.2);
   const px = (/** @type {number} */ n) => `${(n * u).toFixed(1)}px`;
   const dark = Boolean(frame.dark);
   const ground = dark
@@ -499,19 +503,36 @@ ${phone ? `.dev::after{content:"";position:absolute;left:50%;top:${dw * 0.047}px
 }
 
 /**
- * Play's feature graphic, 1024×500: the icon and the name on the left, the
- * reading on the right, cut by the foot of the picture.
- * @param {string} icon  base64 PNG
- * @param {string} shot  base64 PNG
+ * Play's feature graphic, 1024×500, in the cover's colours: the icon and the
+ * name on the left over John 3:16 in its scripts, faint; the reading on the
+ * right, in a phone cut by the foot of the picture.
+ * @param {string} shot  the phone's reading, a path
+ * @param {{ text: string, rtl: boolean }[]} verses
  */
-function feature(icon, shot) {
-  return `<!doctype html><html><head><meta charset="utf-8"><style>
-html,body{margin:0;width:1024px;height:500px;overflow:hidden;background:#f3effb;font-family:"Inter Display","Inter",sans-serif}
-.l{position:absolute;left:72px;top:0;bottom:0;width:480px;display:flex;flex-direction:column;justify-content:center;gap:14px}
-.l img{width:96px;height:96px;border-radius:22px;box-shadow:0 8px 24px rgba(60,30,120,.18)}
-h1{margin:10px 0 0;font-size:56px;line-height:1;font-weight:700;letter-spacing:-.025em;color:#1d1a24}
-p{margin:0;font-size:22px;line-height:1.35;font-weight:500;color:#5f5870;max-width:440px;text-wrap:balance}
-.r{position:absolute;right:86px;top:46px;width:300px;height:649px;border-radius:40px;overflow:hidden;box-shadow:0 0 0 2px rgba(40,20,80,.08),0 18px 48px rgba(60,30,120,.2)}
-.r img{width:100%;height:100%;display:block}
-</style></head><body><div class="l"><img src="data:image/png;base64,${icon}" alt=""><h1>Lai Siangtho</h1><p>The Bible in your own language: side by side, and offline.</p></div><div class="r"><img src="data:image/png;base64,${shot}" alt=""></div></body></html>`;
+function feature(shot, verses) {
+  const fonts = ['noto-serif-hebrew', 'noto-naskh-arabic', 'noto-serif-devanagari', 'noto-serif-thai', 'noto-serif-myanmar', 'noto-serif-kr', 'noto-serif-jp']
+    .map((f) => `<link rel="stylesheet" href="file://${join(ROOT, 'node_modules/@fontsource', f, '400.css')}">`).join('');
+  const lines = verses.map((v, i) => `<div class="ln" style="--i:${i}" dir="${v.rtl ? 'rtl' : 'ltr'}">${esc(v.text)}</div>`).join('');
+  const hue = FRAMES[0].hue;
+  return `<!doctype html><html><head><meta charset="utf-8">${fonts}<style>
+html,body{margin:0;width:1024px;height:500px;overflow:hidden}
+body{position:relative;background:radial-gradient(90% 130% at 25% 0%, ${shade(hue, 0.18)} 0%, ${shade(hue, -0.12)} 50%, ${shade(hue, -0.42)} 100%);font-family:"Inter Display","Inter",sans-serif;color:#f6efe2}
+.wall{position:absolute;left:-80px;right:-80px;top:20px;transform:rotate(-7deg);display:flex;flex-direction:column;gap:10px;opacity:.15;
+ -webkit-mask-image:linear-gradient(90deg,transparent 0%,#000 15%,#000 60%,transparent 80%)}
+.ln{white-space:nowrap;font-size:30px;line-height:1.5;margin-inline-start:calc(var(--i) * -40px);
+ font-family:"Bitstream Charter","Noto Serif Hebrew","Noto Naskh Arabic","Noto Serif Devanagari","Noto Serif Thai","Noto Serif Myanmar","Noto Serif KR","Noto Serif JP",serif}
+.l{position:absolute;left:70px;top:0;bottom:0;width:520px;display:flex;flex-direction:column;justify-content:center}
+.l img{width:92px;height:92px;border-radius:22px;box-shadow:0 10px 26px rgba(0,0,0,.35)}
+.name{margin-top:22px;font-size:20px;font-weight:600;letter-spacing:.32em;text-transform:uppercase;color:#e8c36a}
+h1{margin:12px 0 0;font-family:"Bitstream Charter",Charter,serif;font-size:66px;line-height:1;font-weight:700}
+h2{margin:12px 0 0;font-family:"Bitstream Charter",Charter,serif;font-size:36px;font-weight:400}
+.gold{color:#e8c36a}
+.dev{position:absolute;right:90px;top:60px;width:300px;height:640px;padding:7px;box-sizing:border-box;border-radius:46px;background:#0d0d10;transform:rotate(4deg);transform-origin:50% 0;
+ box-shadow:0 0 0 1.5px #34343b,0 24px 50px rgba(0,0,0,.45)}
+.dev::after{content:"";position:absolute;left:50%;top:14px;width:76px;height:22px;margin-left:-38px;border-radius:99px;background:#000}
+.scr{width:100%;height:100%;border-radius:39px;overflow:hidden;background:#fff;padding-top:44px;box-sizing:border-box}
+.scr img{display:block;width:100%;height:auto}
+</style></head><body><div class="wall">${lines}</div>
+<div class="l"><img src="file://${join(ROOT, 'public/icons/icon-512.png')}" alt=""><div class="name">Lai Siangtho</div><h1>The Holy Bible</h1><h2>in <span class="gold">29 languages</span></h2></div>
+<div class="dev"><div class="scr"><img src="file://${shot}" alt=""></div></div></body></html>`;
 }
