@@ -190,7 +190,10 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     const room = sheetTop.getBoundingClientRect().bottom - sheetBody.getBoundingClientRect().top;
     sheetBody.style.paddingTop = `${Math.ceil(Math.max(room, sheetTop.offsetHeight)) + 6}px`;
   };
-  new ResizeObserver(clearHead).observe(sheetTop);
+  // Each part watched, not only the whole: WebKit took the head's height
+  // before its controls were laid out (90px of 150) and told nothing after.
+  const headWatch = new ResizeObserver(clearHead);
+  for (const part of [sheetTop, sheetHead, sheetTool]) headWatch.observe(part);
   /**
    * An action in the sheet's head: a word, or an icon with its name for a
    * screen reader.
@@ -206,6 +209,8 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     sheetTop, sheetBody);
   sheetTop.append(grab, sheetHead, sheetTool);
   sheet.inert = true;
+  // Once it has slid in, everything in its head has its size.
+  sheet.addEventListener('transitionend', (event) => { if (event.target === sheet) clearHead(); });
   // The second translation's sheet (the reading, upright): its heading, which
   // waits as a strip over the tab bar, and stands on the row's top edge once
   // the row is brought up. See "the second translation's sheet" below.
@@ -914,6 +919,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     fill(sheetTool, tool);
     sheetTool.hidden = !tool;
     clearHead();
+    requestAnimationFrame(clearHead);
     fill(sheetBody, ...content);
     sheetBody.scrollTop = 0;
     sheet.classList.remove('is-scrolled');
