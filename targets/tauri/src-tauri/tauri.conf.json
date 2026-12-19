@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Lai Siangtho",
   "mainBinaryName": "lai-siangtho",
-  "version": "26.12.18",
+  "version": "26.12.19",
   "identifier": "org.laisiangtho.app",
   "build": {
     "frontendDist": "../../../dist/tauri",
@@ -81,11 +81,11 @@
     },
     "android": {
       "minSdkVersion": 26,
-      "versionCode": 258
+      "versionCode": 259
     },
     "iOS": {
       "minimumSystemVersion": "16.4",
-      "bundleVersion": "258"
+      "bundleVersion": "259"
     }
   },
   "plugins": {
