@@ -180,9 +180,17 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   // starts below them.
   const sheetTool = h('div', { class: 'ph-sheet-tool', hidden: true });
   const sheetTop = h('div', { class: 'ph-sheet-top' }, null);
-  new ResizeObserver(() => {
-    sheetBody.style.paddingTop = sheetTool.hidden ? '' : `${sheetTop.offsetHeight + 6}px`;
-  }).observe(sheetTop);
+  /**
+   * The list's room at its top: down to the foot of the head, measured from
+   * where the list starts rather than taken as the head's height, since the
+   * head need not start where the list does (WebKit sets it lower).
+   */
+  const clearHead = () => {
+    if (sheetTool.hidden) { sheetBody.style.paddingTop = ''; return; }
+    const room = sheetTop.getBoundingClientRect().bottom - sheetBody.getBoundingClientRect().top;
+    sheetBody.style.paddingTop = `${Math.ceil(Math.max(room, sheetTop.offsetHeight)) + 6}px`;
+  };
+  new ResizeObserver(clearHead).observe(sheetTop);
   /**
    * An action in the sheet's head: a word, or an icon with its name for a
    * screen reader.
@@ -905,7 +913,7 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     fill(sheetTrail, sheetDone, ...actions.map(headAction));
     fill(sheetTool, tool);
     sheetTool.hidden = !tool;
-    sheetBody.style.paddingTop = tool ? `${sheetTop.offsetHeight + 6}px` : '';
+    clearHead();
     fill(sheetBody, ...content);
     sheetBody.scrollTop = 0;
     sheet.classList.remove('is-scrolled');

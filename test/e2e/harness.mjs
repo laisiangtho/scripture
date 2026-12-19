@@ -48,7 +48,7 @@ const TYPES = {
  *   Chromium on Android reads (the page resized above the keyboard) and
  *   every other browser ignores, as the standard says it should.
  */
-const QUIET = [/Failed to load resource/, /^Viewport argument key "interactive-widget" not recognized and ignored\.$/];
+export const QUIET = [/Failed to load resource/, /^Viewport argument key "interactive-widget" not recognized and ignored\.$/];
 
 export const ENGINE = process.env.E2E_BROWSER ?? 'chromium';
 if (!['chromium', 'webkit'].includes(ENGINE)) throw new Error(`E2E_BROWSER must be chromium or webkit, not ${ENGINE}`);
@@ -619,7 +619,9 @@ export const headOf = (page) => page.evaluate(() => {
     const under = title.querySelector(':scope > small');
     range.setStart(title, 0);
     range.setEnd(title, under ? [...title.childNodes].indexOf(under) : title.childNodes.length);
-    const b = range.getBoundingClientRect();
+    // Cut short with an ellipsis, the words run past what is shown: the box
+    // shown is what is centred then.
+    const b = title.scrollWidth > title.clientWidth + 1 ? title.getBoundingClientRect() : range.getBoundingClientRect();
     middle = Math.round(b.left + b.width / 2);
   }
   const strays = [...document.querySelectorAll('use[href="#i-chev-back"]')]

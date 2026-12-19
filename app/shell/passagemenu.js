@@ -47,6 +47,27 @@ export function fromKeyboard(event) {
   return event.pointerType === '' || event.button === -1 || (!event.clientX && !event.clientY);
 }
 
+/**
+ * The menu key and Shift+F10 where the browser does not turn them into a
+ * `contextmenu` event of its own (Safari and WebKit): one is sent to the
+ * focused element, at no point (so `fromKeyboard`), once the browser has had
+ * a moment to send its own. Every menu then opens from the keyboard the way
+ * it does from a pointer, with nothing of its own to add.
+ */
+export function keyboardMenus() {
+  let waiting = 0;
+  document.addEventListener('contextmenu', () => { clearTimeout(waiting); waiting = 0; }, true);
+  document.addEventListener('keydown', (event) => {
+    if (!(event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))) return;
+    clearTimeout(waiting);
+    waiting = setTimeout(() => {
+      waiting = 0;
+      const target = document.activeElement instanceof Element ? document.activeElement : document.body;
+      target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true, button: -1 }));
+    }, 60);
+  });
+}
+
 /** Where to open the menu: at the pointer, or under the focused element when the keyboard asked. */
 export function pointOf(event, el) {
   if (!fromKeyboard(event)) return { x: event.clientX, y: event.clientY };

@@ -251,6 +251,10 @@ first.
 
 #### Reading
 
+- **Menus from the keyboard in Safari.** The menu key and Shift+F10 open a
+  passage's, a row's or a tab's menu under the focused element in Safari too,
+  which sends no menu event for them; the source view fills its pane there,
+  and the phone's Books list starts below its controls.
 - **Links into the app (docs/deep-links.md).** A passage has a readable
   address: `/john/3/16`, `/john/3/16-18`, `/1-samuel/17`, read back from any
   of the canon's abbreviations, the book's number or `3:16` too

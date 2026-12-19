@@ -1026,11 +1026,13 @@ body[data-words="marked"] .strongs,body[data-words="numbers"] .strongs{
 /* The textarea is the whole pane and scrolls itself, so the box around it must
    not scroll too. Left inline it would also sit on a text baseline, and the
    few pixels of descender under it are enough to give the pane a second
-   scrollbar beside the textarea's own. */
-.leaf-scroll:has(> .source){overflow:hidden}
+   scrollbar beside the textarea's own.
+   The leaf a column the textarea fills: a percentage height in a flex item
+   comes up short in WebKit (88% of the pane). */
+.leaf-scroll:has(> .source){overflow:hidden;display:flex;flex-direction:column}
 .source{
-  display:block;
-  width:100%;height:100%;border:0;resize:none;background:transparent;padding:34px 44px 40vh;
+  display:block;box-sizing:border-box;
+  flex:1 1 auto;min-height:0;width:100%;height:100%;border:0;resize:none;background:transparent;padding:34px 44px 40vh;
   font-family:var(--font-mono);font-size:14px;line-height:1.72;color:var(--base-80);
   tab-size:2;
 }

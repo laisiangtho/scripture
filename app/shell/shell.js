@@ -18,7 +18,7 @@ import { createTree } from './tree.js';
 import { createReadingPanel, applyReading } from './readingpanel.js';
 import { createVerseBar } from './versebar.js';
 import { createVerseMenu } from './versemenu.js';
-import { createPassageMenu } from './passagemenu.js';
+import { createPassageMenu, keyboardMenus } from './passagemenu.js';
 import { createPhone } from './phone.js';
 import { createWorkspace } from './workspace.js';
 import { fill, formatBytes, h } from './dom.js';
@@ -199,6 +199,7 @@ export function createShell(root, ctx) {
     verseBar = createVerseBar(ctx);
     createVerseMenu(ctx);
     createPassageMenu(() => shell);
+    keyboardMenus();
     readingPanel = createReadingPanel(ctx);
     navPop = createNavPop(ctx, {
       bookName: (id) => workspace.bookName(id),
