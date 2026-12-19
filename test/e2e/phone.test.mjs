@@ -125,13 +125,25 @@ test('the phone shell', options, async (t) => {
   });
 
   await t.test('a verse pressed opens its actions, each with its name', async () => {
+    const before = await page.evaluate(() => {
+      const v = document.querySelectorAll('.leaf[data-pane="0"] .verse')[1];
+      if (v) v.dataset.probe = '1';
+      return { width: document.documentElement.clientWidth, leaf: Math.round(document.querySelector('.leaf[data-pane="0"]')?.getBoundingClientRect().width ?? 0) };
+    });
     await page.locator('.leaf[data-pane="0"] .vnum').nth(1).tap();
     await sheet.waitFor();
+    const after = await page.evaluate(() => ({
+      same: Boolean(document.querySelector('.leaf[data-pane="0"] .verse[data-probe]')),
+      selected: document.querySelectorAll('.verse.is-selected').length,
+      width: document.documentElement.clientWidth,
+      leaf: Math.round(document.querySelector('.leaf[data-pane="0"]')?.getBoundingClientRect().width ?? 0),
+    }));
+    const probe = JSON.stringify({ before, after });
     assert.equal(await page.locator('#ph-sheet-title').innerText(), 'Psalm 23:2');
     assert.equal(await page.locator('.vbar').isVisible(), false, 'not the desktop\'s popover');
     const names = await page.locator('.ph-act span').allInnerTexts();
     assert.ok(names.includes('Bookmark') && names.includes('Note') && names.includes('Copy verse'), names.join(', '));
-    assert.equal(await page.locator('.leaf[data-pane="0"] .verse.is-selected').count(), 1, 'the verse is tinted while the sheet is up');
+    assert.equal(await page.locator('.leaf[data-pane="0"] .verse.is-selected').count(), 1, `the verse is tinted while the sheet is up ${probe}`);
     assert.deepEqual(await page.locator('.ph-dot-name').allInnerTexts(), ['None', 'Yellow', 'Green', 'Blue', 'Purple', 'Red'], 'each colour says its name');
     await page.locator('.ph-dot[data-colour="green"]').tap();
     await page.waitForSelector('.leaf[data-pane="0"] .verse.is-marked[data-colour="green"]');
