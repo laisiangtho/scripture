@@ -6,7 +6,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { available, installFromLibrary, launch, NO_TOUCH } from './harness.mjs';
+import { available, installFromLibrary, launch, NO_TOUCH, settled, settledBox, until } from './harness.mjs';
 
 const ready = await available();
 const options = ready.ok ? {} : { skip: `end-to-end: ${ready.why}` };
@@ -206,11 +206,13 @@ test('Search, as a phone has it', options, async (t) => {
 
     // Edit stands every saved one open on its Remove.
     await page.locator('.sp-home .sp-link', { hasText: 'Edit' }).tap();
-    await page.waitForTimeout(450);
+    await until(() => page.locator('.sp-row-face').first().boundingBox(), (b) => b.x < 0, { what: 'the row slid aside' });
+    await settledBox(page.locator('.sp-row-face').first());
     assert.ok((await page.locator('.sp-row-del').first().boundingBox()).x < 390);
     assert.ok((await page.locator('.sp-row-face').first().boundingBox()).x < 0, 'the row moved aside');
     await page.locator('.sp-home .sp-link', { hasText: 'Done' }).tap();
-    await page.waitForTimeout(450);
+    await until(() => page.locator('.sp-row-face').first().boundingBox(), (b) => b.x >= 0, { what: 'the row back in place' });
+    await settledBox(page.locator('.sp-row-face').first());
     if (NO_TOUCH) {
       // No finger to slide it with here: Edit stands it open on its Remove.
       await page.locator('.sp-home .sp-link', { hasText: 'Edit' }).tap();
@@ -224,8 +226,9 @@ test('Search, as a phone has it', options, async (t) => {
       for (let i = 1; i <= 8; i++) { await touch('touchMove', face.x + 300 - i * 18, y); await page.waitForTimeout(16); }
       await touch('touchEnd');
     }
-    await page.waitForTimeout(400);
     const del = page.locator('.sp-row-del').first();
+    await until(() => page.locator('.sp-row-face').first().boundingBox(), (b) => b.x < 0, { what: 'the row slid aside' });
+    await settledBox(del);
     assert.ok((await del.boundingBox()).x < 390, 'Remove is under it');
     await del.tap();
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('lai.search.saved')).length), 0);

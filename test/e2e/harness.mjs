@@ -606,6 +606,61 @@ export async function toReading(page) {
   else await page.locator('.tabstrip .tab[data-kind="chapter"]').first().click();
 }
 
+/**
+ * What `read` answers once it stops changing: `steady` reads in a row after
+ * the first the same (by default 2, so still for 120ms, not caught in the
+ * moment before a slide starts), every number within `tolerance`. For anything that slides, grows or fades
+ * into place, where a fixed wait is a guess that a slow machine loses (a drag
+ * that starts where a sheet's handle *was*). Never settling within `timeout`
+ * is a failure, with the last two reads in the message.
+ * @template T
+ * @param {() => Promise<T>} read
+ * @param {{ tolerance?: number, timeout?: number, every?: number, steady?: number, what?: string }} [options]
+ * @returns {Promise<T>}
+ */
+export async function settled(read, { tolerance = 0.5, timeout = 6000, every = 60, steady = 2, what = 'it' } = {}) {
+  const numbers = (value) => JSON.stringify(value ?? null).match(/-?\d+(\.\d+)?(e-?\d+)?/g)?.map(Number) ?? [];
+  const same = (a, b) => {
+    const [x, y] = [numbers(a), numbers(b)];
+    return JSON.stringify(a === null || a === undefined) === JSON.stringify(b === null || b === undefined)
+      && x.length === y.length && x.every((n, i) => Math.abs(n - y[i]) <= tolerance);
+  };
+  const end = Date.now() + timeout;
+  let last = await read();
+  let still = 0;
+  for (;;) {
+    await new Promise((done) => setTimeout(done, every));
+    const now = await read();
+    still = now !== null && now !== undefined && same(now, last) ? still + 1 : 0;
+    if (still >= steady) return now;
+    if (Date.now() > end) throw new Error(`${what} did not settle in ${timeout}ms: ${JSON.stringify(last)} then ${JSON.stringify(now)}`);
+    last = now;
+  }
+}
+
+/**
+ * What `read` answers once `wanted` holds for it, for a change that is
+ * expected (a nudge, a snap back): the last answer is in the message if it
+ * never comes.
+ * @template T
+ * @param {() => Promise<T>} read
+ * @param {(value: T) => boolean} wanted
+ * @param {{ timeout?: number, every?: number, what?: string }} [options]
+ * @returns {Promise<T>}
+ */
+export async function until(read, wanted, { timeout = 6000, every = 60, what = 'it' } = {}) {
+  const end = Date.now() + timeout;
+  for (;;) {
+    const now = await read();
+    if (wanted(now)) return now;
+    if (Date.now() > end) throw new Error(`${what} never came right in ${timeout}ms: ${JSON.stringify(now)}`);
+    await new Promise((done) => setTimeout(done, every));
+  }
+}
+
+/** A locator's box once it has stopped moving. @param {import('playwright-core').Locator} locator */
+export const settledBox = (locator, options = {}) => settled(() => locator.boundingBox(), { what: String(locator), ...options });
+
 /** What the head of the page in front is: Back's box, where the title's words are, and any other Back on show. */
 export const headOf = (page) => page.evaluate(() => {
   const shown = (el) => Boolean(el) && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && Number(getComputedStyle(el).opacity) > 0.05;

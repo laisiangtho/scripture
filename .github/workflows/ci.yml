@@ -16,7 +16,8 @@ on:
   push:
     branches: ['**']
     tags-ignore: ['v*']
-  # By hand, for a few suites in one browser while chasing a failure:
+  # By hand, in one browser: a few suites while chasing a failure, or all of
+  # them (no `only`) several times over to find a step that fails now and then.
   # gh workflow run ci.yml --ref dev -f browser=webkit -f only="test/e2e/phone.test.mjs"
   workflow_dispatch:
     inputs:
@@ -26,9 +27,10 @@ on:
         options: [webkit, chromium]
         default: webkit
       only:
-        description: The end-to-end files to run, space-separated (test/e2e/…)
+        description: The end-to-end files to run, space-separated (test/e2e/…); empty for all of them
         type: string
-        required: true
+        required: false
+        default: ''
   workflow_call:
     inputs:
       gate:

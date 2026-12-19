@@ -14,7 +14,7 @@ import worker from '../../worker/index.js';
 import { memberFor } from '../../worker/routes/auth.js';
 import { startSession } from '../../worker/lib/session.js';
 import { d1 } from '../d1.js';
-import { available, ENGINE, headOf, installFromLibrary, launch } from './harness.mjs';
+import { available, ENGINE, headOf, installFromLibrary, launch, settled, settledBox, until } from './harness.mjs';
 
 const SHOTS = process.env.E2E_SHOTS ?? null;
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
@@ -417,34 +417,15 @@ test('reading groups on a phone: a tab of their own, one part at a time', { skip
   // A page's Back, to hold Groups' to (phone-heads.test.mjs walks every other page).
   await page.locator('.ph-screen .ph-row', { hasText: 'Settings' }).first().tap();
   await page.waitForFunction(() => document.body.dataset.phoneView === 'page');
-  // The bar laid out, part by part: what WebKit is asked to place and where it puts it.
-  const navLayout = () => page.evaluate(() => {
-    const nav = document.querySelector('.ph-nav');
-    return { columns: getComputedStyle(nav).gridTemplateColumns, view: document.body.dataset.phoneView, parts: [...nav.children].map((el) => {
-      const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);
-      return `${el.className}|${cs.display}|js=${cs.justifySelf}|col=${cs.gridColumnStart}/${cs.gridColumnEnd}|pad=${cs.paddingLeft}|${Math.round(r.left)}..${Math.round(r.right)}`;
-    }) };
-  });
   // The page slides in: Back measured once it has stopped moving.
-  let pageBack = null;
-  for (let i = 0; i < 40; i += 1) {
-    await page.waitForTimeout(100);
-    const now = (await headOf(page)).back;
-    if (now && pageBack && now.x === pageBack.x && now.y === pageBack.y) break;
-    pageBack = now;
-  }
-  const pageNav = await navLayout();
+  const pageBack = await settled(async () => (await headOf(page)).back, { what: 'a page\'s Back' });
   await page.locator('.ph-nav .ph-back').tap();
   await page.waitForFunction(() => document.body.dataset.phoneView !== 'page');
   await page.locator('.ph-tab[data-tab="groups"]').tap();
   await page.locator('.grc-row', { hasText: 'Tuesday group' }).waitFor();
   // The large title comes in with its page: measured once it is there to measure.
-  let head = await headOf(page);
-  for (let i = 0; i < 30 && head.middle === null; i += 1) {
-    await page.waitForTimeout(100);
-    head = await headOf(page);
-  }
   {
+    const head = await settled(() => until(() => headOf(page), (h) => h.middle !== null, { what: 'the Groups title' }), { what: 'the Groups head' });
     assert.deepEqual(head.strays, [], 'no Back of its own');
     assert.ok(Math.abs(head.middle - head.width / 2) <= 2, `the title in the middle (${head.middle})`);
   }
@@ -461,7 +442,6 @@ test('reading groups on a phone: a tab of their own, one part at a time', { skip
   assert.match(await page.locator('.ph-nav .ph-title small').innerText(), /1 person · Today: Psalm/);
   {
     const head = await headOf(page);
-    if (head.back?.x !== pageBack?.x) console.log('NAV group', JSON.stringify(await navLayout()), 'page', JSON.stringify(pageNav));
     assert.deepEqual(head.back, pageBack, 'Back where every page\'s is');
     assert.deepEqual(head.strays, [], 'no Back of its own');
   }
@@ -491,9 +471,8 @@ test('reading groups on a phone: a tab of their own, one part at a time', { skip
   // keyboard, as the phone reports it (shell/phone.js: --ph-kb), the newest above it.
   assert.ok(await page.evaluate(() => document.querySelector('.grc-conv').classList.contains('is-writing')), 'still writing after Send');
   await page.evaluate(() => { document.body.style.setProperty('--ph-kb', '320px'); document.body.classList.add('ph-kb-up'); });
-  await page.waitForTimeout(400);
-  const writer = await page.locator('.grc-box').boundingBox();
-  const msgs = await page.locator('.grc-msgs').boundingBox();
+  const writer = await until(() => page.locator('.grc-box').boundingBox(), (b) => Math.abs(b.y + b.height - (844 - 320)) <= 4, { what: 'the box on the keyboard' });
+  const msgs = await settledBox(page.locator('.grc-msgs'));
   assert.ok(writer.y > msgs.y, 'the box under the conversation');
   assert.ok(Math.abs(writer.y + writer.height - (844 - 320)) <= 4, `on the keyboard (${Math.round(writer.y + writer.height)})`);
   await shot(page, 'groups-phone-writing');

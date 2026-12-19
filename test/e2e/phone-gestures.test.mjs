@@ -7,7 +7,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { available, installFromLibrary, launch, NO_TOUCH } from './harness.mjs';
+import { available, installFromLibrary, launch, NO_TOUCH, settled } from './harness.mjs';
 
 const ready = await available();
 const options = !ready.ok ? { skip: `end-to-end: ${ready.why}` } : NO_TOUCH ? { skip: NO_TOUCH } : {};
@@ -105,11 +105,9 @@ test('the phone shell, by the finger', options, async (t) => {
     await page.waitForSelector('.ph-sheet.is-on');
     await page.locator('.ph-grab').evaluate((el) => el.click());
     await page.waitForSelector('.ph-sheet.is-full');
-    await page.waitForTimeout(600);
-    const top = await page.locator('.ph-sheet').evaluate((el) => el.getBoundingClientRect().top);
+    const top = await settled(() => page.locator('.ph-sheet').evaluate((el) => el.getBoundingClientRect().top), { what: 'the full sheet' });
     await drag([195, top + 30], [195, top + 230], { steps: 10, end: false });
-    await page.waitForTimeout(120);
-    const released = await page.locator('.ph-sheet').evaluate((el) => el.getBoundingClientRect().top);
+    const released = await settled(() => page.locator('.ph-sheet').evaluate((el) => el.getBoundingClientRect().top), { what: 'the sheet under the finger' });
     await touch('touchEnd');
     const tops = [];
     for (let i = 0; i < 12; i++) { tops.push(await page.locator('.ph-sheet').evaluate((el) => el.getBoundingClientRect().top)); await page.waitForTimeout(40); }
