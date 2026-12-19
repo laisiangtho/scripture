@@ -45,7 +45,9 @@ function site() {
     if (url.pathname === '/api/corrections/mine') return answer({ corrections: [] });
     return answer({ ok: true });
   });
-  return { state, serve, has: (key) => state.items.get(key) };
+  /** As if another of the member's devices had sent it. */
+  const give = (kind, id, body) => { state.rev += 1; state.items.set(`${kind}:${id}`, { kind, id, changed: Date.now(), deleted: false, body, rev: state.rev }); };
+  return { state, serve, give, has: (key) => state.items.get(key) };
 }
 
 /** A device, on its first run, with one translation. */
@@ -125,6 +127,32 @@ test('sync: a bookmark and a note made on one device are on the other; a deletio
     await b.page.locator('.acct-sync .btn').click();
     await b.page.waitForFunction(() => document.querySelector('.acct-sync-line')?.dataset.status === 'idle');
     assert.equal(server.state.posts, before, 'nothing of its own to send');
+  });
+
+  await t.test('how the text is set goes too, and a record from another device is kept by this one', async () => {
+    const theme = (page) => page.evaluate(() => document.documentElement.dataset.theme);
+    const was = await theme(a.page);
+    // Theme goes round system, dark and light: pressed until the page itself has changed.
+    await a.page.keyboard.press('Escape');
+    for (let i = 0; i < 3 && await theme(a.page) === was; i += 1) {
+      await palette(a.page, 'Theme');
+      await a.page.waitForTimeout(400);
+    }
+    assert.notEqual(await theme(a.page), was, 'the theme changed on the first device');
+    const sent = await until(async () => server.has('settings:reader'), (item) => Boolean(item), { what: 'the settings on the site', timeout: 15000, every: 200 });
+    assert.ok(['dark', 'light', 'system'].includes(sent.body.values.theme), JSON.stringify(sent.body));
+    assert.ok(!('readingSize' in sent.body.values) && !('book' in sent.body.values), 'sizes and the place read stay with the device');
+    server.give('records', 'ink', { id: 'ink', value: { '2.2': [] } });
+    await palette(b.page, 'Account');
+    await b.page.locator('.acct-sync .btn').click();
+    await b.page.waitForFunction((t) => document.documentElement.dataset.theme === t, await theme(a.page), { timeout: 15000 });
+    const kept = await b.page.evaluate(() => new Promise((resolve, reject) => {
+      const open = indexedDB.open('lai-siangtho');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => { const get = open.result.transaction('records').objectStore('records').get('ink'); get.onsuccess = () => resolve(get.result ?? null); };
+    }));
+    assert.deepEqual(kept, { id: 'ink', value: { '2.2': [] } });
+    assert.match(await b.page.locator('.acct-sync > .acct-note').first().innerText(), /reading plan and memory verses/);
   });
 
   await t.test('removed on the second, gone from the first', async () => {

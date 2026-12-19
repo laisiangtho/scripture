@@ -47,6 +47,14 @@ export default {
     const listeners = new Set();
     const repaint = () => { for (const fn of listeners) fn(); };
 
+    // Changed on another of the reader's devices (services/sync.js): the
+    // shelf held here is the old one, and the next save would put it back.
+    records.on('change', ({ detail }) => {
+      if (!detail?.remote || detail.key !== KEY) return;
+      shelf = parseShelf(records.get(KEY, null));
+      repaint();
+    });
+
     const openProject = () => shelf.projects.find((p) => p.id === shelf.open) ?? null;
 
     /** Write the shelf through, then let every view catch up. */

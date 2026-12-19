@@ -2363,13 +2363,14 @@
     "find.jumpBook": "Laibu khat ah pai in",
     "mob.sideBySide": "A gei-ah sim",
     "sync.title": "Zatna khempeuh ah",
-    "sync.what": "Na note te, na bookmark te leh na mark te na account tawh kikem a, na sign in na zatna khempeuh ah kibang hi.",
+    "sync.what": "Na bawlte na account tawh kikem a, na sign in na zatna khempeuh ah kibang hi: note te, bookmark te leh mark te, na simna plan leh lungsim-a kem verse te, project te, study board, card template te leh ink, leh lai a kigelh dan na deihna. A lian a neu, na simna mun leh pane te koihna pen zatna tek ah om hi.",
     "sync.last": "A nunung sync: {when}.",
     "sync.never": "Sync kibawl nai lo hi.",
     "sync.syncing": "Sync kibawl lai…",
     "sync.failed": "Site kizom thei lo hi. Kikhelna {n} ngak a, a theih ciangin kikhak ding hi.",
     "sync.failedNone": "Site kizom thei lo hi. Amah leh amah kibawl kik ding hi.",
     "sync.now": "Tu-in sync in",
-    "sync.acting": "Test account-in sign in laitakin sync kibawl lo hi."
+    "sync.acting": "Test account-in sign in laitakin sync kibawl lo hi.",
+    "sync.tooLarge": "{what} pen na account tawh kem dingin lian lua a, hih zatna ah om lai hi."
   }
 }

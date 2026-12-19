@@ -27,6 +27,7 @@
  */
 
 import { plainVerses } from '../core/strongs.js';
+import { SYNCED_RECORDS } from '../core/sync.js';
 import { FAULTS, faultsOf } from '../core/translation.js';
 
 const DB_NAME = 'lai-siangtho';
@@ -531,18 +532,20 @@ class TranslationStore {
 
   /**
    * What the site sent, written: the items and their rows in one
-   * transaction, as told (not dirty), so a failure leaves neither.
+   * transaction, as told (not dirty), so a failure leaves neither. The
+   * settings have no store here (services/settings.js keeps them): only
+   * their row is written, and the caller sets them.
    * @param {{ put: { kind: string, record: { id: string }, changed: number }[], remove: { kind: string, id: string, changed: number }[] }} change
    */
   async applySynced({ put = [], remove = [] }) {
-    const tx = (await this.#tx(['notes', 'marks', 'sync'], 'readwrite'));
+    const tx = (await this.#tx(['notes', 'marks', 'records', 'sync'], 'readwrite'));
     const rows = tx.objectStore('sync');
     for (const { kind, record, changed } of put) {
-      tx.objectStore(kind).put(record);
+      if (kind !== 'settings') tx.objectStore(kind).put(record);
       rows.put({ key: `${kind}:${record.id}`, kind, id: record.id, changed, deleted: false, dirty: false });
     }
     for (const { kind, id, changed } of remove) {
-      tx.objectStore(kind).delete(id);
+      if (kind !== 'settings') tx.objectStore(kind).delete(id);
       rows.put({ key: `${kind}:${id}`, kind, id, changed, deleted: true, dirty: false });
     }
     await done(tx);
@@ -587,15 +590,29 @@ class TranslationStore {
     return Object.fromEntries(all.map(({ id, value }) => [id, value]));
   }
 
+  // A record that is the reader's own work (core/sync.js, SYNCED_RECORDS)
+  // is written with its sync row, as a note is.
+
   async putRecord(id, value) {
-    const tx = (await this.#tx('records', 'readwrite'));
+    const synced = SYNCED_RECORDS.includes(id);
+    const tx = (await this.#tx(synced ? ['records', 'sync'] : 'records', 'readwrite'));
     tx.objectStore('records').put({ id, value });
+    if (synced) tx.objectStore('sync').put(changedRow('records', id, false));
     await done(tx);
   }
 
   async deleteRecord(id) {
-    const tx = (await this.#tx('records', 'readwrite'));
+    const synced = SYNCED_RECORDS.includes(id);
+    const tx = (await this.#tx(synced ? ['records', 'sync'] : 'records', 'readwrite'));
     tx.objectStore('records').delete(id);
+    if (synced) tx.objectStore('sync').put(changedRow('records', id, true));
+    await done(tx);
+  }
+
+  /** An item kept elsewhere than a store of its own (the settings) has changed, or been deleted. */
+  async touchSync(kind, id, deleted = false) {
+    const tx = (await this.#tx('sync', 'readwrite'));
+    tx.objectStore('sync').put(changedRow(kind, id, deleted));
     await done(tx);
   }
 

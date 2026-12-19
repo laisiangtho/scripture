@@ -1,7 +1,8 @@
 /**
- * A signed-in reader's notes, bookmarks and highlights, kept the same on
- * every device (core/sync.js has the rules, worker/routes/sync.js the site's
- * side, docs/sync.md the whole).
+ * A signed-in reader's own material, kept the same on every device: notes,
+ * bookmarks and highlights, the records features keep, and the reader's
+ * settings (core/sync.js has the rules and says which, worker/routes/sync.js
+ * the site's side, docs/sync.md the whole).
  *
  * One run: read what the site has that this device has not seen, write what
  * is newer than what is here; send what has changed here since the site was
@@ -10,14 +11,15 @@
  * holds, so the two sets become one, as an import does.
  *
  * Runs when a member is there at the start, when one signs in, a few seconds
- * after a note or mark is changed, when the app comes back to the front, and
+ * after anything of the reader's is changed, when the app comes back to the
+ * front, and
  * when the network comes back. One at a time: a run asked for while another
  * is going follows it.
  *
  * Nothing is sent for a reader who is not signed in; their changes are still
  * recorded (services/store.js), so they are sent if they sign in later.
  */
-import { incoming, outgoing, seed } from '../core/sync.js';
+import { SETTINGS_ID, SYNCED_RECORDS, incoming, outgoing, seed } from '../core/sync.js';
 
 /** After a change, how long before it is sent: a note being typed is sent once. */
 const AFTER_CHANGE = 3000;
@@ -31,13 +33,21 @@ const RETRY = [15_000, 60_000, 300_000];
  *   store: import('./store.js').Store,
  *   annotations: Awaited<ReturnType<typeof import('./annotations.js').createAnnotations>>,
  *   account: ReturnType<typeof import('./account.js').createAccount>,
+ *   records: Awaited<ReturnType<typeof import('./records.js').createRecords>>,
+ *   settings: {
+ *     held(): Record<string, unknown>,                 the reader's settings as they are (core/sync.js, readerSettings)
+ *     untouched(): boolean,                            still as the app came
+ *     read(values: unknown): Record<string, unknown> | null,   what the site sent, checked; null if this build cannot read it
+ *     apply(values: Record<string, unknown>): void,
+ *     onChange(fn: () => void): void,                  the reader changed one of them
+ *   },
  *   now?: () => number,
  *   timers?: { set: typeof setTimeout, clear: typeof clearTimeout },
  * }} deps
  */
-export function createSync({ store, annotations, account, now = Date.now, timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (t) => clearTimeout(t) } }) {
-  /** @type {{ status: 'off'|'idle'|'syncing'|'failed', at: number|null, error: string|null, waiting: number }} */
-  let state = { status: 'off', at: null, error: null, waiting: 0 };
+export function createSync({ store, annotations, account, records, settings, now = Date.now, timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (t) => clearTimeout(t) } }) {
+  /** @type {{ status: 'off'|'idle'|'syncing'|'failed', at: number|null, error: string|null, waiting: number, tooLarge: { kind: string, id: string, size: number }[] }} */
+  let state = { status: 'off', at: null, error: null, waiting: 0, tooLarge: [] };
   const listeners = new Set();
   let running = null;
   let again = false;
@@ -65,16 +75,57 @@ export function createSync({ store, annotations, account, now = Date.now, timers
     timer = timers.set(() => { timer = null; run().catch(() => {}); }, ms);
   };
 
+  /** Items too long for the site to take, as last found: said on the Account page, the rest sent without them. */
+  let tooLarge = [];
+
+  /** Everything of the reader's this device holds, by kind and id, as it is sent. */
+  const held = () => ({
+    ...annotations.held(),
+    records: new Map(SYNCED_RECORDS.filter((key) => records.get(key, null) !== null).map((key) => [key, { id: key, value: records.get(key) }])),
+    settings: new Map([[SETTINGS_ID, { id: SETTINGS_ID, values: settings.held() }]]),
+  });
+
+  /**
+   * What the site sent, as this build reads it: a note or mark it cannot
+   * read (a newer app's), a record it does not sync, settings it cannot
+   * check are left out, and the rest arrive.
+   * @param {ReturnType<typeof incoming>} change
+   */
+  function readable({ put, remove }) {
+    const out = [];
+    for (const item of put) {
+      if (item.kind === 'notes' || item.kind === 'marks') {
+        const record = annotations.readRemote(item.kind, item.record);
+        if (record) out.push({ ...item, record });
+      } else if (item.kind === 'records') {
+        if (SYNCED_RECORDS.includes(item.record.id) && 'value' in item.record) out.push({ ...item, record: { id: item.record.id, value: item.record.value } });
+      } else if (item.kind === 'settings' && item.record.id === SETTINGS_ID) {
+        const values = settings.read(item.record.values);
+        if (values) out.push({ ...item, record: { id: SETTINGS_ID, values } });
+      }
+    }
+    return { put: out, remove: remove.filter((r) => r.kind !== 'settings' && (r.kind !== 'records' || SYNCED_RECORDS.includes(r.id))) };
+  }
+
   /** One page after another of what the site has past `rev`; the rev reached. */
   async function pull(user, rev) {
     for (;;) {
       const page = await account.sync.pull(rev);
       if (who()?.id !== user) throw new Error('signed out');
       const { rows } = await store.syncRows();
-      const change = incoming(page.items, new Map(rows.map((r) => [r.key, r])));
+      const change = readable(incoming(page.items, new Map(rows.map((r) => [r.key, r]))));
       if (change.put.length || change.remove.length) {
         applying = true;
-        try { await annotations.applyRemote(change); } finally { applying = false; }
+        try {
+          // The store first, all of it or none; then memory, then the screen.
+          await store.applySynced(change);
+          annotations.adoptRemote(change);
+          records.adoptRemote(change);
+          const set = change.put.find((p) => p.kind === 'settings');
+          if (set) settings.apply(set.record.values);
+        } finally {
+          applying = false;
+        }
       }
       rev = page.rev;
       await store.putSyncState({ user, rev, at: state.at });
@@ -87,7 +138,8 @@ export function createSync({ store, annotations, account, now = Date.now, timers
     let sent = false;
     for (;;) {
       const { rows } = await store.syncRows();
-      const items = outgoing(rows, annotations.held());
+      const { items, tooLarge: over } = outgoing(rows, held());
+      tooLarge = over;
       if (!items.length) return sent;
       await account.sync.push(items);
       if (who()?.id !== user) throw new Error('signed out');
@@ -98,21 +150,21 @@ export function createSync({ store, annotations, account, now = Date.now, timers
 
   async function once() {
     const member = who();
-    if (!member) { tell({ status: 'off', error: null, waiting: 0 }); return; }
+    if (!member) { tell({ status: 'off', error: null, waiting: 0, tooLarge: [] }); return; }
     seen = member.id;
     tell({ status: 'syncing', error: null });
     let { rows, state: place } = await store.syncRows();
     if (!place || place.user !== member.id) {
       // This member's first run here: everything held is theirs to send.
       place = { user: member.id, rev: 0, at: null };
-      await store.resetSync(seed(annotations.toJSON(), new Map(rows.map((r) => [r.key, r]))), place);
+      await store.resetSync(seed(held(), new Map(rows.map((r) => [r.key, r])), { settingsUntouched: settings.untouched() }), place);
     }
     let rev = await pull(member.id, place.rev);
     if (await push(member.id)) rev = await pull(member.id, rev);
     const at = now();
     await store.putSyncState({ user: member.id, rev, at });
     failures = 0;
-    tell({ status: 'idle', at, error: null, waiting: 0 });
+    tell({ status: 'idle', at, error: null, waiting: 0, tooLarge });
   }
 
   /**
@@ -144,9 +196,20 @@ export function createSync({ store, annotations, account, now = Date.now, timers
     return running;
   }
 
+  // Every change is recorded where it is written (services/store.js); these
+  // only say when to send. The settings have no store of their own there, so
+  // their change is recorded from here, signed in or not.
   annotations.on('change', () => {
     if (applying || !who()) return;
     later(AFTER_CHANGE);
+  });
+  records.on('change', ({ detail }) => {
+    if (applying || detail?.remote || !who()) return;
+    if (detail?.key === null || SYNCED_RECORDS.includes(detail?.key)) later(AFTER_CHANGE);
+  });
+  settings.onChange(() => {
+    if (applying) return;
+    store.touchSync('settings', SETTINGS_ID).then(() => { if (who()) later(AFTER_CHANGE); }).catch(() => {});
   });
   // The account says who is there after every look at the site, not only
   // when it changes: a run for a member newly there, otherwise as coming
@@ -156,7 +219,7 @@ export function createSync({ store, annotations, account, now = Date.now, timers
     if (!member) {
       seen = null;
       if (timer) { timers.clear(timer); timer = null; }
-      tell({ status: 'off', at: null, error: null, waiting: 0 });
+      tell({ status: 'off', at: null, error: null, waiting: 0, tooLarge: [] });
     } else if (member.id !== seen) {
       run().catch(() => {});
     }

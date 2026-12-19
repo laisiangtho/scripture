@@ -2387,7 +2387,7 @@ export default {
   'find.jumpBook': 'Go to a book',
   'mob.sideBySide': 'Side by side',
   'sync.title': 'On every device',
-  'sync.what': 'Your notes, bookmarks and highlights are kept with your account, the same on every device you sign in on.',
+  'sync.what': 'What you make is kept with your account, the same on every device you sign in on: notes, bookmarks and highlights, your reading plan and memory verses, projects, the study board, card templates and ink, and how you like the text set. Sizes, the place you are reading and the arrangement of panes stay with each device.',
   'sync.last': 'Last synced {when}.',
   'sync.never': 'Not synced yet.',
   'sync.syncing': 'Syncing…',
@@ -2395,4 +2395,5 @@ export default {
   'sync.failedNone': 'The site could not be reached. It is tried again by itself.',
   'sync.now': 'Sync now',
   'sync.acting': 'Nothing is synced while signed in as a test account.',
+  'sync.tooLarge': '{what} is too large to keep with your account and stays on this device.',
 };

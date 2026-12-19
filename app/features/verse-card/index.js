@@ -54,6 +54,13 @@ export default {
     const listeners = new Set();
     const repaint = (options = {}) => { for (const fn of listeners) fn(options); };
     const current = () => shelf.templates.find((t) => t.id === shelf.open) ?? shelf.templates[0];
+    // Changed on another of the reader's devices (services/sync.js): the
+    // shelf held here is the old one, and the next save would put it back.
+    records.on('change', ({ detail }) => {
+      if (!detail?.remote || detail.key !== KEY) return;
+      shelf = parseCardShelf(records.get(KEY, null));
+      repaint({ rebuild: true });
+    });
 
     function keep(next, options = {}) {
       shelf = next;

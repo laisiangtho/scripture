@@ -116,6 +116,13 @@ export function createKnowledge(ctx, { guideData }) {
   let progress = '';
 
   const emit = () => events.dispatchEvent(new CustomEvent('change'));
+  // Taught on another of the reader's devices (services/sync.js): what is
+  // held here is the old memory, and the next thing learned would put it back.
+  records.on('change', ({ detail }) => {
+    if (!detail?.remote || detail.key !== GUIDE_KEY) return;
+    memory = readMemory(records.get(GUIDE_KEY, null));
+    emit();
+  });
 
   /** The built-in answers and the downloaded ones, as one index. */
   async function rebuild() {

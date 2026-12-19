@@ -2399,7 +2399,7 @@ export default {
   'find.jumpBook': 'Gå til en bok',
   'mob.sideBySide': 'Side om side',
   'sync.title': 'På alle enheter',
-  'sync.what': 'Notatene, bokmerkene og markeringene dine lagres med kontoen din, like på alle enheter du logger inn på.',
+  'sync.what': 'Det du lager, lagres med kontoen din, likt på alle enheter du logger inn på: notater, bokmerker og markeringer, leseplanen og minnevers, prosjekter, studietavlen, kortmaler og blekk, og hvordan du liker teksten satt. Størrelser, stedet du leser og oppsettet av paneler blir på hver enhet.',
   'sync.last': 'Sist synkronisert {when}.',
   'sync.never': 'Ikke synkronisert ennå.',
   'sync.syncing': 'Synkroniserer…',
@@ -2407,4 +2407,5 @@ export default {
   'sync.failedNone': 'Fikk ikke kontakt med nettstedet. Det prøves igjen av seg selv.',
   'sync.now': 'Synkroniser nå',
   'sync.acting': 'Ingenting synkroniseres mens du er logget inn som en testkonto.',
+  'sync.tooLarge': '{what} er for stort til å lagres med kontoen din og blir på denne enheten.',
 };

@@ -482,6 +482,9 @@ export default {
       const { sync } = ctx;
       const line = h('p', { class: 'acct-note acct-sync-line', role: 'status' });
       const now = h('button', { type: 'button', class: 'btn small', onclick: () => sync.run() }, icon('sync'), L('sync.now'));
+      // A record too long for the site to take, named as the reader knows it.
+      const NAMES = { ink: 'cmd.ink', cards: 'doc.cards', board: 'doc.board', projects: 'doc.projects', memory: 'doc.memory', plan: 'pane.plan', reading: 'pane.plan', guide: 'pane.guide' };
+      const over = h('p', { class: 'acct-note acct-sync-over', hidden: true });
       const paint = (state) => {
         const text = member.acting ? L('sync.acting')
           : state.status === 'syncing' ? L('sync.syncing')
@@ -490,13 +493,17 @@ export default {
         line.textContent = text;
         line.dataset.status = member.acting ? 'off' : state.status;
         now.disabled = Boolean(member.acting) || state.status === 'syncing';
+        const large = member.acting ? [] : (state.tooLarge ?? []);
+        over.hidden = large.length === 0;
+        over.textContent = large.map((item) => L('sync.tooLarge', { what: NAMES[item.id] ? L(NAMES[item.id]) : item.id })).join(' ');
       };
       paint(sync.state);
       const stop = sync.onChange((state) => { if (line.isConnected) paint(state); else stop(); });
       return h('div', { class: 'acct-sync' },
         h('h2', {}, L('sync.title')),
         h('p', { class: 'acct-note' }, L('sync.what')),
-        h('div', { class: 'acct-row' }, line, now));
+        h('div', { class: 'acct-row' }, line, now),
+        over);
     }
 
     function signedIn(member) {
