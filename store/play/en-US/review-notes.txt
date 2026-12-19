@@ -1,7 +1,7 @@
 Play Console takes these by hand (the API has no field for them).
 
 APP ACCESS (Policy › App content › App access)
-All functionality is available without special access. No account is needed: open the app, choose a translation in the Library, and read. Signing in (Google, GitHub or Apple) is optional and unlocks nothing that reading needs: an account is for writing to the people who maintain the app and, where the site has them open, for reading groups. Bookmarks, highlights and notes are kept on the device; they are not uploaded. An account is deleted in the app (More › the account at the top › Delete the account) or at https://laisiangtho.com/account.
+All functionality is available without special access. No account is needed: open the app, choose a translation in the Library, and read. Signing in (Google, GitHub or Apple) is optional and unlocks nothing that reading needs: an account keeps a reader's own bookmarks, highlights and notes the same on every device they sign in on; only that reader can read them, and they are deleted with the account. An account is deleted in the app (More › the account at the top › Delete the account) or at https://laisiangtho.com/account.
 
 FOREGROUND SERVICE (Policy › App content › Foreground service permissions)
 Type: Media playback (FOREGROUND_SERVICE_MEDIA_PLAYBACK).

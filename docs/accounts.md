@@ -8,6 +8,7 @@ in one D1 database, `laisiangtho-app`, which beta and live share.
 |---|---|
 | Tables | `assets/db/migrations/` (members, sign-in identities, sessions, app links, role history, settings; `0013_test_accounts.sql`: test accounts, invites) |
 | Sign-in | `worker/routes/auth.js`, `worker/lib/apple.js` |
+| Notes, bookmarks and highlights on every device | `worker/routes/sync.js`, `0015_sync.sql` (`docs/sync.md`) |
 | Sessions | `worker/lib/session.js`: a `__Host-` cookie on the site, a bearer token in the app; stored only as SHA-256 hashes |
 | Linking the app | `worker/routes/link.js` |
 | Members and levels | `worker/routes/members.js`, `worker/lib/roles.js` |

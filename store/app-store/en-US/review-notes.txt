@@ -1,7 +1,7 @@
 No account is needed. Every feature for reading works without signing in: open the app, choose a translation in the Library, and read.
 
 SIGNING IN (optional)
-Signing in with Apple, Google or GitHub unlocks nothing that reading needs. An account is for writing to the people who maintain the app and, where the site has them open, for reading groups. Bookmarks, highlights and notes are kept on the device; they are not uploaded. An account is deleted from within the app: More › the account at the top › Delete the account, confirmed by typing the text it asks for. It is also reached at https://laisiangtho.com/account.
+Signing in with Apple, Google or GitHub unlocks nothing that reading needs. An account keeps a reader's own bookmarks, highlights and notes the same on every device they sign in on (Account › On every device); only that reader can read them, and they are deleted with the account. An account is deleted from within the app: More › the account at the top › Delete the account, confirmed by typing the text it asks for. It is also reached at https://laisiangtho.com/account.
 
 TRANSLATIONS
 The translations are downloaded once from the Lai Siangtho catalog (github.com/laisiangtho/bible) and from the public sources getBible.net and eBible.org, then read offline. The app does not change their text.

@@ -251,6 +251,14 @@ first.
 
 #### Reading
 
+- **Your notes on every device.** Signed in, your notes, bookmarks and
+  highlights are kept with your account and are the same on every device you
+  sign in on: sent a few seconds after a change, fetched when the app opens
+  or comes back to the front, and waiting when there is no network. A
+  deletion on one device removes it from the others; of two edits to one
+  note the later is kept. The Account page says when it last synced and has
+  *Sync now*. Only you can read them; they go with the account when it is
+  deleted. Projects, plans, ink and settings are not synced yet.
 - **Files fetched through the site arrive whole.** A file its source sent
   compressed was passed on with the compressed size as its length, which
   could cut it short; the length is now passed on only for a file sent as

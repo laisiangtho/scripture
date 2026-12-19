@@ -26,14 +26,6 @@ at the foot.
    Done when: a native reader has gone through `locale/my.json` and
    `locale/ctd.json` and the marks are removed.
 
-4a. **Say only what signing in does.** The Account page (`acct.why`) and both
-   stores' descriptions say an account keeps notes, bookmarks and highlights
-   across devices. Nothing uploads them: they stay on the device, and an
-   account is for writing to the maintainers and for reading groups. A store
-   may refuse a listing that promises what the app does not do.
-   Done when: either the words say what an account is for today, or item 19
-   is built. **decide** which.
-
 5. **Strong's tense codes.** The KJV's morphology is `strongMorph:TH8804`,
    which the word study shows as a raw code.
    Done when: the TH/TG table (published with the tagged KJV texts; its licence to be checked first) is generated
@@ -98,12 +90,13 @@ at the foot.
 
 ## Ideas that need a decision first
 
-19. **Moving material between devices without a file.** Notes, bookmarks and
-    projects travel only as an export today. The site now has accounts and a
-    database (`docs/accounts.md`), so the hosted way is open: the member's
-    own marks kept with the account, merged by id as an import is. **decide**:
-    what is uploaded and when, how two devices' changes meet, and what the
-    privacy page then says. See 4a.
+19. **Sync the rest of a reader's own.** Notes, bookmarks and highlights
+    sync (`docs/sync.md`). Reading plans, memory verses, projects, the board,
+    ink, cards and settings do not: each is one record, so the newer whole
+    record would replace the older and lose its change. **decide**: which of
+    them are worth it, and whether the large ones are split into items first.
+    Also: the Workspace's Members page showing how many items a member keeps
+    (never what), and pruning rows deleted long ago.
 
 21. **Recorded audio.** Read aloud speaks with the device's voices, which
     have no Zolai and often no Burmese. eBible.org and others publish
@@ -153,6 +146,11 @@ testaments. In the order suggested.
     on in the developer portal, and a build made after it, before
     `laisiangtho.com/john/3/16` opens the app (`docs/deep-links.md`).
 
+31. **The stores' forms for sync.** Play's Data safety form and the App
+    Store's privacy answers have to name notes, bookmarks and highlights as
+    user content kept with the account before a build with sync is released
+    (`docs/sync.md`, Privacy).
+
 30. **Play's foreground-service declaration.** Read aloud with the screen
     off uses a media-playback service; Play holds a production release until
     the declaration is filled in the console
@@ -167,6 +165,8 @@ testaments. In the order suggested.
 - 10, study packs, as Study data: cross-references, Nave's Topical Bible and
   others, got from the Library (`docs/architecture.md`, 3d-x-c-iii).
 - 20, an interface in Zolai (Tedim): shipped, awaiting review (item 4).
+- 19, in part: a signed-in reader's notes, bookmarks and highlights on every
+  device (`docs/sync.md`).
 - Reading aloud, reading groups, accounts, passage links that open the app,
   and the phone shell were not on this list and are described in
   `docs/architecture.md`, `docs/groups.md`, `docs/accounts.md` and
