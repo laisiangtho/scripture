@@ -36,6 +36,7 @@ import { body, errorResponse, json } from './lib/http.js';
 import { getSetting, getSettings, setSetting, usageSettings } from './lib/settings.js';
 import { currentMember } from './lib/session.js';
 import { account } from './routes/account.js';
+import { sync } from './routes/sync.js';
 import { auth, me, providersOffered } from './routes/auth.js';
 import { devices, link } from './routes/link.js';
 import { corrections } from './routes/corrections.js';
@@ -143,9 +144,10 @@ async function api(request, env, parts) {
     if (request.method === 'POST') return head === 'ping' ? ping(request, env) : pulse(request, env);
     throw new AppError('method_not_allowed', 'The app sends this (POST); it has nothing to show.');
   }
-  if (head === 'members' || head === 'settings' || head === 'inbox' || head === 'stats' || head === 'live' || head === 'groups' || head === 'hidden' || head === 'corrections' || head === 'notifications' || head === 'push') {
+  if (head === 'members' || head === 'settings' || head === 'inbox' || head === 'stats' || head === 'live' || head === 'groups' || head === 'hidden' || head === 'corrections' || head === 'notifications' || head === 'push' || head === 'sync') {
     const actor = await currentMember(request, env);
     if (!actor) throw new AppError('unauthorized', 'Sign in to do this.');
+    if (head === 'sync') return sync(request, env, actor, parts);
     if (head === 'corrections') return corrections(request, env, actor, parts);
     if (head === 'notifications' || head === 'push') return notifications(request, env, actor, parts);
     if (head === 'groups') return groups(request, env, actor, parts);
