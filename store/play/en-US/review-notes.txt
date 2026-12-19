@@ -1,0 +1,9 @@
+Play Console takes these by hand (the API has no field for them).
+
+APP ACCESS (Policy › App content › App access)
+All functionality is available without special access. No account is needed: open the app, choose a translation in the Library, and read. Signing in (Google, GitHub or Apple) is optional and only keeps bookmarks, highlights and notes across devices. An account is deleted in the app (More › the account at the top › Delete the account) or at https://laisiangtho.com/account.
+
+FOREGROUND SERVICE (Policy › App content › Foreground service permissions)
+Type: Media playback (FOREGROUND_SERVICE_MEDIA_PLAYBACK).
+Use: Read aloud. A chapter is spoken with the device's text-to-speech voices and goes on with the screen off; a media notification shows play, pause and next/previous chapter, also from headphones and a car's media controls. The service runs only while a chapter is being read aloud, started by the reader, and stops when the reading stops.
+To try it: open a chapter, choose Read aloud from the ⋯ menu at the top, then turn the screen off.

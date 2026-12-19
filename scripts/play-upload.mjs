@@ -7,6 +7,10 @@
  *   GOOGLE_PLAY_ACCOUNT='<the service account's JSON key>' \
  *     node scripts/play-upload.mjs <bundle.aab> [--track internal] [--notes "…"] [--apply]
  *
+ * The release notes ("What's new") are --notes, or else
+ * store/play/en-US/whats-new.txt: one or the other, never none, since a
+ * release without them shows Play's users only the version.
+ *
  * The steps, all in one edit (nothing shows in Play until it is committed):
  *   1. an access token, from a JWT the service account signs (RS256);
  *   2. an edit opened for the app (com.laisiangtho.bible);
@@ -41,12 +45,14 @@ function option(name) {
 const [bundle] = process.argv.slice(2).filter((a, i, all) => !a.startsWith('--') && !['--track', '--notes', '--rollout'].includes(all[i - 1]));
 const rollout = Number(option('--rollout') ?? 100);
 const track = option('--track') ?? 'internal';
-const notes = option('--notes') ?? '';
+const NOTES_FILE = new URL('../store/play/en-US/whats-new.txt', import.meta.url);
+const notes = (option('--notes') ?? (await readFile(NOTES_FILE, 'utf8').catch(() => fail(`no --notes and no ${NOTES_FILE.pathname}: Play's "What's new" would be empty`)))).trim();
 const apply = process.argv.includes('--apply');
 
 if (!bundle || !bundle.endsWith('.aab')) fail('usage: node scripts/play-upload.mjs <bundle.aab> [--track internal] [--notes "…"] [--apply]');
 if (!TRACKS.includes(track)) fail(`unknown track "${track}" (expected ${TRACKS.join(', ')})`);
 if (!(rollout > 0 && rollout <= 100)) fail(`--rollout is a share of users in per cent, above 0 and at most 100, not "${option('--rollout')}"`);
+if (!notes) fail('the release notes are empty');
 if (notes.length > 500) fail(`the release notes are ${notes.length} characters; Play takes at most 500`);
 const size = await stat(bundle).then((s) => s.size).catch(() => fail(`no bundle at ${bundle}`));
 const acc = account();

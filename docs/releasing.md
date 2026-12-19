@@ -243,6 +243,16 @@ the Play icon are drawn by `node scripts/store-art.mjs`. The App Privacy
 answers (Apple) and the Data safety form (Play) stay in each store's own
 console.
 
+What's new and the notes for review are kept there too, and written for each
+release:
+
+| File | Goes to |
+|---|---|
+| `store/play/en-US/whats-new.txt` | Play's "What's new" for every bundle `play-upload.mjs` puts on a track, unless the run gives `notes` (at most 500 characters). A promotion keeps the notes of the release it promotes |
+| `store/app-store/en-US/whats-new.txt` | The version's "What's New in This Version", by `apple listing --part texts` |
+| `store/app-store/en-US/review-notes.txt` | The notes for App Review on the version being prepared, by `apple listing --part texts` |
+| `store/play/en-US/review-notes.txt` | Kept to paste by hand: Play's API has no field for App access or the foreground-service declaration |
+
 **Tools**, a page of the app for admins and owners (`app/features/tools`),
 builds these lines from forms: the tool, the task, its fields, and Check only
 or Do it. It copies the line and opens the Run workflow; it holds no key and

@@ -1,7 +1,24 @@
-Lai Siangtho is made again, from one codebase:
-• Any number of translations side by side
-• Search across the whole Bible, with instant suggestions
-• Strong's numbers and word study, where a translation has them
-• Bookmarks, highlights and notes, with an optional account to keep them across devices
-• Text from small to very large, light and dark
-Translations, bookmarks and notes kept by the earlier version can be brought over on the first start.
+Read aloud, links that open the app, and a Library that finds every translation.
+
+READ ALOUD
+• Any chapter read aloud in the voices of the device, the verse lit as it is read, on into the next chapter
+• Goes on with the screen off: the lock screen, headphones and the car play, pause and turn the chapter
+
+LIBRARY
+• Every source in one list: the Lai Siangtho catalog, getBible and eBible.org, with what is already on the device marked
+• Find a language by any of its names, in English or in its own
+• Each translation drawn as a small book, the one being read marked with a ribbon
+• Study data in one row for each set; Nave's Topical Bible topics keep their parts
+
+READING
+• Links to a passage, such as laisiangtho.com/john/3/16, open in the app
+• Tabs keep their own chapters
+• Highlight colours with names, the same on every device
+• Cross-references in the translation's own numerals
+• A menu of what can be done with a verse or a passage, on a long press or a right click
+
+ON A PHONE
+• One clean head on every page: a large title that settles into the bar as the page scrolls
+• Search results scroll with the keyboard up, and the bar of books under the count is a way through them: slide a finger along it to go from book to book
+
+Thank you for reading with Lai Siangtho. Write to us from the contact page in the app.

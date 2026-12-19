@@ -35,6 +35,7 @@
  *     promotional-text.txt   at most 170 (changeable at any time)
  *     support-url.txt, marketing-url.txt
  *     whats-new.txt          at most 4000 (not for a first version)
+ *     review-notes.txt       at most 4000: the notes for App Review
  *     iphone-6.9/*.png       1320×2868 (or 1290×2796), up to 10
  *     ipad-13/*.png          2064×2752 (or 2048×2732), up to 10
  *   A file left out leaves that field as App Store Connect has it. The
@@ -106,7 +107,8 @@ const AUTH = { authorization: `Bearer ${token()}` };
  * One call; a failure stops the run with Apple's own answer.
  * @param {string} what
  * @param {string} path  Under /v1, or a full address.
- * @param {{ method?: string, body?: object }} [init]
+ * @param {{ method?: string, body?: object, allow404?: boolean }} [init]
+ *   allow404: a missing thing answered as null rather than a failure.
  */
 async function call(what, path, init = {}) {
   const res = await fetch(path.startsWith('https:') ? path : `${API}${path}`, {
@@ -115,6 +117,7 @@ async function call(what, path, init = {}) {
     body: init.body ? JSON.stringify(init.body) : undefined,
   });
   const text = await res.text();
+  if (res.status === 404 && init.allow404) return null;
   if (!res.ok) {
     const hint = res.status === 403 ? ' (the API key needs the App Manager or Admin role in App Store Connect, Users and Access, Integrations)' : '';
     fail(`${what}: ${res.status}${hint}\n${text}`);
@@ -258,6 +261,26 @@ if (command === 'listing') {
               body: { data: { type: 'appStoreVersionLocalizations', attributes: { locale: LOCALE, ...change }, relationships: { appStoreVersion: { data: { type: 'appStoreVersions', id: version.id } } } } },
             })
           ).data;
+      }
+    }
+  }
+
+  if (only !== 'screenshots') {
+    // The notes for App Review: the version's review details, made if there are none.
+    const notes = await text('review-notes.txt', 4000);
+    if (notes !== undefined) {
+      const detail = (await call('Reading the review details', `/appStoreVersions/${version.id}/appStoreReviewDetail`, { allow404: true }))?.data ?? null;
+      if (detail?.attributes?.notes !== notes) {
+        changes++;
+        console.log('review notes');
+        if (apply) {
+          if (detail) await call('Changing the review notes', `/appStoreReviewDetails/${detail.id}`, { method: 'PATCH', body: patch('appStoreReviewDetails', detail.id, { notes }) });
+          else
+            await call('Adding the review details', '/appStoreReviewDetails', {
+              method: 'POST',
+              body: { data: { type: 'appStoreReviewDetails', attributes: { notes }, relationships: { appStoreVersion: { data: { type: 'appStoreVersions', id: version.id } } } } },
+            });
+        }
       }
     }
   }
