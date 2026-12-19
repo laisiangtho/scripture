@@ -423,10 +423,13 @@ test('reading groups on a phone: a tab of their own, one part at a time', { skip
   await page.waitForFunction(() => document.body.dataset.phoneView !== 'page');
   await page.locator('.ph-tab[data-tab="groups"]').tap();
   await page.locator('.grc-row', { hasText: 'Tuesday group' }).waitFor();
-  // The large title fades in with its page.
-  await page.waitForFunction(() => { const t = document.querySelector('.ph-root-title'); return t && Number(getComputedStyle(t).opacity) > 0.9; });
+  // The large title comes in with its page: measured once it is there to measure.
+  let head = await headOf(page);
+  for (let i = 0; i < 30 && head.middle === null; i += 1) {
+    await page.waitForTimeout(100);
+    head = await headOf(page);
+  }
   {
-    const head = await headOf(page);
     assert.deepEqual(head.strays, [], 'no Back of its own');
     assert.ok(Math.abs(head.middle - head.width / 2) <= 2, `the title in the middle (${head.middle})`);
   }
