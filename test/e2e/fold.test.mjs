@@ -79,7 +79,8 @@ test('a folding phone', { skip: !(await available()) }, async (t) => {
     // Once the page has done putting the last place back (it holds it for a
     // moment against anything but the reader's hand).
     await page.waitForTimeout(500);
-    await page.evaluate(() => { document.querySelector('.panes .leaf-scroll').scrollTop = 0; });
+    // Told at once, as above.
+    await page.evaluate(() => { const leaf = document.querySelector('.panes .leaf-scroll'); leaf.scrollTop = 0; leaf.dispatchEvent(new Event('scroll')); });
     await page.waitForTimeout(200);
     await page.setViewportSize(OPEN);
     await page.waitForFunction(() => document.body.dataset.phone !== 'on');
