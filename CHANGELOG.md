@@ -547,6 +547,10 @@ first.
 
 #### Desktop
 
+- **Text and layout stays where it was opened.** Choosing *Plain* for words
+  with Strong's numbers, or leaving it, sent the panel to the top corner of
+  the window: its hint changes from one line to two, and the panel was placed
+  again by a status bar button that had since been redrawn.
 - **Tauri 2.13** (crates and CLI 2.13.1), now that its dialog plugin (2.9)
   has followed it to the newer GTK bindings; Rust 1.92 or later.
 - **The app is now built with Tauri instead of Electron**, and the same build
