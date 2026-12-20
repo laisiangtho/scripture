@@ -25,9 +25,13 @@ const top = (page, leaf = 0) => page.evaluate((i) => {
   return { id: verse?.id ?? null, offset: verse ? Math.round(verse.getBoundingClientRect().top - from) : null };
 }, leaf);
 
-/** Verse 16 with its first line just past the top of the reading. */
-const toVerse16 = (page) => page.evaluate(() => {
-  const verse = document.getElementById('v16');
+/**
+ * Verse 6 with its first line just past the top of the reading. A verse well
+ * short of the chapter's end: nearer it, the wider page has too little below
+ * the verse to bring it to the top, and stops at its foot.
+ */
+const toVerse6 = (page) => page.evaluate(() => {
+  const verse = document.getElementById('v6');
   const leaf = verse.closest('.leaf-scroll');
   leaf.scrollTop += verse.getBoundingClientRect().top - leaf.getBoundingClientRect().top - (parseFloat(getComputedStyle(leaf).paddingTop) || 0) + 10;
 });
@@ -50,27 +54,20 @@ test('a folding phone', { skip: !(await available()) }, async (t) => {
 
   await t.test('opened and closed mid-chapter, the reader is at the same verse', async () => {
     assert.equal(await page.evaluate(() => document.body.dataset.phone), 'on', 'closed, it is a phone');
-    // Verse 16 with its first line just past the top of the reading.
-    await toVerse16(page);
+    await toVerse6(page);
     const before = await settled(() => top(page), { what: 'the place, closed' });
-    assert.equal(before.id, 'v16');
+    assert.equal(before.id, 'v6');
 
     await page.setViewportSize(OPEN);
     await page.waitForFunction(() => document.body.dataset.phone !== 'on');
-    if (process.env.E2E_BROWSER === 'webkit') {
-      for (let i = 0; i < 16; i += 1) {
-        console.log('TRACE', i, JSON.stringify(await page.evaluate(() => { const el = document.querySelector('.panes .leaf-scroll'); const v = document.getElementById('v16').getBoundingClientRect(); return { st: Math.round(el.scrollTop), cw: el.clientWidth, pad: getComputedStyle(el).paddingTop, top: Math.round(el.getBoundingClientRect().top), v16: Math.round(v.top), leaves: document.querySelectorAll('.panes .leaf-scroll').length, panes: document.querySelector('.panes').clientWidth }; })));
-        await page.waitForTimeout(120);
-      }
-    }
     const open = await settled(() => top(page), { what: 'the place, open' });
-    assert.equal(open.id, 'v16', 'the same verse at the top of the wider page');
+    assert.equal(open.id, 'v6', 'the same verse at the top of the wider page');
     assert.ok(Math.abs(open.offset - before.offset) <= 2, `as far down as it was (${open.offset} for ${before.offset})`);
 
     await page.setViewportSize(CLOSED);
     await page.waitForFunction(() => document.body.dataset.phone === 'on');
     const closed = await settled(() => top(page), { what: 'the place, closed again' });
-    assert.equal(closed.id, 'v16', 'and closed again');
+    assert.equal(closed.id, 'v6', 'and closed again');
     assert.ok(Math.abs(closed.offset - before.offset) <= 2, `as far down as it was (${closed.offset} for ${before.offset})`);
   });
 
@@ -88,8 +85,8 @@ test('a folding phone', { skip: !(await available()) }, async (t) => {
 
   await t.test('a place noted in one chapter is not kept in the next', async () => {
     await page.waitForTimeout(500);
-    await toVerse16(page);
-    assert.equal((await settled(() => top(page), { what: 'the place' })).id, 'v16');
+    await toVerse6(page);
+    assert.equal((await settled(() => top(page), { what: 'the place' })).id, 'v6');
     // The next chapter opens at its top, with no scrolling to note it by.
     await page.evaluate(() => { location.hash = '#/1/2'; });
     await page.waitForFunction(() => document.querySelector('.panes .leaf-scroll')?.scrollTop === 0 && document.querySelectorAll('.panes .verse').length === 25);
