@@ -425,6 +425,13 @@ first.
 
 #### Phones
 
+- **A tablet keeps clear of the system's bars.** On an iPad or an Android
+  tablet the tab strip started under the clock and the battery, and the bar
+  at the foot ran under the home indicator; the layout now starts below one
+  and ends above the other, and so do the side drawers. On a Mac the empty
+  band between the title strip and the tabs is gone.
+- **Store pictures show the app edge to edge:** the screen is drawn under the
+  clock as on the device, not below a band of another colour.
 - **The verse tip stays with the reading.** Pressing a tab before *Got it*
   left the tip over Settings, Search and every other page; it now goes with
   the reading and comes back with it.

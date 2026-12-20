@@ -42,9 +42,13 @@ const TRANSLATIONS = ['tedim1932', '1', 'judson1835'];
 
 /** The two screens the pictures are taken on, in CSS pixels and their scale. */
 const FORMS = {
-  phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 },
+  // `insets` are the device's safe areas: the app draws to the screen's edges,
+  // under the status bar, as it does on the device, and keeps clear of them itself.
+  // Tall enough that the screen runs off the foot of every page, tilted or not.
+  phone: { viewport: { width: 390, height: 920 }, deviceScaleFactor: 3, insets: { top: 62, bottom: 34 } },
   // An 11" iPad's screen: the 13" one's 1032 points make the text too small in the frame.
-  tablet: { viewport: { width: 834, height: 1112 }, deviceScaleFactor: 2.5 },
+  // Taller than the iPad, for the narrow pages of the Play Store's tablets.
+  tablet: { viewport: { width: 834, height: 1300 }, deviceScaleFactor: 2.5, insets: { top: 24, bottom: 20 } },
 };
 
 /**
@@ -227,7 +231,8 @@ const browser = await chromium.launch({ executablePath: chromiumPath() || undefi
  * @param {keyof typeof FORMS} form @param {boolean} dark
  */
 async function device(form, dark, voice = false) {
-  const ctx = await browser.newContext({ ...FORMS[form], isMobile: true, hasTouch: true, colorScheme: dark ? 'dark' : 'light', serviceWorkers: 'block' });
+  const { insets, ...screen } = FORMS[form];
+  const ctx = await browser.newContext({ ...screen, isMobile: true, hasTouch: true, colorScheme: dark ? 'dark' : 'light', serviceWorkers: 'block' });
   if (voice) {
     // One English voice that reads two verses and holds on the third.
     await ctx.addInitScript(() => {
@@ -274,6 +279,7 @@ async function device(form, dark, voice = false) {
     return route.fulfill({ status: res.status(), headers, body });
   });
   const page = await ctx.newPage();
+  await (await ctx.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets });
   await page.goto(server.origin);
   await page.waitForSelector('.wl .btn.primary', { timeout: 30000 });
   await page.locator('.wl .btn.primary').click();
@@ -427,19 +433,21 @@ function framed(set, frame, caption, shot, { cover }) {
     ? `radial-gradient(120% 80% at 50% 0%, ${shade(frame.hue, -0.25)} 0%, ${shade(frame.hue, -0.6)} 50%, ${shade(frame.hue, -0.78)} 100%)`
     : `radial-gradient(120% 80% at 50% 0%, ${shade(frame.hue, 0.18)} 0%, ${shade(frame.hue, -0.12)} 48%, ${shade(frame.hue, -0.42)} 100%)`;
 
-  // The device: a phone with its island, or a tablet; the screen under a
-  // status bar of its own (the screens are taken without one).
+  // The device: a phone with its island, or a tablet. The clock and the
+  // battery lie over the screen, which the app has drawn to the top edge.
   const dw = frame.cover ? W * (phone ? 0.65 : 0.78) : W * (phone ? 0.74 : 0.84);
   const pad = dw * (phone ? 0.0225 : 0.016);
   const android = set.os === 'android';
   const radius = dw * (phone ? (android ? 0.11 : 0.153) : 0.05);
-  const bar = dw * (phone ? 0.153 : 0.045);
   const top = frame.cover ? H * 0.69 : H * 0.245;
   const tilt = (frame.tilt ?? 0) * (phone ? 1 : 0.4);
   const screenW = dw - pad * 2;
   const scale = screenW / form.viewport.width;
+  const bar = form.insets.top * scale;
+  // The screen runs off the foot of the page, at any tilt, or the frame's black shows under it.
+  const reach = top + pad + form.viewport.height * scale - Math.tan(Math.abs(tilt) * Math.PI / 180) * dw;
+  if (reach < H) throw new Error(`${set.id} ${frame.name}: the screen ends ${Math.ceil(H - reach)}px above the foot of the page; FORMS.${set.form} needs a taller viewport`);
   const ink = dark ? '#f2f2f5' : '#111';
-  const screenGround = dark ? '#1b1a1f' : '#fff';
   const status = android
     ? `<div class="sb"><span>12:30</span><svg viewBox="0 0 120 34"><g fill="${ink}"><path d="M14 30 1 13a19 19 0 0 1 26 0z"/><path d="M58 31V3L30 31z"/><rect x="74" y="1" width="18" height="32" rx="3"/><rect x="79" y="-2" width="8" height="5" rx="1"/></g></svg></div>`
     : `<div class="sb"><span>9:41</span><svg viewBox="0 0 120 34"><g fill="${ink}"><rect x="0" y="22" width="9" height="12" rx="2"/><rect x="13" y="15" width="9" height="19" rx="2"/><rect x="26" y="8" width="9" height="26" rx="2"/><rect x="39" y="1" width="9" height="33" rx="2"/><rect x="64" y="5" width="48" height="26" rx="8" fill="none" stroke="${ink}" stroke-width="3"/><rect x="69" y="10" width="36" height="16" rx="4"/></g></svg></div>`;
@@ -478,8 +486,8 @@ body::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.2
  transform:rotate(${tilt}deg);transform-origin:50% 0;box-shadow:0 0 0 ${px(3)} #34343b,0 0 0 ${px(5)} #0b0b0d,0 ${px(60)} ${px(120)} rgba(0,0,0,.45),0 ${px(20)} ${px(40)} rgba(0,0,0,.3)}
 ${phone && !android ? `.dev::after{content:"";position:absolute;left:50%;top:${dw * 0.047}px;width:${dw * 0.255}px;height:${dw * 0.073}px;margin-left:${-dw * 0.1275}px;border-radius:99px;background:#000}` : ''}
 ${phone && android ? `.dev::after{content:"";position:absolute;left:50%;top:${dw * 0.055}px;width:${dw * 0.045}px;height:${dw * 0.045}px;margin-left:${-dw * 0.0225}px;border-radius:50%;background:#000;box-shadow:0 0 0 ${dw * 0.004}px #1c1c22}` : ''}
-.scr{width:100%;height:100%;border-radius:${radius - pad}px;overflow:hidden;background:${screenGround}}
-.sb{height:${bar}px;display:flex;align-items:center;justify-content:space-between;padding:${phone ? `${bar * 0.15}px ${dw * 0.088}px 0` : `0 ${dw * 0.035}px`};box-sizing:border-box;font:${android ? 500 : 600} ${phone ? dw * (android ? 0.04 : 0.047) : dw * 0.018}px "Inter",sans-serif;color:${ink}}
+.scr{position:relative;width:100%;height:100%;border-radius:${radius - pad}px;overflow:hidden;background:#000}
+.sb{position:absolute;left:0;right:0;top:0;z-index:1;height:${bar}px;display:flex;align-items:center;justify-content:space-between;padding:${phone ? `${bar * 0.15}px ${dw * 0.088}px 0` : `0 ${dw * 0.035}px`};box-sizing:border-box;font:${android ? 500 : 600} ${phone ? dw * (android ? 0.04 : 0.047) : dw * 0.018}px "Inter",sans-serif;color:${ink}}
 .sb svg{height:${phone ? dw * 0.035 : dw * 0.014}px}
 .scr img{display:block;width:100%;height:auto}
 .top{position:absolute;left:0;right:0;top:${H * 0.052}px;display:flex;flex-direction:column;align-items:center;text-align:center}
@@ -536,7 +544,7 @@ h2{margin:12px 0 0;font-family:"Bitstream Charter",Charter,serif;font-size:36px;
 .dev{position:absolute;right:90px;top:60px;width:300px;height:640px;padding:7px;box-sizing:border-box;border-radius:34px;background:#0d0d10;transform:rotate(4deg);transform-origin:50% 0;
  box-shadow:0 0 0 1.5px #34343b,0 24px 50px rgba(0,0,0,.45)}
 .dev::after{content:"";position:absolute;left:50%;top:16px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#000}
-.scr{width:100%;height:100%;border-radius:27px;overflow:hidden;background:#fff;padding-top:40px;box-sizing:border-box}
+.scr{width:100%;height:100%;border-radius:27px;overflow:hidden;background:#000}
 .scr img{display:block;width:100%;height:auto}
 </style></head><body><div class="wall">${lines}</div>
 <div class="l"><img src="file://${join(ROOT, 'public/icons/icon-512.png')}" alt=""><div class="name">Lai Siangtho</div><h1>The Holy Bible</h1><h2>in <span class="gold">29 languages</span></h2></div>
