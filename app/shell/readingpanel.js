@@ -95,13 +95,26 @@ export function createReadingPanel(ctx) {
 
 
   let anchor = null;
+  /**
+   * The control the panel hangs from, as it is now. The status bar is drawn
+   * again when a setting changes, and the button the panel was opened from is
+   * then no longer in the page: a panel placed by it went to the screen's
+   * corner. The button drawn in its place is found by its classes.
+   */
+  function anchored() {
+    if (anchor && !anchor.isConnected) {
+      const classes = [...anchor.classList].map((c) => `.${CSS.escape(c)}`).join('');
+      anchor = classes ? document.querySelector(classes) : null;
+    }
+    return anchor;
+  }
 
   document.addEventListener('pointerdown', (e) => {
-    if (panel.hidden || panel.contains(e.target) || anchor?.contains(e.target)) return;
+    if (panel.hidden || panel.contains(e.target) || anchored()?.contains(e.target)) return;
     close();
   });
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
-  window.addEventListener('resize', () => { if (!panel.hidden && anchor) place(anchor); });
+  window.addEventListener('resize', () => { if (!panel.hidden && anchored()) place(anchor); });
 
   function resetAll() {
     ctx.state.set({
@@ -141,7 +154,8 @@ export function createReadingPanel(ctx) {
         h('span', { class: 'strongs' }, L('sw.sample'), id === 'numbers' ? h('sup', { class: 'strongs-code' }, 'H1697') : null)),
       h('span', { class: 'rp-word-n' }, L(`sw.${id}`)))));
     wordsHint.textContent = L(`sw.${s.strongsMode}Hint`);
-    if (!panel.hidden && anchor && panel.offsetHeight !== placedAt) place(anchor);
+    // With no control left to hang from, it stays where it is.
+    if (!panel.hidden && anchored() && panel.offsetHeight !== placedAt) place(anchor);
   }
 
   function place(from) {

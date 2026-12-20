@@ -232,6 +232,15 @@ input[type="checkbox"],input[type="radio"],input[type="range"],input[type="color
 /* No titlebar row. The top band is the tab strips themselves; on a frameless
    window the whole band is the drag handle. */
 #app{padding-top:var(--mac-inset)}
+/* A tablet draws to the screen's edges: the band starts under the system's
+   clock and battery, and the bar at the foot ends above the home indicator.
+   The space is the band's own colour (the body's). A phone keeps clear of
+   both itself (phone.css). */
+body:not([data-phone]){--mac-inset:env(safe-area-inset-top,0px)}
+body:not([data-phone]) > #app{padding-bottom:env(safe-area-inset-bottom,0px)}
+/* The shell's frame stands inside the page's: the insets are the outer one's,
+   once, and the inner fills what is left of it. */
+#app > #app{padding-top:0;flex:1 1 auto;min-height:0;height:auto}
 body[data-platform="darwin"]{--mac-inset:28px}
 body[data-platform="darwin"]::before{
   content:"";position:fixed;top:0;left:0;right:0;height:28px;z-index:60;
@@ -1681,7 +1690,9 @@ body.has-drawer .scrim-mobile{opacity:1;pointer-events:auto}
      tabs are what the app looks like, in every layout. */
   .sidebar{
     position:fixed;top:0;bottom:0;z-index:50;box-shadow:var(--shadow-l);
-    padding-bottom:var(--gutter);
+    /* Its tabs start under the system's bar (a tablet) or the title strip (a Mac). */
+    padding-top:var(--mac-inset);
+    padding-bottom:calc(var(--gutter) + env(safe-area-inset-bottom,0px));
   }
   /* A drawer has two free edges, so both get the gutter. */
   .sidebar .pane-view.is-active{margin-inline:var(--gutter)}

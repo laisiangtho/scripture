@@ -425,6 +425,13 @@ first.
 
 #### Phones
 
+- **A tablet keeps clear of the system's bars.** On an iPad or an Android
+  tablet the tab strip started under the clock and the battery, and the bar
+  at the foot ran under the home indicator; the layout now starts below one
+  and ends above the other, and so do the side drawers. On a Mac the empty
+  band between the title strip and the tabs is gone.
+- **Store pictures show the app edge to edge:** the screen is drawn under the
+  clock as on the device, not below a band of another colour.
 - **The verse tip stays with the reading.** Pressing a tab before *Got it*
   left the tip over Settings, Search and every other page; it now goes with
   the reading and comes back with it.
@@ -540,6 +547,10 @@ first.
 
 #### Desktop
 
+- **Text and layout stays where it was opened.** Choosing *Plain* for words
+  with Strong's numbers, or leaving it, sent the panel to the top corner of
+  the window: its hint changes from one line to two, and the panel was placed
+  again by a status bar button that had since been redrawn.
 - **Tauri 2.13** (crates and CLI 2.13.1), now that its dialog plugin (2.9)
   has followed it to the newer GTK bindings; Rust 1.92 or later.
 - **The app is now built with Tauri instead of Electron**, and the same build

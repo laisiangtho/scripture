@@ -591,6 +591,22 @@ test('the app in a browser', options, async (t) => {
     assert.deepEqual(await fits(), { onScreen: true, scrolls: false }, 'at the largest interface size too');
     await slider.evaluate((n) => { n.value = '13'; n.dispatchEvent(new Event('input', { bubbles: true })); });
     await page.waitForTimeout(300);
+    // A way of showing studied words changes the panel's height (its hint
+    // runs to one line or two) and the status bar is drawn again under it:
+    // the panel stays over its control, not at the screen's corner.
+    const over = () => page.evaluate(() => {
+      const panel = document.querySelector('.rpanel').getBoundingClientRect();
+      const control = document.querySelector('.statusbar .sb-reading').getBoundingClientRect();
+      const middle = control.left + control.width / 2;
+      return panel.left <= middle && middle <= panel.right && Math.abs(panel.bottom - control.top) <= 16;
+    });
+    const was = await page.locator('.rpanel .rp-word[aria-checked="true"]').getAttribute('data-words-pick');
+    for (const pick of ['plain', 'quiet', 'plain', 'marked', 'numbers', 'plain', was]) {
+      await page.locator(`.rpanel .rp-word[data-words-pick="${pick}"]`).click();
+      await page.waitForFunction((want) => document.body.dataset.words === want, pick);
+      assert.ok(await over(), `over its control after ${pick}`);
+      assert.deepEqual(await fits(), { onScreen: true, scrolls: false });
+    }
     await page.keyboard.press('Escape');
   });
 
