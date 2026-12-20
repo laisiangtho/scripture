@@ -2401,4 +2401,9 @@ export default {
   'fold.larger': 'Larger text',
   'set.widePhone': 'Phone layout on this screen',
   'set.widePhoneHint': 'This screen is wide enough for the tablet\'s layout. On, it keeps the phone\'s: the tabs at the foot, one page at a time.',
+  'set.bring': 'From the earlier version',
+  'set.bringHint': 'The translations, highlights, notes and bookmarks the earlier Lai Siangtho kept on this device. Bringing them over again adds only what is not here yet.',
+  'set.bringLast': 'Last brought over {when}: {what}.',
+  'set.bringNone': 'nothing new',
+  'set.bringNow': 'Bring over again',
 };

@@ -179,6 +179,14 @@ testaments. In the order suggested.
     does not build for watchOS). The smallest piece worth making is a verse
     of the day on the watch face; after the stores have the first release.
 
+34. **The update from the earlier app, tried on a phone.** The bring-over
+    (`docs/bring-over.md`) has never read a file the Flutter app itself
+    wrote, nor run on a phone. Before the first store release, on iOS and on
+    Android: the earlier app from the store with translations, a highlight, a
+    note and a bookmark, then this app over it from TestFlight or Play's
+    internal track. Later: remove the earlier app's files once a version has
+    gone by.
+
 ## Done since the review of 1 October 2026
 
 - 1, the lexicons: `lexicon/strongs-h.json` and `strongs-g.json` are in the

@@ -178,8 +178,10 @@ The store builds take the existing listings, first published from the earlier
 Flutter app: `com.laisiangtho.bible` on Google Play
 (`targets/tauri/src-tauri/tauri.android.conf.json`) and
 `zotune.willsol.zo.laisiangtho` on the App Store (`tauri.ios.conf.json`).
-Each build is an update to them. The desktop builds keep
-`org.laisiangtho.app`.
+Each build is an update to them, and its first run on a phone brings over
+what the Flutter app kept there: translations, highlights, notes, bookmarks
+and the reader's place (`docs/bring-over.md`, with what to try on a phone
+before the first release). The desktop builds keep `org.laisiangtho.app`.
 
 Each store accepts a build number once. The number is the build in `package.json`'s
 version (`26.12.04+200` is build 200: Android's `versionCode`, iOS's build), one
