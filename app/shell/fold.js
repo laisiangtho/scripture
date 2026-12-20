@@ -60,6 +60,14 @@ export function keepPlace(panes) {
   // Where the text starts in a reading: under whatever bar lies over its top.
   const start = (/** @type {HTMLElement} */ leaf) => leaf.getBoundingClientRect().top + (parseFloat(getComputedStyle(leaf).paddingTop) || 0);
 
+  /** At the next frame, or soon after if none comes. @param {() => void} fn */
+  const frame = (fn) => {
+    let done = false;
+    const once = () => { if (!done) { done = true; fn(); } };
+    requestAnimationFrame(once);
+    setTimeout(once, 50);
+  };
+
   /** What a reading shows at its top now. @param {HTMLElement} leaf */
   function placeOf(leaf) {
     const at = { id: /** @type {string | null} */ (null), offset: 0, width: leaf.clientWidth, hash: location.hash };
@@ -117,7 +125,7 @@ export function keepPlace(panes) {
       if (run !== settling) return;
       quiet = restore() ? 0 : quiet + 1;
       frames += 1;
-      if (quiet < 12 && frames < 90) { requestAnimationFrame(step); return; }
+      if (quiet < 12 && frames < 90) { frame(step); return; }
       settling = 0;
       held = leaves().map(placeOf);
       T('settled', frames, held);
@@ -134,10 +142,17 @@ export function keepPlace(panes) {
   };
   for (const type of ['pointerdown', 'wheel', 'touchstart', 'keydown']) window.addEventListener(type, release, { capture: true, passive: true });
 
+  // Noted at once and again when the scrolling pauses, on a timer: a frame
+  // may be a long time coming (a page not in front is given few), and the
+  // window can change before it does.
+  let last = 0;
   panes.addEventListener('scroll', () => {
-    if (settling || noting) return;
+    if (settling) return;
+    const now = Date.now();
+    if (now - last > 80) { last = now; note(); }
+    if (noting) return;
     noting = true;
-    requestAnimationFrame(note);
+    setTimeout(note, 90);
   }, { capture: true, passive: true });
 
   window.addEventListener('resize', () => {
