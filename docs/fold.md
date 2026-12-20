@@ -19,7 +19,10 @@ the reading was, and puts each reading back at that verse when its width
 changes: a fold, a turn of the device, a window resized, a sidebar opened.
 It puts back for a moment (until twelve frames have passed with nothing to
 move), because a phone's layout becomes a tablet's a frame or more after
-the window changes; the reader's own hand on the page ends it at once.
+the window changes; the reader's own hand on the page ends it at once. The
+place is noted when the browser reports scrolling and again shortly after a
+touch, a wheel or a key: `scroll` is sent with the browser's next drawing,
+which can be the one the window changes in, and `resize` is sent first.
 Height alone (a keyboard) moves nothing, neither does a reading at the top
 of its chapter, and a place noted in one chapter is not used in the next.
 
