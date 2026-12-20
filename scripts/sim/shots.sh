@@ -4,6 +4,7 @@
 # the app has been built for the simulator (the Simulator workflow).
 #
 #   scripts/sim/shots.sh <the built .app> <folder for the pictures> [scene ...]
+#   ONLY='ipad duo' scripts/sim/shots.sh …     only those devices (iphone, ipad, duo)
 #
 # For each device: the newest simulator of that name the Mac has, erased, the
 # app installed, its translations got once (the `setup` scene), then each
@@ -52,12 +53,13 @@ launch() {
 # picture <udid> <file>: the screen, and on a device with more than one, each of them.
 picture() {
   local udid=$1 file=$2
-  xcrun simctl io "$udid" screenshot "$file" >/dev/null 2>&1 || echo "::warning::no picture of the default screen for $file"
   if [ "${MORE_SCREENS:-}" = yes ]; then
-    local display
-    for display in internal external 1 2; do
-      xcrun simctl io "$udid" screenshot --display="$display" "${file%.png}.$display.png" >/dev/null 2>&1 || true
-    done
+    # An iPhone Duo's two screens, by the numbers its simulator gives them
+    # (`simctl io enumerate`): 1 is the outer, 3 the inner.
+    xcrun simctl io "$udid" screenshot --display=1 "${file%.png}.outer.png" >/dev/null 2>&1 || echo "::warning::no picture of the outer screen for $file"
+    xcrun simctl io "$udid" screenshot --display=3 "${file%.png}.inner.png" >/dev/null 2>&1 || echo "::warning::no picture of the inner screen for $file"
+  else
+    xcrun simctl io "$udid" screenshot "$file" >/dev/null 2>&1 || echo "::warning::no picture for $file"
   fi
 }
 
@@ -75,11 +77,8 @@ device() {
   xcrun simctl bootstatus "$udid" -b >/dev/null
   xcrun simctl status_bar "$udid" override --time '9:41' --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 2>/dev/null || true
   if [ "$key" = duo ]; then
-    # What a folding phone's simulator can be asked: its screens, and anything said of a fold.
+    # A folding phone has two screens to picture.
     MORE_SCREENS=yes
-    echo '--- io enumerate'; xcrun simctl io "$udid" enumerate 2>&1 | grep -iE 'display|screen|name|class|fold|hinge|posture|size|state' | head -n 60 || true
-    echo '--- ui'; xcrun simctl ui 2>&1 | grep -iE '^    [a-z_]+|fold|posture|hinge|open|closed' | head -n 40 || true
-    echo '--- io'; xcrun simctl io 2>&1 | grep -iE '^\s+[a-zA-Z]+ |fold|posture|hinge' | head -n 30 || true
   else
     MORE_SCREENS=no
   fi

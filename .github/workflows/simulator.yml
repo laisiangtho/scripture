@@ -15,6 +15,9 @@ on:
       scenes:
         description: Scenes to picture (scripts/sim/scene.js), separated by spaces
         default: read alongside library dark
+      devices:
+        description: Devices (iphone ipad duo), separated by spaces; empty for all
+        default: ''
 
 # The pictures are pushed to the branch `simulator-shots`, one commit that
 # replaces the last, so they can be looked at where the repository is.
@@ -59,6 +62,8 @@ jobs:
           test -s apps.txt || { echo "::error::no .app was built for the simulator"; exit 1; }
 
       - name: The pictures
+        env:
+          ONLY: ${{ inputs.devices }}
         run: |
           app=$(grep -iE 'simulator|sim' apps.txt | head -n 1)
           app=${app:-$(head -n 1 apps.txt)}

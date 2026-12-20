@@ -20,9 +20,25 @@
     }
     throw new Error(`${what}: never came`);
   }
-  const press = async (selector) => (await until(selector, () => find(selector), 20000)).click();
+  /** A press as a finger makes it: some of the app's controls (its tabs) act on the pointer going down, not on a click. */
+  const tap = (el) => {
+    const at = el.getBoundingClientRect();
+    const where = { bubbles: true, cancelable: true, composed: true, clientX: at.left + at.width / 2, clientY: at.top + at.height / 2, button: 0 };
+    el.dispatchEvent(new PointerEvent('pointerdown', { ...where, pointerId: 1, pointerType: 'touch', isPrimary: true }));
+    el.dispatchEvent(new MouseEvent('mousedown', where));
+    el.dispatchEvent(new PointerEvent('pointerup', { ...where, pointerId: 1, pointerType: 'touch', isPrimary: true }));
+    el.dispatchEvent(new MouseEvent('mouseup', where));
+    el.click();
+  };
+  const press = async (selector) => tap(await until(selector, () => find(selector), 20000));
   const pressText = async (selector, text) =>
-    (await until(`${selector} "${text}"`, () => [...document.querySelectorAll(selector)].find((el) => el.textContent.includes(text)), 20000)).click();
+    tap(await until(`${selector} "${text}"`, () => [...document.querySelectorAll(selector)].find((el) => el.textContent.includes(text)), 20000));
+  /** The cards a new reader is shown, put away: they are not what a picture is of. */
+  const clear = () => {
+    find('.tour-skip')?.click();
+    find('.ph-hint-ok')?.click();
+    document.querySelectorAll('.toast').forEach((el) => el.remove());
+  };
   const phone = () => document.body.dataset.phone === 'on';
   const say = (text, colour) => {
     const note = document.createElement('div');
@@ -37,8 +53,9 @@
     await until('the app', () => find('.ph-tabs, .tabstrip'), 60000);
     await sleep(1500);
     find('.wl .btn.primary')?.click();
-    find('.ph-hint-ok')?.click();
-    await sleep(500);
+    await sleep(800);
+    clear();
+    await sleep(400);
   }
   async function library() {
     if (phone()) await press('.ph-tab[data-tab="library"]');
@@ -64,9 +81,11 @@
     else await press('.tabstrip .tab[data-kind="chapter"]');
     await sleep(500);
     location.hash = hash;
-    await until('the chapter', () => document.querySelectorAll('.panes .verse').length > 5, 30000);
-    find('.ph-hint-ok')?.click();
-    await sleep(800);
+    await until('the chapter', () => [...document.querySelectorAll('.panes .verse')].filter((v) => v.getClientRects().length).length > 5, 30000);
+    await sleep(1200);
+    clear();
+    await sleep(600);
+    clear();
   }
 
   const SCENES = {
@@ -101,6 +120,7 @@
       if (!run) throw new Error(`no scene "${scene}"`);
       await ready();
       await run();
+      clear();
       document.documentElement.dataset.scene = 'done';
       // Setup is not pictured for the stores: it says it is done, for the log's picture.
       if (scene === 'setup') say('setup: done', '#1a7f37');
