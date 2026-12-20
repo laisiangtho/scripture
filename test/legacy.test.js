@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { bookmarksFromLegacy, legacyTranslations, marksFromLegacy, readHive } from '../app/core/legacy.js';
+import { bookmarksFromLegacy, legacyBoxes, legacyTranslations, marksFromLegacy, placeFromLegacy, readHive } from '../app/core/legacy.js';
 import { category } from './helpers.js';
 
 /** A Hive frame as Hive 2 writes it: length, key, value, and a CRC (not checked). */
@@ -67,4 +67,29 @@ test('only catalog translations among the files; the app\'s own files are not', 
   const files = ['tedim1977.json', 'book.json', 'category.json', 'user_marks_v3.json', 'bible-list.hive', 'unknown.json'].map((name) => ({ name, size: 1 }));
   const known = new Set(['tedim1977', 'book']);
   assert.deepEqual(legacyTranslations(files, (id) => known.has(id)).map((f) => f.identify), ['tedim1977']);
+});
+
+/** SettingsType, as its generated adapter writes it (typeId 100, stored as 132): { value, date }. */
+const setting = (valueBytes, ms = Date.UTC(2024, 5, 1)) => [132, 2, 0, ...valueBytes, 1, 18, ...f64(ms), 1];
+const preferences = (values) => new Uint8Array(Object.entries(values).flatMap(([key, v]) => frame(key, setting(typeof v === 'number' ? int(v) : str(v)))));
+
+test('the place the earlier app\'s reader was at, from its preferences box', () => {
+  const box = readHive(preferences({ version: 3, fontSize: 24, identify: 'tedim1932', parallel: 'kjv1611', bookId: 43, chapterId: 3 }));
+  assert.deepEqual(placeFromLegacy(box, category), { book: 43, chapter: 3, identify: 'tedim1932', parallel: 'kjv1611' });
+  // No translation chosen yet: the place alone.
+  assert.deepEqual(placeFromLegacy(readHive(preferences({ identify: '', parallel: '', bookId: 1, chapterId: 1 })), category), { book: 1, chapter: 1, identify: null, parallel: null });
+  // A place the canon does not have, a box of something else, a name that is not one.
+  assert.equal(placeFromLegacy(readHive(preferences({ bookId: 99, chapterId: 1 })), category), null);
+  assert.equal(placeFromLegacy(readHive(preferences({ bookId: 43, chapterId: 99 })), category), null);
+  assert.equal(placeFromLegacy(readHive(new Uint8Array(frame(0, str('a search')))), category), null);
+  assert.equal(placeFromLegacy(readHive(preferences({ identify: '../x', bookId: 43, chapterId: 3 })), category).identify, null);
+});
+
+test('which boxes could be the preferences: not the app\'s other boxes, the smallest first', () => {
+  const files = [
+    { name: 'bible-bookmark.hive', size: 90 }, { name: 'bible-list.hive', size: 4000 }, { name: 'search-word.hive', size: 50 },
+    { name: 'favorite-word.hive', size: 0 }, { name: 'purchase-list.hive', size: 0 }, { name: 'big.hive', size: 400000 },
+    { name: 's00.hive', size: 700 }, { name: 'preferences.hive', size: 300 }, { name: 'tedim1932.json', size: 5 },
+  ];
+  assert.deepEqual(legacyBoxes(files).map((f) => f.name), ['preferences.hive', 's00.hive']);
 });

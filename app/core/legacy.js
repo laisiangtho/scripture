@@ -8,6 +8,11 @@
  *                        { bible: [{ book, chapter, verse: [{ id, color?, note? }] }] }
  *   bible-bookmark.hive  chapter bookmarks, in Hive's own file format:
  *                        { identify, date, bookId, chapterId } (typeId 2)
+ *   <name>.hive          its preferences, a Hive box whose name was set at
+ *                        its build: among them the translation being read
+ *                        (`identify`), the one beside it (`parallel`) and
+ *                        the place (`bookId`, `chapterId`), each
+ *                        { value, date } (typeId 100) under its own name
  *
  * The earlier app's marks belonged to the verse, not to a translation, as
  * this app's do; they keep their place. A highlight's colour is the nearest
@@ -89,6 +94,35 @@ export function bookmarksFromLegacy(box, category) {
     marks.push({ id: passageId(book, chapter, 1), book, chapter, verse: 1, to: null, colour: null, created: date });
   }
   return { marks, skipped };
+}
+
+/** The earlier app's Hive boxes that are not its preferences. */
+const OTHER_BOXES = new Set(['bible-bookmark', 'bible-list', 'search-word', 'favorite-word', 'purchase-list']);
+
+/**
+ * Which of the listed files could be the preferences box, smallest first:
+ * it is a handful of values, and a box of a hundred searches is not it.
+ * @param {{ name: string, size: number }[]} files
+ */
+export function legacyBoxes(files) {
+  return files
+    .filter((f) => f.name.endsWith('.hive') && !OTHER_BOXES.has(f.name.slice(0, -'.hive'.length)) && f.size <= 262144)
+    .sort((a, b) => a.size - b.size);
+}
+
+/**
+ * Where the earlier app's reader was, from its preferences box, or null when
+ * the box holds no place the canon has.
+ * @param {Map<unknown, unknown>} box  readHive's answer
+ * @returns {{ book: number, chapter: number, identify: string | null, parallel: string | null } | null}
+ */
+export function placeFromLegacy(box, category) {
+  const value = (key) => { const held = box.get(key); return held?.typeId === 100 ? held.fields?.[0] : undefined; };
+  const book = value('bookId');
+  const chapter = value('chapterId');
+  if (!placeOk(category, book, chapter)) return null;
+  const name = (key) => { const v = value(key); return typeof v === 'string' && /^[a-z0-9][a-z0-9_-]{0,39}$/i.test(v) ? v : null; };
+  return { book, chapter, identify: name('identify'), parallel: name('parallel') };
 }
 
 function placeOk(category, book, chapter) {

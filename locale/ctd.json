@@ -2376,6 +2376,11 @@
     "fold.smaller": "Laimal neu zaw",
     "fold.larger": "Laimal lian zaw",
     "set.widePhone": "Hih screen ah phone lim zang",
-    "set.widePhoneHint": "Hih screen pen tablet lim ding zai hi. A hon leh phone lim mah zang ding: a nuai ah tab te, laimai khat khat."
+    "set.widePhoneHint": "Hih screen pen tablet lim ding zai hi. A hon leh phone lim mah zang ding: a nuai ah tab te, laimai khat khat.",
+    "set.bring": "A masa version pan",
+    "set.bringHint": "A masa Lai Siangtho in hih device ah a kepte: Lai Siangtho tuamtuam, a kimang te, ciaptehna te leh bookmark te. Lak kik leh a om nai lo te bek kibehlap ding hi.",
+    "set.bringLast": "A nunung lakna {when}: {what}.",
+    "set.bringNone": "a thak om lo",
+    "set.bringNow": "La kik in"
   }
 }

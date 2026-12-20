@@ -73,11 +73,18 @@ export function keepVerse(panes) {
     // At the top of a chapter there is nothing to keep: its heading is the place.
     if (leaf.scrollTop < 4) return at;
     const from = start(leaf);
-    for (const verse of leaf.querySelectorAll('.verse[id]')) {
-      const box = verse.getBoundingClientRect();
-      if (box.bottom > from + 1) return { ...at, id: verse.id, offset: box.top - from };
+    // The first verse with any of it under the top. Verses run down the page
+    // in their order, so it is found by halving: this is asked as the page
+    // scrolls, and a long psalm is not measured verse by verse each time.
+    const verses = leaf.querySelectorAll('.verse[id]');
+    let low = 0;
+    let high = verses.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (verses[mid].getBoundingClientRect().bottom > from + 1) high = mid; else low = mid + 1;
     }
-    return at;
+    if (low === verses.length) return at;
+    return { ...at, id: verses[low].id, offset: verses[low].getBoundingClientRect().top - from };
   }
 
   /**

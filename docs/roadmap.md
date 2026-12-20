@@ -72,7 +72,7 @@ at the foot.
     to `test:perf`, and show progress in the pane if it is slow.
 
 15. **Crawl on release commits.** `npm run test:crawl` runs every night on
-    `dev`, by hand, and whenever the crawler changes (`crawl.yml`): six
+    `dev`, by hand, and whenever the crawler changes (`crawl.yml`): eight
     screens, each its own job, with its screenshots kept when it finds
     anything. Still to do: run it as part of a release's gate.
 
@@ -178,6 +178,23 @@ testaments. In the order suggested.
     Connect stays empty. An app for it is a native one beside this one (Tauri
     does not build for watchOS). The smallest piece worth making is a verse
     of the day on the watch face; after the stores have the first release.
+
+34. **The update from the earlier app, tried on a phone.** The bring-over
+    (`docs/bring-over.md`) has never read a file the Flutter app itself
+    wrote, nor run on a phone. Before the first store release, on iOS and on
+    Android: the earlier app from the store with translations, a highlight, a
+    note and a bookmark, then this app over it from TestFlight or Play's
+    internal track. Later: remove the earlier app's files once a version has
+    gone by.
+
+35. **An iOS privacy manifest, if Apple asks.** The iOS app carries no
+    `PrivacyInfo.xcprivacy`. App Store Connect scans each upload for the
+    APIs that need a declared reason (file timestamps, the system's uptime,
+    user defaults) and emails *ITMS-91053: Missing API declaration* naming
+    the categories it found. If such an email has come for a TestFlight
+    build, add the manifest with those categories to the generated Xcode
+    project in the App workflow (after `tauri ios init`), and try it with a
+    TestFlight upload.
 
 ## Done since the review of 1 October 2026
 

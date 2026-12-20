@@ -2413,4 +2413,9 @@ export default {
   'fold.larger': 'Større tekst',
   'set.widePhone': 'Telefonoppsett på denne skjermen',
   'set.widePhoneHint': 'Denne skjermen er bred nok for nettbrettoppsettet. Når dette er på, beholdes telefonens: fanene nederst, én side om gangen.',
+  'set.bring': 'Fra den forrige versjonen',
+  'set.bringHint': 'Oversettelsene, markeringene, notatene og bokmerkene den forrige Lai Siangtho hadde på denne enheten. Å hente dem på nytt legger bare til det som ikke er her ennå.',
+  'set.bringLast': 'Sist hentet {when}: {what}.',
+  'set.bringNone': 'ingenting nytt',
+  'set.bringNow': 'Hent på nytt',
 };

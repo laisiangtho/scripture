@@ -425,6 +425,12 @@ first.
 
 #### Phones
 
+- **From the earlier version, the reader's place too.** The first run after
+  an update from the earlier Lai Siangtho already brought its translations,
+  highlights, notes and bookmarks; it now also opens at the chapter that
+  reader was at, in the translation they were reading and the one beside it.
+  *Settings › Storage › From the earlier version* brings over again by hand,
+  for a translation that failed the first time (`docs/bring-over.md`).
 - **The first tab joins the page on a narrow screen.** With the buttons
   before the tabs gone, the first tab stood over the page's rounded corner
   and the curve at its foot met nothing; it now clears the corner as the last

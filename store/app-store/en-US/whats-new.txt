@@ -1,4 +1,8 @@
-Read aloud, links that open the app, and a Library that finds every translation.
+A new Lai Siangtho, made again from the first page.
+
+COMING FROM THE EARLIER VERSION
+• Your translations, highlights, notes and bookmarks come with you, and the app opens at the chapter you were reading. Nothing needs downloading again
+• Sign in (Google, Apple or GitHub) to keep what you make the same on every device
 
 READ ALOUD
 • Any chapter read aloud in the voices of the device, the verse lit as it is read, on into the next chapter
