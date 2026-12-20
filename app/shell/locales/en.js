@@ -2396,4 +2396,7 @@ export default {
   'sync.now': 'Sync now',
   'sync.acting': 'Nothing is synced while signed in as a test account.',
   'sync.tooLarge': '{what} is too large to keep with your account and stays on this device.',
+  'fold.desk': 'Reading controls',
+  'fold.smaller': 'Smaller text',
+  'fold.larger': 'Larger text',
 };

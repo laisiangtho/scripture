@@ -158,19 +158,22 @@ testaments. In the order suggested.
     the declaration is filled in the console
     (`store/play/en-US/review-notes.txt`).
 
-32. **iPhone Duo.** The pictures for its two screens are made
-    (`store/app-store/en-US/iphone-duo-outer`, `iphone-duo-inner`;
-    `scripts/store-shots.mjs`) and are added by hand in App Store Connect:
-    `scripts/app-store.mjs` sends only the sets whose display type it knows,
-    and the type for the Duo is not known here. Apple asks for them from
-    April 2027 of an app built with the iOS 27.1 SDK. Closed, the app is the
-    phone's; open, it is 669 points wide and takes the narrow tablet layout,
-    two translations side by side included. Not yet done: a look at it in the
-    Duo simulator (its real safe areas, the fold, opening it mid-chapter), and
-    anything made for the fold: two pages or a study pane across it, and the
-    reading above with the player below when it stands half open. The web
-    features that tell a page where the fold is are not available to an app's
-    web view yet, so the app's native side would have to pass that on.
+32. **iPhone Duo.** Done here: the place kept when it opens and closes;
+    two readings meeting at the fold; a desk on the lower half when it stands
+    half open (`docs/fold.md`); the pictures for its two screens
+    (`store/app-store/en-US/iphone-duo-outer`, `iphone-duo-inner`). Left:
+    - the native side that tells the page where the fold is (the
+      `laisiangtho:fold` event). Without it the Duo shows the app as a
+      669-point tablet with no fold: usable, the place kept, nothing fitted
+      to the crease. Needs Xcode 27.1 and the Duo simulator;
+    - a look in that simulator: its real safe areas, the fold, the desk;
+    - the pictures are added by hand in App Store Connect
+      (`scripts/app-store.mjs` sends only the sets whose display type it
+      knows). Apple asks for them from April 2027 of an app built with the
+      iOS 27.1 SDK;
+    - a reader's choice of the phone's layout on the open screen, and a
+      companion (notes, cross-references, a word's study) in the second half
+      beside one reading.
 
 33. **Apple Watch.** Nothing is built and the Watch's place in App Store
     Connect stays empty. An app for it is a native one beside this one (Tauri

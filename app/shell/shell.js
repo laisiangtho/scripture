@@ -20,6 +20,7 @@ import { createVerseBar } from './versebar.js';
 import { createVerseMenu } from './versemenu.js';
 import { createPassageMenu, keyboardMenus } from './passagemenu.js';
 import { createPhone } from './phone.js';
+import { createFold, keepPlace } from './fold.js';
 import { createWorkspace } from './workspace.js';
 import { fill, formatBytes, h } from './dom.js';
 import { icon } from './icons.js';
@@ -46,6 +47,7 @@ export function createShell(root, ctx) {
   let verseBar = null;
   let readingPanel = null;
   let phone = null;
+  let fold = null;
   let navPop = null;
   let trInfo = null;
   let peek = null;
@@ -152,7 +154,7 @@ export function createShell(root, ctx) {
     openPeek: (anchor, ref) => peek.open(anchor, ref),
     closePeek: () => peek.close(),
     /** Repaint the ribbon's marks; for a feature whose state moves on its own. */
-    refreshCommands: () => chrome.refreshCommands(),
+    refreshCommands: () => { chrome.refreshCommands(); fold?.repaint(); },
     openStrongs,
     /**
      * Where a pressed word's "Word study" goes, offered by the feature that
@@ -232,6 +234,13 @@ export function createShell(root, ctx) {
     });
     colours = createColorPicker();
     phone = createPhone(ctx, { chrome, workspace, readingPanel, verseBar });
+    // After the phone shell, so its layout is chosen before a fold is read.
+    const place = keepPlace(chrome.panes);
+    fold = createFold(ctx, {
+      panes: chrome.panes,
+      label: () => { const { book, chapter } = ctx.state.get(); return book && chapter ? workspace.refLabel(book, chapter) : ''; },
+      settle: place.settle,
+    });
     // A system with a Back button of its own (Android) steps back through the
     // phone shell, and leaves the app only from the reading.
     ctx.platform.capabilities?.backButton?.handle(() => phone.systemBack());
