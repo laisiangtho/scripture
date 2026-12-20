@@ -14,11 +14,14 @@ is 669 points wide, past the width a phone's layout goes to (`PHONE_WIDTH`,
 
 A scroll position is a number of pixels, and the text is set again at the
 new width. `keepPlace` (`app/shell/fold.js`) notes the verse at the top of
-each reading as the reader scrolls, and how far down it starts, and puts
-each reading back at that verse when the page's width changes. It applies
-to any change of width: a fold, a turn of the device, a window resized.
-Height alone (a keyboard) moves nothing, and neither does a reading at the
-top of its chapter.
+each reading as the reader scrolls, how far down it starts, and how wide
+the reading was, and puts each reading back at that verse when its width
+changes: a fold, a turn of the device, a window resized, a sidebar opened.
+It puts back for a moment (until twelve frames have passed with nothing to
+move), because a phone's layout becomes a tablet's a frame or more after
+the window changes; the reader's own hand on the page ends it at once.
+Height alone (a keyboard) moves nothing, neither does a reading at the top
+of its chapter, and a place noted in one chapter is not used in the next.
 
 ## Where the fold is
 

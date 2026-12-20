@@ -9,7 +9,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { available, installFromLibrary, launch, settled } from './harness.mjs';
+import { available, installFromLibrary, launch, settled, until } from './harness.mjs';
 
 /** A closed and an open iPhone Duo, in points. */
 const CLOSED = { width: 466, height: 678 };
@@ -24,6 +24,13 @@ const top = (page, leaf = 0) => page.evaluate((i) => {
   const verse = [...el.querySelectorAll('.verse[id]')].find((v) => v.getBoundingClientRect().bottom > from + 1);
   return { id: verse?.id ?? null, offset: verse ? Math.round(verse.getBoundingClientRect().top - from) : null };
 }, leaf);
+
+/** Verse 16 with its first line just past the top of the reading. */
+const toVerse16 = (page) => page.evaluate(() => {
+  const verse = document.getElementById('v16');
+  const leaf = verse.closest('.leaf-scroll');
+  leaf.scrollTop += verse.getBoundingClientRect().top - leaf.getBoundingClientRect().top - (parseFloat(getComputedStyle(leaf).paddingTop) || 0) + 10;
+});
 
 test('a folding phone', { skip: !(await available()) }, async (t) => {
   const app = await launch({ viewport: CLOSED, phone: true, colorScheme: 'light' });
@@ -44,11 +51,7 @@ test('a folding phone', { skip: !(await available()) }, async (t) => {
   await t.test('opened and closed mid-chapter, the reader is at the same verse', async () => {
     assert.equal(await page.evaluate(() => document.body.dataset.phone), 'on', 'closed, it is a phone');
     // Verse 16 with its first line just past the top of the reading.
-    await page.evaluate(() => {
-      const verse = document.getElementById('v16');
-      const leaf = verse.closest('.leaf-scroll');
-      leaf.scrollTop += verse.getBoundingClientRect().top - leaf.getBoundingClientRect().top - (parseFloat(getComputedStyle(leaf).paddingTop) || 0) + 10;
-    });
+    await toVerse16(page);
     const before = await settled(() => top(page), { what: 'the place, closed' });
     assert.equal(before.id, 'v16');
 
@@ -66,12 +69,31 @@ test('a folding phone', { skip: !(await available()) }, async (t) => {
   });
 
   await t.test('at the top of a chapter nothing is moved', async () => {
+    // Once the page has done putting the last place back (it holds it for a
+    // moment against anything but the reader's hand).
+    await page.waitForTimeout(500);
     await page.evaluate(() => { document.querySelector('.panes .leaf-scroll').scrollTop = 0; });
-    await page.waitForTimeout(100);
+    await page.waitForTimeout(200);
     await page.setViewportSize(OPEN);
     await page.waitForFunction(() => document.body.dataset.phone !== 'on');
     await page.waitForTimeout(400);
     assert.equal(await page.evaluate(() => document.querySelector('.panes .leaf-scroll').scrollTop), 0);
+  });
+
+  await t.test('a place noted in one chapter is not kept in the next', async () => {
+    await page.waitForTimeout(500);
+    await toVerse16(page);
+    assert.equal((await settled(() => top(page), { what: 'the place' })).id, 'v16');
+    // The next chapter opens at its top, with no scrolling to note it by.
+    await page.evaluate(() => { location.hash = '#/1/2'; });
+    await page.waitForFunction(() => document.querySelector('.panes .leaf-scroll')?.scrollTop === 0 && document.querySelectorAll('.panes .verse').length === 25);
+    await page.waitForTimeout(300);
+    await page.setViewportSize({ width: 720, height: 951 });
+    await page.waitForTimeout(700);
+    assert.equal(await page.evaluate(() => document.querySelector('.panes .leaf-scroll').scrollTop), 0, 'the new chapter is still at its top');
+    await page.setViewportSize(OPEN);
+    await page.evaluate(() => { location.hash = '#/1/1'; });
+    await page.waitForFunction(() => document.querySelectorAll('.panes .verse').length === 31);
   });
 
   await t.test('open like a book, two readings meet at the fold', async () => {
@@ -131,12 +153,14 @@ test('a folding phone', { skip: !(await available()) }, async (t) => {
     assert.match(await page.locator('.fdk-title').innerText(), /Genesis 2/);
     await page.locator('.fdk-prev').click();
     await page.waitForFunction(() => location.hash.startsWith('#/1/1'));
-    const size = () => page.locator('.verse').first().evaluate((n) => parseFloat(getComputedStyle(n).fontSize));
+    // Of a verse on show: another tab's reading may be in the page, not drawn.
+    const size = () => page.evaluate(() => parseFloat(getComputedStyle([...document.querySelectorAll('.panes .verse')].find((v) => v.getClientRects().length)).fontSize));
     const was = await size();
     await page.locator('.fdk-larger').click();
-    await page.waitForFunction((w) => parseFloat(getComputedStyle(document.querySelector('.verse')).fontSize) > w, was);
+    assert.equal(await until(size, (now) => now > was, { what: 'larger text' }), was + 1);
     await page.locator('.fdk-smaller').click();
-    await page.waitForFunction((w) => parseFloat(getComputedStyle(document.querySelector('.verse')).fontSize) === w, was);
+    assert.equal(await until(size, (now) => now < was + 1, { what: 'the text as it was' }), was);
+    // A chapter turned from the desk is not put at the last one's verse.
     // Every button has a name.
     assert.deepEqual(await page.locator('.fold-desk button:not([hidden])').evaluateAll((els) => els.filter((b) => !b.getAttribute('aria-label')).length), 0);
 

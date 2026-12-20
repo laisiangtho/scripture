@@ -44,7 +44,12 @@ export const FOLD_EVENT = 'laisiangtho:fold';
  * @param {HTMLElement} panes  the element the readings (`.leaf-scroll`) are in
  */
 export function keepPlace(panes) {
-  /** @type {({ id: string, offset: number } | null)[]} one for each reading, in order */
+  /**
+   * One for each reading, in order: the verse at its top, how far down that
+   * verse starts, how wide the reading was when it was noted, and the
+   * address then: a place noted in one chapter is not one in the next.
+   * @type {({ id: string | null, offset: number, width: number, hash: string })[]}
+   */
   let held = [];
   let width = window.innerWidth;
   let settling = 0;
@@ -54,26 +59,37 @@ export function keepPlace(panes) {
   // Where the text starts in a reading: under whatever bar lies over its top.
   const start = (/** @type {HTMLElement} */ leaf) => leaf.getBoundingClientRect().top + (parseFloat(getComputedStyle(leaf).paddingTop) || 0);
 
+  /** What a reading shows at its top now. @param {HTMLElement} leaf */
+  function placeOf(leaf) {
+    const at = { id: /** @type {string | null} */ (null), offset: 0, width: leaf.clientWidth, hash: location.hash };
+    // At the top of a chapter there is nothing to keep: its heading is the place.
+    if (leaf.scrollTop < 4) return at;
+    const from = start(leaf);
+    for (const verse of leaf.querySelectorAll('.verse[id]')) {
+      const box = verse.getBoundingClientRect();
+      if (box.bottom > from + 1) return { ...at, id: verse.id, offset: box.top - from };
+    }
+    return at;
+  }
+
+  /**
+   * A reading as wide as it was when last noted is where its reader put it.
+   * One of another width has had its text set again since: what was noted is
+   * still the place, and is kept until the reading has been put back at it.
+   */
   function note() {
     noting = false;
     if (settling) return;
-    held = leaves().map((leaf) => {
-      // At the top of a chapter there is nothing to keep: its heading is the place.
-      if (leaf.scrollTop < 4) return null;
-      const from = start(leaf);
-      for (const verse of leaf.querySelectorAll('.verse[id]')) {
-        const box = verse.getBoundingClientRect();
-        if (box.bottom > from + 1) return { id: verse.id, offset: box.top - from };
-      }
-      return null;
-    });
+    const now = leaves();
+    if (now.some((leaf, i) => held[i] && held[i].width !== leaf.clientWidth)) { settle(); return; }
+    held = now.map(placeOf);
   }
 
   function restore() {
     let moved = false;
     leaves().forEach((leaf, i) => {
       const place = held[i];
-      if (!place) return;
+      if (!place?.id || place.hash !== location.hash) return;
       const verse = leaf.querySelector(`.verse[id="${CSS.escape(place.id)}"]`);
       if (!verse) return;
       // A verse that began above the top still does, by no more than it is tall.
@@ -84,17 +100,11 @@ export function keepPlace(panes) {
     return moved;
   }
 
-  panes.addEventListener('scroll', () => {
-    if (settling || noting) return;
-    noting = true;
-    requestAnimationFrame(note);
-  }, { capture: true, passive: true });
-
   /**
    * Put every reading back at its verse. The layout may be drawn again over
-   * the next frames (a phone's becomes a tablet's): put back until it has
-   * stayed put, and for no longer than a moment, so a reader who scrolls at
-   * once is not held.
+   * the next frames (a phone's becomes a tablet's, and not in the frame the
+   * window changed): put back until it has stayed put for a moment. A reader
+   * who touches the page meanwhile has it at once.
    */
   function settle() {
     const run = ++settling;
@@ -104,19 +114,41 @@ export function keepPlace(panes) {
       if (run !== settling) return;
       quiet = restore() ? 0 : quiet + 1;
       frames += 1;
-      if (quiet < 6 && frames < 45) requestAnimationFrame(step);
-      else { settling = 0; note(); }
+      if (quiet < 12 && frames < 90) { requestAnimationFrame(step); return; }
+      settling = 0;
+      held = leaves().map(placeOf);
     };
     step();
   }
+
+  /** The reader's own hand on the page ends the putting back. */
+  const release = () => {
+    if (!settling) return;
+    settling = 0;
+    held = leaves().map(placeOf);
+  };
+  for (const type of ['pointerdown', 'wheel', 'touchstart', 'keydown']) window.addEventListener(type, release, { capture: true, passive: true });
+
+  panes.addEventListener('scroll', () => {
+    if (settling || noting) return;
+    noting = true;
+    requestAnimationFrame(note);
+  }, { capture: true, passive: true });
 
   window.addEventListener('resize', () => {
     if (window.innerWidth === width) return;
     width = window.innerWidth;
     settle();
   });
+  // The readings' own room changes without the window's: a sidebar, a fold.
+  let roomWas = panes.clientWidth;
+  new ResizeObserver(() => {
+    if (panes.clientWidth === roomWas) return;
+    roomWas = panes.clientWidth;
+    settle();
+  }).observe(panes);
 
-  note();
+  held = leaves().map(placeOf);
   return { settle };
 }
 
