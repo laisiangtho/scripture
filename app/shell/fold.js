@@ -54,6 +54,7 @@ export function keepPlace(panes) {
   let width = window.innerWidth;
   let settling = 0;
   let noting = false;
+  const T = (...a) => { /** @type {any} */ (window).__pt?.push(a.map((x) => (typeof x === 'object' ? JSON.stringify(x) : x)).join(' ')); };
 
   const leaves = () => /** @type {HTMLElement[]} */ ([...panes.querySelectorAll('.leaf-scroll')]);
   // Where the text starts in a reading: under whatever bar lies over its top.
@@ -81,8 +82,9 @@ export function keepPlace(panes) {
     noting = false;
     if (settling) return;
     const now = leaves();
-    if (now.some((leaf, i) => held[i] && held[i].width !== leaf.clientWidth)) { settle(); return; }
+    if (now.some((leaf, i) => held[i] && held[i].width !== leaf.clientWidth)) { T('note:mismatch', held, now.map((l) => l.clientWidth)); settle(); return; }
     held = now.map(placeOf);
+    T('note', held, document.body.dataset.phone);
   }
 
   function restore() {
@@ -95,7 +97,7 @@ export function keepPlace(panes) {
       // A verse that began above the top still does, by no more than it is tall.
       const offset = Math.max(place.offset, -verse.getBoundingClientRect().height + 8);
       const by = verse.getBoundingClientRect().top - start(leaf) - offset;
-      if (Math.abs(by) > 1) { leaf.scrollTop += by; moved = true; }
+      if (Math.abs(by) > 1) { const was = leaf.scrollTop; leaf.scrollTop += by; moved = true; T('restore', place.id, 'by', Math.round(by), was, '->', leaf.scrollTop, 'cw', leaf.clientWidth, document.body.dataset.phone); }
     });
     return moved;
   }
@@ -108,6 +110,7 @@ export function keepPlace(panes) {
    */
   function settle() {
     const run = ++settling;
+    T('settle', held, leaves().length);
     let quiet = 0;
     let frames = 0;
     const step = () => {
@@ -117,6 +120,7 @@ export function keepPlace(panes) {
       if (quiet < 12 && frames < 90) { requestAnimationFrame(step); return; }
       settling = 0;
       held = leaves().map(placeOf);
+      T('settled', frames, held);
     };
     step();
   }
@@ -124,6 +128,7 @@ export function keepPlace(panes) {
   /** The reader's own hand on the page ends the putting back. */
   const release = () => {
     if (!settling) return;
+    T('release');
     settling = 0;
     held = leaves().map(placeOf);
   };
@@ -138,6 +143,7 @@ export function keepPlace(panes) {
   window.addEventListener('resize', () => {
     if (window.innerWidth === width) return;
     width = window.innerWidth;
+    T('resize', width);
     settle();
   });
   // The readings' own room changes without the window's: a sidebar, a fold.
@@ -145,6 +151,7 @@ export function keepPlace(panes) {
   new ResizeObserver(() => {
     if (panes.clientWidth === roomWas) return;
     roomWas = panes.clientWidth;
+    T('room', roomWas);
     settle();
   }).observe(panes);
 
