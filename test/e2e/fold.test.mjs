@@ -130,7 +130,8 @@ test('a folding phone', { skip: !(await available()) }, async (t) => {
     assert.equal(await page.evaluate(() => document.body.dataset.phone), 'on', 'opened again, still the phone\'s');
     // Put back, for what follows.
     await page.evaluate(() => document.querySelector('.ph-tab[data-tab="more"]').click());
-    await page.locator('.ph-screen .ph-row', { hasText: 'Settings' }).first().tap();
+    // The row on show: another page's row of the same name may be in the page, not drawn.
+    await page.locator('.ph-screen .ph-row:visible', { hasText: 'Settings' }).first().tap();
     await page.waitForSelector('.doc.settings');
     const again = page.locator('.doc.settings input[role="switch"][aria-label="Phone layout on this screen"]');
     assert.equal(await again.isChecked(), true);
