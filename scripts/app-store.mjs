@@ -68,7 +68,12 @@ const INFO_TEXTS = /** @type {const} */ ([
   ['subtitle.txt', 'subtitle', 30],
   ['privacy-url.txt', 'privacyPolicyUrl', 255],
 ]);
-/** Screenshot folders: App Store Connect's display type, the sizes it takes. */
+/**
+ * Screenshot folders: App Store Connect's display type, the sizes it takes.
+ * A folder not named here is left alone: the iPhone Duo's two
+ * (iphone-duo-outer, iphone-duo-inner) are added by hand in App Store Connect
+ * until its display type is known (docs/roadmap.md, 32).
+ */
 const SHOTS = {
   'iphone-6.9': { type: 'APP_IPHONE_67', sizes: ['1320x2868', '1290x2796'] },
   'ipad-13': { type: 'APP_IPAD_PRO_3GEN_129', sizes: ['2064x2752', '2048x2732'] },
