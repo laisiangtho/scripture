@@ -44,6 +44,9 @@ jobs:
           - { name: phone-en, width: 390, height: 844, locale: en, scheme: dark }
           - { name: phone-my, width: 390, height: 844, locale: my, scheme: dark }
           - { name: phone-ctd, width: 390, height: 844, locale: ctd, scheme: light }
+          # The tablet's layout in its narrow form (an open folding phone) and on a tablet.
+          - { name: narrow-en, width: 669, height: 951, locale: en, scheme: light }
+          - { name: tablet-en, width: 834, height: 1112, locale: en, scheme: dark }
     steps:
       - uses: actions/checkout@v4
         with:

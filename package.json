@@ -37,7 +37,7 @@
     "refs": "node scripts/refs.mjs",
     "version:stamp": "node scripts/version.mjs",
     "icons": "node scripts/icons.mjs",
-    "test:crawl": "npm run build && node test/e2e/crawl.mjs 1440 900 desktop-dark en dark && node test/e2e/crawl.mjs 1440 900 desktop-light en light && node test/e2e/crawl.mjs 1100 800 desktop-nb nb light && node test/e2e/crawl.mjs 390 844 phone-en en dark && node test/e2e/crawl.mjs 390 844 phone-my my dark && node test/e2e/crawl.mjs 390 844 phone-ctd ctd light",
+    "test:crawl": "npm run build && node test/e2e/crawl.mjs 1440 900 desktop-dark en dark && node test/e2e/crawl.mjs 1440 900 desktop-light en light && node test/e2e/crawl.mjs 1100 800 desktop-nb nb light && node test/e2e/crawl.mjs 390 844 phone-en en dark && node test/e2e/crawl.mjs 390 844 phone-my my dark && node test/e2e/crawl.mjs 390 844 phone-ctd ctd light && node test/e2e/crawl.mjs 669 951 narrow-en en light && node test/e2e/crawl.mjs 834 1112 tablet-en en dark",
     "test:rust": "cargo test --manifest-path targets/tauri/src-tauri/Cargo.toml",
     "test:app": "node test/e2e/tauri.mjs"
   },
