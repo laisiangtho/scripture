@@ -1,0 +1,68 @@
+# The app run in Apple's simulators, and pictures taken of it: an iPhone, an
+# iPad and an iPhone Duo, with their real status bars, safe areas and fold.
+# By hand only. Nothing is signed or uploaded, and no secret is used.
+name: Simulator
+run-name: Simulator · ${{ inputs.scenes }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      scenes:
+        description: Scenes to picture (scripts/sim/scene.js), separated by spaces
+        default: read alongside library
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    name: Pictures from the simulators
+    # The image the iOS build uses (app.yml): Xcode 27.1, which has the iPhone Duo.
+    runs-on: xcode-27
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: targets/tauri/src-tauri
+          key: xcode-27-sim
+
+      - name: What this Mac has
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+          xcrun simctl list devicetypes | grep -iE 'iPhone|iPad' | tail -n 40
+          echo '--- simctl'; xcrun simctl help 2>&1 | head -n 70
+          echo '--- simctl io'; xcrun simctl io 2>&1 | head -n 40 || true
+          echo '--- simctl ui'; xcrun simctl ui 2>&1 | head -n 40 || true
+
+      - name: Build for the simulator
+        run: |
+          npm run tauri -- ios init --ci
+          npm run tauri -- ios build --target aarch64-sim --debug 2>&1 | tee build.log || echo "::warning::the build command ended with an error (see above); looking for the app it may have made"
+          find targets/tauri/src-tauri/gen/apple "$HOME/Library/Developer/Xcode/DerivedData" -maxdepth 9 -name '*.app' -type d 2>/dev/null | tee apps.txt
+          test -s apps.txt || { echo "::error::no .app was built for the simulator"; exit 1; }
+
+      - name: The pictures
+        run: |
+          app=$(grep -iE 'simulator|sim' apps.txt | head -n 1)
+          app=${app:-$(head -n 1 apps.txt)}
+          echo "using $app"
+          scripts/sim/shots.sh "$app" sim-shots ${{ inputs.scenes }}
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sim-shots
+          path: |
+            sim-shots
+            build.log
+          if-no-files-found: warn
