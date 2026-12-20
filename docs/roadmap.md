@@ -167,10 +167,10 @@ testaments. In the order suggested.
       669-point tablet with no fold: usable, the place kept, nothing fitted
       to the crease. Needs Xcode 27.1 and the Duo simulator;
     - a look in that simulator: its real safe areas, the fold, the desk;
-    - the pictures are added by hand in App Store Connect
-      (`scripts/app-store.mjs` sends only the sets whose display type it
-      knows). Apple asks for them from April 2027 of an app built with the
-      iOS 27.1 SDK;
+    - the pictures go with the listing (`apple listing`): one set for both
+      screens, five of it closed and five open, under a display type
+      (`APP_IPHONE_DUO`) that Apple's reference does not list yet. Apple
+      asks for them from April 2027 of an app built with the iOS 27.1 SDK;
     - a companion (notes, cross-references, a word's study) in the second
       half beside one reading.
 
