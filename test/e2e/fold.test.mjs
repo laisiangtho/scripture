@@ -34,6 +34,10 @@ const toVerse6 = (page) => page.evaluate(() => {
   const verse = document.getElementById('v6');
   const leaf = verse.closest('.leaf-scroll');
   leaf.scrollTop += verse.getBoundingClientRect().top - leaf.getBoundingClientRect().top - (parseFloat(getComputedStyle(leaf).paddingTop) || 0) + 10;
+  // The page is told now. A browser sends `scroll` with its next drawing, and
+  // the engine these checks also run in (WebKit, with no screen) draws rarely:
+  // the window had changed before the page heard of the scrolling.
+  leaf.dispatchEvent(new Event('scroll'));
 });
 
 test('a folding phone', { skip: !(await available()) }, async (t) => {
@@ -58,11 +62,8 @@ test('a folding phone', { skip: !(await available()) }, async (t) => {
     const before = await settled(() => top(page), { what: 'the place, closed' });
     assert.equal(before.id, 'v6');
 
-    await page.evaluate(() => { window.__pt = []; });
     await page.setViewportSize(OPEN);
     await page.waitForFunction(() => document.body.dataset.phone !== 'on');
-    await page.waitForTimeout(1500);
-    for (const line of await page.evaluate(() => window.__pt)) console.log('TRACE', line);
     const open = await settled(() => top(page), { what: 'the place, open' });
     assert.equal(open.id, 'v6', 'the same verse at the top of the wider page');
     assert.ok(Math.abs(open.offset - before.offset) <= 2, `as far down as it was (${open.offset} for ${before.offset})`);
