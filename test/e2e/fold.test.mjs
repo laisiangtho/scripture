@@ -57,6 +57,12 @@ test('a folding phone', { skip: !(await available()) }, async (t) => {
 
     await page.setViewportSize(OPEN);
     await page.waitForFunction(() => document.body.dataset.phone !== 'on');
+    if (process.env.E2E_BROWSER === 'webkit') {
+      for (let i = 0; i < 16; i += 1) {
+        console.log('TRACE', i, JSON.stringify(await page.evaluate(() => { const el = document.querySelector('.panes .leaf-scroll'); const v = document.getElementById('v16').getBoundingClientRect(); return { st: Math.round(el.scrollTop), cw: el.clientWidth, pad: getComputedStyle(el).paddingTop, top: Math.round(el.getBoundingClientRect().top), v16: Math.round(v.top), leaves: document.querySelectorAll('.panes .leaf-scroll').length, panes: document.querySelector('.panes').clientWidth }; })));
+        await page.waitForTimeout(120);
+      }
+    }
     const open = await settled(() => top(page), { what: 'the place, open' });
     assert.equal(open.id, 'v16', 'the same verse at the top of the wider page');
     assert.ok(Math.abs(open.offset - before.offset) <= 2, `as far down as it was (${open.offset} for ${before.offset})`);
