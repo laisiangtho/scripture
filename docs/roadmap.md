@@ -158,6 +158,27 @@ testaments. In the order suggested.
     the declaration is filled in the console
     (`store/play/en-US/review-notes.txt`).
 
+32. **iPhone Duo.** Done here: the place kept when it opens and closes;
+    two readings meeting at the fold; a desk on the lower half when it stands
+    half open (`docs/fold.md`); the pictures for its two screens
+    (`store/app-store/en-US/iphone-duo-outer`, `iphone-duo-inner`). Left:
+    - the native side that tells the page where the fold is (the
+      `laisiangtho:fold` event). Without it the Duo shows the app as a
+      669-point tablet with no fold: usable, the place kept, nothing fitted
+      to the crease. Needs Xcode 27.1 and the Duo simulator;
+    - a look in that simulator: its real safe areas, the fold, the desk;
+    - the pictures are added by hand in App Store Connect
+      (`scripts/app-store.mjs` sends only the sets whose display type it
+      knows). Apple asks for them from April 2027 of an app built with the
+      iOS 27.1 SDK;
+    - a companion (notes, cross-references, a word's study) in the second
+      half beside one reading.
+
+33. **Apple Watch.** Nothing is built and the Watch's place in App Store
+    Connect stays empty. An app for it is a native one beside this one (Tauri
+    does not build for watchOS). The smallest piece worth making is a verse
+    of the day on the watch face; after the stores have the first release.
+
 ## Done since the review of 1 October 2026
 
 - 1, the lexicons: `lexicon/strongs-h.json` and `strongs-g.json` are in the

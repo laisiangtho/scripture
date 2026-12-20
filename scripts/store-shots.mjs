@@ -8,7 +8,7 @@
  *
  *   npm run build
  *   node scripts/store-shots.mjs                 every set
- *   node scripts/store-shots.mjs --only ios-phone
+ *   node scripts/store-shots.mjs --only ios-phone   one set: ios-phone, ios-tablet, ios-duo-outer, ios-duo-inner, play-phone, play-tablet-7, play-tablet-10, play-feature
  *   node scripts/store-shots.mjs --raw           the screens only (dist/store-raw)
  *   node scripts/store-shots.mjs --raw --scenes listen,read   those screens only
  *
@@ -45,10 +45,16 @@ const FORMS = {
   // `insets` are the device's safe areas: the app draws to the screen's edges,
   // under the status bar, as it does on the device, and keeps clear of them itself.
   // Tall enough that the screen runs off the foot of every page, tilted or not.
-  phone: { viewport: { width: 390, height: 920 }, deviceScaleFactor: 3, insets: { top: 62, bottom: 34 } },
+  phone: { layout: 'phone', viewport: { width: 390, height: 920 }, deviceScaleFactor: 3, insets: { top: 62, bottom: 34 } },
   // An 11" iPad's screen: the 13" one's 1032 points make the text too small in the frame.
   // Taller than the iPad, for the narrow pages of the Play Store's tablets.
-  tablet: { viewport: { width: 834, height: 1300 }, deviceScaleFactor: 2.5, insets: { top: 24, bottom: 20 } },
+  tablet: { layout: 'tablet', viewport: { width: 834, height: 1300 }, deviceScaleFactor: 2.5, insets: { top: 24, bottom: 20 } },
+  // An iPhone Duo, closed and open: the stores' pictures of it are 1398 and
+  // 2007 pixels wide at three to a point. Closed it is a phone; open it is
+  // wider than a phone's layout goes (PHONE_WIDTH), so the app is a tablet's.
+  // Apple has not said what its safe areas are: a phone's are stood in.
+  duoOuter: { layout: 'phone', viewport: { width: 466, height: 780 }, deviceScaleFactor: 3, insets: { top: 62, bottom: 34 } },
+  duoInner: { layout: 'tablet', viewport: { width: 669, height: 951 }, deviceScaleFactor: 3, insets: { top: 62, bottom: 34 } },
 };
 
 /**
@@ -59,6 +65,8 @@ const FORMS = {
 const SETS = [
   { id: 'ios-phone', dir: 'app-store/en-US/iphone-6.9', width: 1320, height: 2868, form: 'phone', os: 'ios' },
   { id: 'ios-tablet', dir: 'app-store/en-US/ipad-13', width: 2064, height: 2752, form: 'tablet', os: 'ios' },
+  { id: 'ios-duo-outer', dir: 'app-store/en-US/iphone-duo-outer', width: 1398, height: 2034, form: 'duoOuter', os: 'ios' },
+  { id: 'ios-duo-inner', dir: 'app-store/en-US/iphone-duo-inner', width: 2007, height: 2853, form: 'duoInner', os: 'ios' },
   { id: 'play-phone', dir: 'play/en-US/phoneScreenshots', width: 1080, height: 1920, form: 'phone', os: 'android' },
   { id: 'play-tablet-7', dir: 'play/en-US/sevenInchScreenshots', width: 1200, height: 1920, form: 'tablet', os: 'android' },
   { id: 'play-tablet-10', dir: 'play/en-US/tenInchScreenshots', width: 1600, height: 2560, form: 'tablet', os: 'android' },
@@ -231,7 +239,7 @@ const browser = await chromium.launch({ executablePath: chromiumPath() || undefi
  * @param {keyof typeof FORMS} form @param {boolean} dark
  */
 async function device(form, dark, voice = false) {
-  const { insets, ...screen } = FORMS[form];
+  const { insets, layout: _layout, ...screen } = FORMS[form];
   const ctx = await browser.newContext({ ...screen, isMobile: true, hasTouch: true, colorScheme: dark ? 'dark' : 'light', serviceWorkers: 'block' });
   if (voice) {
     // One English voice that reads two verses and holds on the third.
@@ -301,12 +309,13 @@ for (const form of /** @type {(keyof typeof FORMS)[]} */ (forms)) {
     await page.waitForTimeout(800);
     await page.evaluate(() => document.documentElement.style.setProperty('--font-text', '"Bitstream Charter", Charter, Georgia, serif'));
     // The welcome and the library, tabs of the first run, closed on a tablet.
-    if (form === 'tablet') {
+    const { layout } = FORMS[form];
+    if (layout === 'tablet') {
       for (const name of scene.name === 'library' ? ['Welcome'] : ['Welcome', 'Library']) {
         await page.evaluate((n) => /** @type {HTMLElement | undefined} */ ([...document.querySelectorAll('.tabstrip .tab')].find((t) => t.textContent?.includes(n))?.querySelector('.t-close'))?.click(), name);
       }
     }
-    await scene.act(page, form).catch((/** @type {Error} */ e) => errors.push(`the steps: ${e.message.split('\n')[0]}`));
+    await scene.act(page, layout).catch((/** @type {Error} */ e) => errors.push(`the steps: ${e.message.split('\n')[0]}`));
     // The phone's first-run tip over the verses is put away, as a reader would.
     await press(page, '.ph-hint-ok');
     await page.evaluate(() => document.querySelectorAll('.toast').forEach((el) => el.remove()));
@@ -332,7 +341,7 @@ if (!RAW_ONLY) {
     await mkdir(out, { recursive: true });
     for (const [i, frame] of FRAMES.entries()) {
       // A form may have words of its own (a tablet has no bar of books).
-      const caption = captions[frame.name]?.[set.form] ?? captions[frame.name];
+      const caption = captions[frame.name]?.[FORMS[/** @type {keyof typeof FORMS} */ (set.form)].layout] ?? captions[frame.name];
       if (!caption) throw new Error(`store/captions.json has no caption for ${frame.name}`);
       const shot = join(RAW, set.form, `${frame.screen}.png`);
       await writeFile(join(RAW, 'page.html'), framed(set, frame, caption, shot, { cover }));
@@ -423,8 +432,9 @@ function gilt(s) {
  */
 function framed(set, frame, caption, shot, { cover }) {
   const { width: W, height: H } = set;
-  const phone = set.form === 'phone';
   const form = FORMS[/** @type {keyof typeof FORMS} */ (set.form)];
+  // The frame drawn is a phone's for a narrow screen, whatever layout the app takes on it.
+  const phone = form.viewport.width < 600;
   // Type in proportion to the page; a little larger on a tablet's wide one.
   const u = Math.min(W / 1320, H / 2868) * (phone ? 1 : 1.2);
   const px = (/** @type {number} */ n) => `${(n * u).toFixed(1)}px`;
@@ -444,6 +454,10 @@ function framed(set, frame, caption, shot, { cover }) {
   const screenW = dw - pad * 2;
   const scale = screenW / form.viewport.width;
   const bar = form.insets.top * scale;
+  // A phone's island, or its camera: where it is and how big, from the
+  // device's edge. The clock and the battery are level with its middle.
+  const hole = android ? { top: dw * 0.055, height: dw * 0.045 } : { top: dw * 0.047, height: dw * 0.073 };
+  const level = hole.top + hole.height / 2 - pad;
   // The screen runs off the foot of the page, at any tilt, or the frame's black shows under it.
   const reach = top + pad + form.viewport.height * scale - Math.tan(Math.abs(tilt) * Math.PI / 180) * dw;
   if (reach < H) throw new Error(`${set.id} ${frame.name}: the screen ends ${Math.ceil(H - reach)}px above the foot of the page; FORMS.${set.form} needs a taller viewport`);
@@ -484,10 +498,10 @@ body::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.2
 .cap p{margin:${px(30)} 0 0;max-width:${px(1050)};font-weight:500;font-size:${px(48)};line-height:1.3;color:rgba(246,239,226,.78);text-wrap:balance}
 .dev{position:absolute;left:${(W - dw) / 2}px;top:${top}px;width:${dw}px;height:${H}px;padding:${pad}px;box-sizing:border-box;border-radius:${radius}px;background:#0d0d10;
  transform:rotate(${tilt}deg);transform-origin:50% 0;box-shadow:0 0 0 ${px(3)} #34343b,0 0 0 ${px(5)} #0b0b0d,0 ${px(60)} ${px(120)} rgba(0,0,0,.45),0 ${px(20)} ${px(40)} rgba(0,0,0,.3)}
-${phone && !android ? `.dev::after{content:"";position:absolute;left:50%;top:${dw * 0.047}px;width:${dw * 0.255}px;height:${dw * 0.073}px;margin-left:${-dw * 0.1275}px;border-radius:99px;background:#000}` : ''}
-${phone && android ? `.dev::after{content:"";position:absolute;left:50%;top:${dw * 0.055}px;width:${dw * 0.045}px;height:${dw * 0.045}px;margin-left:${-dw * 0.0225}px;border-radius:50%;background:#000;box-shadow:0 0 0 ${dw * 0.004}px #1c1c22}` : ''}
+${phone && !android ? `.dev::after{content:"";position:absolute;left:50%;top:${hole.top}px;width:${dw * 0.255}px;height:${hole.height}px;margin-left:${-dw * 0.1275}px;border-radius:99px;background:#000}` : ''}
+${phone && android ? `.dev::after{content:"";position:absolute;left:50%;top:${hole.top}px;width:${hole.height}px;height:${hole.height}px;margin-left:${-dw * 0.0225}px;border-radius:50%;background:#000;box-shadow:0 0 0 ${dw * 0.004}px #1c1c22}` : ''}
 .scr{position:relative;width:100%;height:100%;border-radius:${radius - pad}px;overflow:hidden;background:#000}
-.sb{position:absolute;left:0;right:0;top:0;z-index:1;height:${bar}px;display:flex;align-items:center;justify-content:space-between;padding:${phone ? `${bar * 0.15}px ${dw * 0.088}px 0` : `0 ${dw * 0.035}px`};box-sizing:border-box;font:${android ? 500 : 600} ${phone ? dw * (android ? 0.04 : 0.047) : dw * 0.018}px "Inter",sans-serif;color:${ink}}
+.sb{position:absolute;left:0;right:0;top:0;z-index:1;height:${phone ? level * 2 : bar}px;display:flex;align-items:center;justify-content:space-between;padding:0 ${phone ? dw * 0.088 : dw * 0.035}px;box-sizing:border-box;font:${android ? 500 : 600} ${phone ? dw * (android ? 0.04 : 0.047) : dw * 0.018}px "Inter",sans-serif;color:${ink}}
 .sb svg{height:${phone ? dw * 0.035 : dw * 0.014}px}
 .scr img{display:block;width:100%;height:auto}
 .top{position:absolute;left:0;right:0;top:${H * 0.052}px;display:flex;flex-direction:column;align-items:center;text-align:center}

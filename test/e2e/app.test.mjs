@@ -614,6 +614,17 @@ test('the app in a browser', options, async (t) => {
     await page.setViewportSize({ width: 720, height: 900 });
     await page.waitForTimeout(500);
     assert.ok(await page.locator('.mobile-bar').isVisible(), 'the navigation pill');
+    // The first tab stands clear of the sheet's rounded corner, so the curve
+    // at its foot lands on the sheet's straight edge: on both sides alike.
+    const clear = await page.evaluate(() => {
+      const css = getComputedStyle(document.querySelector('.tabbar'));
+      const need = parseFloat(css.getPropertyValue('--radius-sheet')) + parseFloat(css.getPropertyValue('--radius-flare'));
+      const sheet = document.querySelector('.panes').getBoundingClientRect();
+      const tabs = [...document.querySelectorAll('.tabstrip .tab:not([hidden])')].map((el) => el.getBoundingClientRect());
+      return { need, start: Math.round(tabs[0].left - sheet.left), end: Math.round(sheet.right - tabs.at(-1).right) };
+    });
+    assert.ok(clear.start >= clear.need, `the first tab clears the corner (${clear.start} of ${clear.need})`);
+    assert.ok(clear.end >= clear.need, `and the last (${clear.end} of ${clear.need})`);
     assert.equal(await page.locator('.app-pill, .rib-app, .sb-app').count(), 0, 'no app mark in the chrome');
     // The strip fits what it can and hides the rest behind its own button,
     // which is how the other tabs are reached in a window this narrow.

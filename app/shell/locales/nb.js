@@ -2408,4 +2408,9 @@ export default {
   'sync.now': 'Synkroniser nå',
   'sync.acting': 'Ingenting synkroniseres mens du er logget inn som en testkonto.',
   'sync.tooLarge': '{what} er for stort til å lagres med kontoen din og blir på denne enheten.',
+  'fold.desk': 'Lesekontroller',
+  'fold.smaller': 'Mindre tekst',
+  'fold.larger': 'Større tekst',
+  'set.widePhone': 'Telefonoppsett på denne skjermen',
+  'set.widePhoneHint': 'Denne skjermen er bred nok for nettbrettoppsettet. Når dette er på, beholdes telefonens: fanene nederst, én side om gangen.',
 };

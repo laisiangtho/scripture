@@ -2396,4 +2396,9 @@ export default {
   'sync.now': 'Sync now',
   'sync.acting': 'Nothing is synced while signed in as a test account.',
   'sync.tooLarge': '{what} is too large to keep with your account and stays on this device.',
+  'fold.desk': 'Reading controls',
+  'fold.smaller': 'Smaller text',
+  'fold.larger': 'Larger text',
+  'set.widePhone': 'Phone layout on this screen',
+  'set.widePhoneHint': 'This screen is wide enough for the tablet\'s layout. On, it keeps the phone\'s: the tabs at the foot, one page at a time.',
 };

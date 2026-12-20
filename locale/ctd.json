@@ -2371,6 +2371,11 @@
     "sync.failedNone": "Site kizom thei lo hi. Amah leh amah kibawl kik ding hi.",
     "sync.now": "Tu-in sync in",
     "sync.acting": "Test account-in sign in laitakin sync kibawl lo hi.",
-    "sync.tooLarge": "{what} pen na account tawh kem dingin lian lua a, hih zatna ah om lai hi."
+    "sync.tooLarge": "{what} pen na account tawh kem dingin lian lua a, hih zatna ah om lai hi.",
+    "fold.desk": "Simna khutzatte",
+    "fold.smaller": "Laimal neu zaw",
+    "fold.larger": "Laimal lian zaw",
+    "set.widePhone": "Hih screen ah phone lim zang",
+    "set.widePhoneHint": "Hih screen pen tablet lim ding zai hi. A hon leh phone lim mah zang ding: a nuai ah tab te, laimai khat khat."
   }
 }
