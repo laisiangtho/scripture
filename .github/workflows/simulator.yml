@@ -1,10 +1,15 @@
 # The app run in Apple's simulators, and pictures taken of it: an iPhone, an
 # iPad and an iPhone Duo, with their real status bars, safe areas and fold.
-# By hand only. Nothing is signed or uploaded, and no secret is used.
+# By hand, or by pushing to the branch `simulator` (GitHub starts a workflow by
+# hand only once it is on the default branch; a push runs the pushed branch's
+# own copy, which is how it is tried before then). Nothing is signed or
+# uploaded, and no secret is used.
 name: Simulator
-run-name: Simulator · ${{ inputs.scenes }}
+run-name: Simulator · ${{ inputs.scenes || 'read alongside library' }}
 
 on:
+  push:
+    branches: [simulator]
   workflow_dispatch:
     inputs:
       scenes:
@@ -56,7 +61,7 @@ jobs:
           app=$(grep -iE 'simulator|sim' apps.txt | head -n 1)
           app=${app:-$(head -n 1 apps.txt)}
           echo "using $app"
-          scripts/sim/shots.sh "$app" sim-shots ${{ inputs.scenes }}
+          scripts/sim/shots.sh "$app" sim-shots ${{ inputs.scenes || 'read alongside library' }}
 
       - uses: actions/upload-artifact@v4
         if: always()
