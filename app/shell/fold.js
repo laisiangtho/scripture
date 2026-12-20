@@ -3,7 +3,7 @@
  *
  * Two things live here.
  *
- * `keepPlace` holds the verse at the top of each reading where it is when
+ * `keepVerse` holds the verse at the top of each reading where it is when
  * the page's width changes. A scroll position is a number of pixels, and the
  * text is set again at the new width: a phone opened to its wider screen
  * mid-chapter was six verses further on. The verse is what is kept.
@@ -43,7 +43,7 @@ export const FOLD_EVENT = 'laisiangtho:fold';
  * Keep the top verse of every reading in place across a change of width.
  * @param {HTMLElement} panes  the element the readings (`.leaf-scroll`) are in
  */
-export function keepPlace(panes) {
+export function keepVerse(panes) {
   /**
    * One for each reading, in order: the verse at its top, how far down that
    * verse starts, how wide the reading was when it was noted, and the
@@ -178,7 +178,7 @@ export function keepPlace(panes) {
 /**
  * The fold of this device, applied to the page.
  * @param {{ state: { get(): any, set(v: object): void, subscribe(fn: () => void): void }, registry: { commands(): any[] } }} ctx
- * @param {{ panes: HTMLElement, label: () => string, settle: () => void }} parts  `settle` puts the readings back at their verse (keepPlace)
+ * @param {{ panes: HTMLElement, label: () => string, settle: () => void }} parts  `settle` puts the readings back at their verse (keepVerse)
  */
 export function createFold(ctx, { panes, label, settle }) {
   const { body } = document;

@@ -20,7 +20,7 @@ import { createVerseBar } from './versebar.js';
 import { createVerseMenu } from './versemenu.js';
 import { createPassageMenu, keyboardMenus } from './passagemenu.js';
 import { createPhone } from './phone.js';
-import { createFold, keepPlace } from './fold.js';
+import { createFold, keepVerse } from './fold.js';
 import { createWorkspace } from './workspace.js';
 import { fill, formatBytes, h } from './dom.js';
 import { icon } from './icons.js';
@@ -235,7 +235,7 @@ export function createShell(root, ctx) {
     colours = createColorPicker();
     phone = createPhone(ctx, { chrome, workspace, readingPanel, verseBar });
     // After the phone shell, so its layout is chosen before a fold is read.
-    const place = keepPlace(chrome.panes);
+    const place = keepVerse(chrome.panes);
     fold = createFold(ctx, {
       panes: chrome.panes,
       label: () => { const { book, chapter } = ctx.state.get(); return book && chapter ? workspace.refLabel(book, chapter) : ''; },

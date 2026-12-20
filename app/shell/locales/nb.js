@@ -2411,4 +2411,6 @@ export default {
   'fold.desk': 'Lesekontroller',
   'fold.smaller': 'Mindre tekst',
   'fold.larger': 'Større tekst',
+  'set.widePhone': 'Telefonoppsett på denne skjermen',
+  'set.widePhoneHint': 'Denne skjermen er bred nok for nettbrettoppsettet. Når dette er på, beholdes telefonens: fanene nederst, én side om gangen.',
 };

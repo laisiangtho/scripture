@@ -186,6 +186,10 @@ export const defaultSettings = Object.freeze({
    * study. Off by default; a pane can be opened as a tab on any screen.
    */
   paneTabs: false,
+  // On a screen worked by touch that is wide enough for the tablet's layout
+  // and no wider than its narrow form (a folding phone, open): the phone's
+  // layout is kept. Of the device, not the reader: it is not synced.
+  widePhone: false,
   /**
    * On a phone held upright, a translation read alongside has a row of its
    * own under the first, scrolling in step with it (the default), and is not
@@ -360,7 +364,7 @@ export function parseSettings(raw, { source, category }) {
     readingMeasure: clamp(raw.readingMeasure, READING.measure, defaultSettings.readingMeasure),
     uiSize: clamp(raw.uiSize, READING.ui, defaultSettings.uiSize),
     mode, strongsMode: STRONGS_MODES.includes(raw.strongsMode) ? raw.strongsMode : defaultSettings.strongsMode,
-    interlinear: flag('interlinear'), ink: flag('ink'), tour: flag('tour'), paneTabs: flag('paneTabs'), besideUpright: raw.besideUpright === undefined ? defaultSettings.besideUpright : raw.besideUpright === true,
+    interlinear: flag('interlinear'), ink: flag('ink'), tour: flag('tour'), paneTabs: flag('paneTabs'), widePhone: flag('widePhone'), besideUpright: raw.besideUpright === undefined ? defaultSettings.besideUpright : raw.besideUpright === true,
     besideOpen: raw.besideOpen === undefined ? defaultSettings.besideOpen : raw.besideOpen === true,
     besideLast: typeof raw.besideLast === 'string' && /^[a-z0-9_-]{1,64}$/i.test(raw.besideLast) ? raw.besideLast : null,
     besideShare: clamp(raw.besideShare, { min: 0.2, max: 0.86 }, defaultSettings.besideShare), headings: flag('headings'), xrefs: flag('xrefs'),

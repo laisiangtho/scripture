@@ -104,6 +104,44 @@ test('a folding phone', { skip: !(await available()) }, async (t) => {
     await page.waitForFunction(() => document.querySelectorAll('.panes .verse').length === 31);
   });
 
+  await t.test('open, the phone\'s layout can be kept, from Settings', async () => {
+    assert.equal(await page.evaluate(() => document.body.dataset.phone ?? null), null, 'open, it is a tablet\'s by itself');
+    await page.keyboard.press('Control+p');
+    await page.locator('.modal-input').fill('Settings');
+    await page.waitForTimeout(300);
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.doc.settings');
+    const keep = page.locator('.doc.settings input[role="switch"][aria-label="Phone layout on this screen"]');
+    assert.equal(await keep.count(), 1, 'offered on a screen wide enough for either');
+    assert.equal(await keep.isChecked(), false);
+    await keep.evaluate((el) => el.click());
+    await page.waitForFunction(() => document.body.dataset.phone === 'on');
+    assert.ok(await page.locator('.ph-tabs').isVisible(), 'the phone\'s bar of tabs');
+    // Back to the reading: the verse it was at, and the chapter.
+    await page.evaluate(() => document.querySelector('.ph-tab[data-tab="read"]').click());
+    await page.waitForFunction(() => document.body.dataset.phoneView === 'read');
+    assert.equal(await page.evaluate(() => location.hash), '#/1/1');
+    // Closed, it is a phone's whatever is set, and Settings does not offer it there.
+    await page.setViewportSize(CLOSED);
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => document.body.dataset.phone), 'on');
+    await page.setViewportSize(OPEN);
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => document.body.dataset.phone), 'on', 'opened again, still the phone\'s');
+    // Put back, for what follows.
+    await page.evaluate(() => document.querySelector('.ph-tab[data-tab="more"]').click());
+    await page.locator('.ph-screen .ph-row', { hasText: 'Settings' }).first().tap();
+    await page.waitForSelector('.doc.settings');
+    const again = page.locator('.doc.settings input[role="switch"][aria-label="Phone layout on this screen"]');
+    assert.equal(await again.isChecked(), true);
+    await again.evaluate((el) => el.click());
+    await page.waitForFunction(() => document.body.dataset.phone !== 'on');
+    // Settings closed, and the reading's tab pressed: it is in front again.
+    await page.evaluate(() => document.querySelector('.tabstrip .tab.is-active .t-close').click());
+    await page.locator('.tabstrip .tab[data-kind="chapter"]').click();
+    await until(() => page.evaluate(() => [...document.querySelectorAll('.panes .verse')].filter((v) => v.getClientRects().length).length), (n) => n === 31, { what: 'the reading' });
+  });
+
   await t.test('open like a book, two readings meet at the fold', async () => {
     // A second reading beside the first.
     await page.evaluate(() => document.querySelector('button[aria-label="Open parallel pane"]')?.click());

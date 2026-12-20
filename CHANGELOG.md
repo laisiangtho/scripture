@@ -438,6 +438,9 @@ first.
   the chapter before and after, read aloud, the text smaller or larger
   (`docs/fold.md`). The iPhone Duo has pictures for both its screens; its
   own app does not yet know where its fold is.
+- **The phone's layout on a wider touch screen.** An open folding phone or a
+  small tablet takes the tablet's layout by its width; *Phone layout on this
+  screen*, in Settings on such a screen, keeps the phone's.
 - **A tablet keeps clear of the system's bars.** On an iPad or an Android
   tablet the tab strip started under the clock and the battery, and the bar
   at the foot ran under the home indicator; the layout now starts below one

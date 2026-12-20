@@ -13,7 +13,7 @@ is 669 points wide, past the width a phone's layout goes to (`PHONE_WIDTH`,
 600), and the app is a tablet's. The change happens in place, mid-chapter.
 
 A scroll position is a number of pixels, and the text is set again at the
-new width. `keepPlace` (`app/shell/fold.js`) notes the verse at the top of
+new width. `keepVerse` (`app/shell/fold.js`) notes the verse at the top of
 each reading as the reader scrolls, how far down it starts, and how wide
 the reading was, and puts each reading back at that verse when its width
 changes: a fold, a turn of the device, a window resized, a sidebar opened.
@@ -25,6 +25,15 @@ touch, a wheel or a key: `scroll` is sent with the browser's next drawing,
 which can be the one the window changes in, and `resize` is sent first.
 Height alone (a keyboard) moves nothing, neither does a reading at the top
 of its chapter, and a place noted in one chapter is not used in the next.
+
+## The phone's layout on the open screen
+
+Open, such a phone takes the tablet's layout by its width. A reader who
+would keep the phone's (the tabs at the foot, one page at a time) turns on
+*Phone layout on this screen* in Settings (`widePhone`). It is offered, and
+applies, on a screen worked by touch between 601 and 760 px wide
+(`WIDE_PHONE`, `app/shell/phone.js`): an open folding phone, a small tablet.
+It is a setting of the device and is not synced.
 
 ## Where the fold is
 

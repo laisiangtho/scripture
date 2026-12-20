@@ -171,9 +171,8 @@ testaments. In the order suggested.
       (`scripts/app-store.mjs` sends only the sets whose display type it
       knows). Apple asks for them from April 2027 of an app built with the
       iOS 27.1 SDK;
-    - a reader's choice of the phone's layout on the open screen, and a
-      companion (notes, cross-references, a word's study) in the second half
-      beside one reading.
+    - a companion (notes, cross-references, a word's study) in the second
+      half beside one reading.
 
 33. **Apple Watch.** Nothing is built and the Watch's place in App Store
     Connect stays empty. An app for it is a native one beside this one (Tauri

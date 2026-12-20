@@ -40,6 +40,12 @@ import { used } from '../services/used.js';
 export const PHONE_WIDTH = 600;
 /** A touch screen no taller than this is a phone on its side. */
 export const PHONE_HEIGHT = 500;
+/**
+ * A screen worked by touch, wider than a phone's layout goes by itself and no
+ * wider than the tablet layout's narrow form: an open folding phone, a small
+ * tablet. Its reader may keep the phone's layout there (`widePhone`).
+ */
+export const WIDE_PHONE = `(min-width: ${PHONE_WIDTH + 1}px) and (max-width: 760px) and (pointer: coarse)`;
 const HISTORY_KEY = 'history';
 const HISTORY_CAP = 30;
 /** How far the tab bar travels to be out of sight. */
@@ -82,7 +88,9 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   // A phone held sideways is wider than PHONE_WIDTH and still a phone: short,
   // and worked by touch.
   const query = window.matchMedia(`(max-width: ${PHONE_WIDTH}px), (max-height: ${PHONE_HEIGHT}px) and (pointer: coarse)`);
-  const on = () => query.matches;
+  // A wider screen worked by touch is a phone's too where its reader has said so (Settings).
+  const wide = window.matchMedia(WIDE_PHONE);
+  const on = () => query.matches || (wide.matches && Boolean(ctx.state.get().widePhone));
 
   /** 'study' | 'more' while one of the two lists is in front. */
   let list = null;
@@ -2466,7 +2474,17 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
     else if (body.classList.contains('ph-canvas')) holdRoom(chrome.panes.querySelector(TOOLS));
   }).observe(chrome.panes, { childList: true, subtree: true });
   state.subscribe(later);
-  query.addEventListener('change', () => { list = null; paint(); workspace.render(); });
+  let phoneWas = on();
+  const layoutChanged = () => {
+    if (on() === phoneWas) return;
+    phoneWas = on();
+    list = null; paint(); workspace.render();
+    // Its styles are in place now: anything that measures the window is told.
+    window.dispatchEvent(new Event('resize'));
+  };
+  query.addEventListener('change', () => { phoneWas = on(); list = null; paint(); workspace.render(); });
+  wide.addEventListener('change', layoutChanged);
+  state.subscribe(layoutChanged);
   // Turned: translations read alongside go from under each verse to side
   // by side, or back (workspace.js).
   window.matchMedia('(orientation: landscape)').addEventListener('change', () => { if (on()) { setOff(0); workspace.render(); } });

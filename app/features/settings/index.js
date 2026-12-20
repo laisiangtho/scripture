@@ -21,6 +21,7 @@ import { L, currentLocale, englishStrings, hasLocale, locales, when } from '../.
 const ACCENTS = Object.freeze(['#7c3aed', '#2563eb', '#0ea5e9', '#14b8a6', '#e9973f', '#e11d48']);
 import { BUILT_AT, VERSION } from '../../version.js';
 import { formatBytes, h, keepPlace } from '../../shell/dom.js';
+import { WIDE_PHONE } from '../../shell/phone.js';
 import { downloadJson, pickJson } from '../../services/transfer.js';
 import { counting, setCounts, USED } from '../../services/used.js';
 
@@ -511,6 +512,8 @@ export default {
                     }),
                     flag('interlinear', L('cmd.interlinear'), L('set.interlinearHint')),
                     deskOnly(flag('paneTabs', L('set.paneTabs'), L('set.paneTabsHint'))),
+                    // Offered where it applies: a screen wide enough for either layout.
+                    ...(window.matchMedia(WIDE_PHONE).matches ? [flag('widePhone', L('set.widePhone'), L('set.widePhoneHint'))] : []),
                     deskOnly(flag('restoreTabs', L('set.restore'), L('set.restoreHint')))),
                   directionRows(installed)),
 
