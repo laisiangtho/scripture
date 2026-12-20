@@ -5,8 +5,9 @@
 #
 #   scripts/sim/shots.sh <the built .app> <folder for the pictures> [scene ...]
 #
-# For each device: a new simulator, the app installed, its translations got
-# once (the `setup` scene), then each scene launched afresh and pictured.
+# For each device: the newest simulator of that name the Mac has, erased, the
+# app installed, its translations got once (the `setup` scene), then each
+# scene launched afresh and pictured.
 # The scenes are scripts/sim/scene.js, run in the page by the app itself.
 set -euo pipefail
 
@@ -20,13 +21,23 @@ WORK=$(mktemp -d)
 mkdir -p "$OUT"
 
 BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
-RUNTIME=$(xcrun simctl list runtimes | grep -E '^iOS ' | grep -v unavailable | tail -n 1 | sed -E 's/.* - (com\.apple\.CoreSimulator\.SimRuntime\.[^ ]+).*/\1/')
-[ -n "$RUNTIME" ] || { echo "no iOS simulator runtime on this Mac" >&2; exit 1; }
-echo "app $BUNDLE · runtime $RUNTIME"
+echo "app $BUNDLE"
 
-# The newest device type whose name matches.
-device_type() {
-  xcrun simctl list devicetypes | grep -E "$1" | tail -n 1 | sed -E 's/.*\((com\.apple\.CoreSimulator\.SimDeviceType\.[^)]+)\).*/\1/'
+# The simulator whose name matches, on the newest system it is there for.
+device_id() {
+  xcrun simctl list devices available -j | python3 -c '
+import json, re, sys
+pattern = re.compile(sys.argv[1])
+found = []
+for runtime, devices in json.load(sys.stdin)["devices"].items():
+    version = tuple(int(n) for n in re.findall(r"\d+", runtime.split("SimRuntime.")[-1])[:2])
+    for device in devices:
+        if pattern.search(device["name"]):
+            found.append((version, [int(n) for n in re.findall(r"\d+", device["name"])], device["udid"], device["name"], runtime))
+if found:
+    found.sort()
+    print(found[-1][2], found[-1][3], found[-1][4].split(".")[-1], sep="\t")
+' "$1"
 }
 
 # launch <udid> <scene> <seconds>: the app started on that scene and left to reach it.
@@ -38,33 +49,62 @@ launch() {
   sleep "$wait"
 }
 
+# picture <udid> <file>: the screen, and on a device with more than one, each of them.
+picture() {
+  local udid=$1 file=$2
+  xcrun simctl io "$udid" screenshot "$file" >/dev/null 2>&1 || echo "::warning::no picture of the default screen for $file"
+  if [ "${MORE_SCREENS:-}" = yes ]; then
+    local display
+    for display in internal external 1 2; do
+      xcrun simctl io "$udid" screenshot --display="$display" "${file%.png}.$display.png" >/dev/null 2>&1 || true
+    done
+  fi
+}
+
 # device <key> <name pattern> <setup seconds>
 device() {
-  local key=$1 pattern=$2 setup=$3 type udid
-  type=$(device_type "$pattern")
-  if [ -z "$type" ]; then echo "::warning::no simulator device matches $pattern; $key is skipped"; return 0; fi
-  echo "== $key: $type"
-  udid=$(xcrun simctl create "lai-$key" "$type" "$RUNTIME")
+  local key=$1 pattern=$2 setup=$3 found udid name
+  found=$(device_id "$pattern")
+  if [ -z "$found" ]; then echo "::warning::no simulator matches $pattern; $key is skipped"; return 0; fi
+  udid=${found%%$'\t'*}
+  name=$(cut -f2- <<< "$found" | tr '\t' ' ')
+  echo "== $key: $name"
+  xcrun simctl shutdown "$udid" 2>/dev/null || true
+  xcrun simctl erase "$udid"
   xcrun simctl boot "$udid"
   xcrun simctl bootstatus "$udid" -b >/dev/null
   xcrun simctl status_bar "$udid" override --time '9:41' --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 2>/dev/null || true
+  if [ "$key" = duo ]; then
+    # What a folding phone's simulator can be asked: its screens, and anything said of a fold.
+    MORE_SCREENS=yes
+    echo '--- io enumerate'; xcrun simctl io "$udid" enumerate 2>&1 | grep -iE 'display|screen|name|class|fold|hinge|posture|size|state' | head -n 60 || true
+    echo '--- ui'; xcrun simctl ui 2>&1 | grep -iE '^    [a-z_]+|fold|posture|hinge|open|closed' | head -n 40 || true
+    echo '--- io'; xcrun simctl io 2>&1 | grep -iE '^\s+[a-zA-Z]+ |fold|posture|hinge' | head -n 30 || true
+  else
+    MORE_SCREENS=no
+  fi
   xcrun simctl install "$udid" "$APP"
   mkdir -p "$OUT/$key"
   launch "$udid" start 20
-  xcrun simctl io "$udid" screenshot "$OUT/$key/00-start.png" >/dev/null
+  picture "$udid" "$OUT/$key/00-start.png"
   launch "$udid" setup "$setup"
-  xcrun simctl io "$udid" screenshot "$OUT/$key/00-setup.png" >/dev/null
+  picture "$udid" "$OUT/$key/00-setup.png"
   local n=1 scene
   for scene in "${SCENES[@]}"; do
-    launch "$udid" "$scene" 30
-    xcrun simctl io "$udid" screenshot "$OUT/$key/$(printf '%02d' $n)-$scene.png" >/dev/null
+    if [ "$scene" = dark ]; then xcrun simctl ui "$udid" appearance dark; launch "$udid" read 30; xcrun simctl ui "$udid" appearance light
+    else launch "$udid" "$scene" 30; fi
+    picture "$udid" "$OUT/$key/$(printf '%02d' $n)-$scene.png"
     n=$((n + 1))
   done
   xcrun simctl shutdown "$udid" || true
-  xcrun simctl delete "$udid" || true
 }
 
-device iphone 'iPhone [0-9]+ Pro Max' 150
-device ipad 'iPad Pro 13' 150
-device duo 'Duo' 150
+# One device failing does not lose the others' pictures.
+failed=0
+for each in "iphone|iPhone [0-9]+ Pro Max|120" "ipad|iPad Pro 13|120" "duo|iPhone Duo|120"; do
+  IFS='|' read -r key pattern setup <<< "$each"
+  [ -z "${ONLY:-}" ] || [[ " $ONLY " == *" $key "* ]] || continue
+  device "$key" "$pattern" "$setup" || { echo "::error::$key: the pictures stopped (see above)"; failed=1; }
+done
 ls -R "$OUT"
+exit $failed

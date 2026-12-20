@@ -5,7 +5,7 @@
 # own copy, which is how it is tried before then). Nothing is signed or
 # uploaded, and no secret is used.
 name: Simulator
-run-name: Simulator · ${{ inputs.scenes || 'read alongside library' }}
+run-name: Simulator · ${{ inputs.scenes || 'read alongside library dark' }}
 
 on:
   push:
@@ -14,10 +14,12 @@ on:
     inputs:
       scenes:
         description: Scenes to picture (scripts/sim/scene.js), separated by spaces
-        default: read alongside library
+        default: read alongside library dark
 
+# The pictures are pushed to the branch `simulator-shots`, one commit that
+# replaces the last, so they can be looked at where the repository is.
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   shots:
@@ -61,7 +63,20 @@ jobs:
           app=$(grep -iE 'simulator|sim' apps.txt | head -n 1)
           app=${app:-$(head -n 1 apps.txt)}
           echo "using $app"
-          scripts/sim/shots.sh "$app" sim-shots ${{ inputs.scenes || 'read alongside library' }}
+          scripts/sim/shots.sh "$app" sim-shots ${{ inputs.scenes || 'read alongside library dark' }}
+
+      - name: The pictures, on their branch
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          test -d sim-shots || exit 0
+          cd sim-shots
+          git init -q
+          git checkout -q --orphan simulator-shots
+          git add -A
+          git -c user.name="Khen Solomon Lethil" -c user.email="1753766+khensolomon@users.noreply.github.com" commit -qm "Pictures from the simulators (run ${{ github.run_id }}, ${{ github.sha }})"
+          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git" HEAD:simulator-shots
 
       - uses: actions/upload-artifact@v4
         if: always()

@@ -14,7 +14,8 @@ name: check
 
 on:
   push:
-    branches: ['**']
+    # Not the branch the Simulator workflow is tried from: it is dev's code, checked there.
+    branches: ['**', '!simulator']
     tags-ignore: ['v*']
   # By hand, in one browser: a few suites while chasing a failure, or all of
   # them (no `only`) several times over to find a step that fails now and then.
