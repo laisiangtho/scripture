@@ -454,6 +454,10 @@ function framed(set, frame, caption, shot, { cover }) {
   const screenW = dw - pad * 2;
   const scale = screenW / form.viewport.width;
   const bar = form.insets.top * scale;
+  // A phone's island, or its camera: where it is and how big, from the
+  // device's edge. The clock and the battery are level with its middle.
+  const hole = android ? { top: dw * 0.055, height: dw * 0.045 } : { top: dw * 0.047, height: dw * 0.073 };
+  const level = hole.top + hole.height / 2 - pad;
   // The screen runs off the foot of the page, at any tilt, or the frame's black shows under it.
   const reach = top + pad + form.viewport.height * scale - Math.tan(Math.abs(tilt) * Math.PI / 180) * dw;
   if (reach < H) throw new Error(`${set.id} ${frame.name}: the screen ends ${Math.ceil(H - reach)}px above the foot of the page; FORMS.${set.form} needs a taller viewport`);
@@ -494,10 +498,10 @@ body::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.2
 .cap p{margin:${px(30)} 0 0;max-width:${px(1050)};font-weight:500;font-size:${px(48)};line-height:1.3;color:rgba(246,239,226,.78);text-wrap:balance}
 .dev{position:absolute;left:${(W - dw) / 2}px;top:${top}px;width:${dw}px;height:${H}px;padding:${pad}px;box-sizing:border-box;border-radius:${radius}px;background:#0d0d10;
  transform:rotate(${tilt}deg);transform-origin:50% 0;box-shadow:0 0 0 ${px(3)} #34343b,0 0 0 ${px(5)} #0b0b0d,0 ${px(60)} ${px(120)} rgba(0,0,0,.45),0 ${px(20)} ${px(40)} rgba(0,0,0,.3)}
-${phone && !android ? `.dev::after{content:"";position:absolute;left:50%;top:${dw * 0.047}px;width:${dw * 0.255}px;height:${dw * 0.073}px;margin-left:${-dw * 0.1275}px;border-radius:99px;background:#000}` : ''}
-${phone && android ? `.dev::after{content:"";position:absolute;left:50%;top:${dw * 0.055}px;width:${dw * 0.045}px;height:${dw * 0.045}px;margin-left:${-dw * 0.0225}px;border-radius:50%;background:#000;box-shadow:0 0 0 ${dw * 0.004}px #1c1c22}` : ''}
+${phone && !android ? `.dev::after{content:"";position:absolute;left:50%;top:${hole.top}px;width:${dw * 0.255}px;height:${hole.height}px;margin-left:${-dw * 0.1275}px;border-radius:99px;background:#000}` : ''}
+${phone && android ? `.dev::after{content:"";position:absolute;left:50%;top:${hole.top}px;width:${hole.height}px;height:${hole.height}px;margin-left:${-dw * 0.0225}px;border-radius:50%;background:#000;box-shadow:0 0 0 ${dw * 0.004}px #1c1c22}` : ''}
 .scr{position:relative;width:100%;height:100%;border-radius:${radius - pad}px;overflow:hidden;background:#000}
-.sb{position:absolute;left:0;right:0;top:0;z-index:1;height:${bar}px;display:flex;align-items:center;justify-content:space-between;padding:${phone ? `${bar * 0.15}px ${dw * 0.088}px 0` : `0 ${dw * 0.035}px`};box-sizing:border-box;font:${android ? 500 : 600} ${phone ? dw * (android ? 0.04 : 0.047) : dw * 0.018}px "Inter",sans-serif;color:${ink}}
+.sb{position:absolute;left:0;right:0;top:0;z-index:1;height:${phone ? level * 2 : bar}px;display:flex;align-items:center;justify-content:space-between;padding:0 ${phone ? dw * 0.088 : dw * 0.035}px;box-sizing:border-box;font:${android ? 500 : 600} ${phone ? dw * (android ? 0.04 : 0.047) : dw * 0.018}px "Inter",sans-serif;color:${ink}}
 .sb svg{height:${phone ? dw * 0.035 : dw * 0.014}px}
 .scr img{display:block;width:100%;height:auto}
 .top{position:absolute;left:0;right:0;top:${H * 0.052}px;display:flex;flex-direction:column;align-items:center;text-align:center}

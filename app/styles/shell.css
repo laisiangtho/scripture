@@ -1602,8 +1602,14 @@ canvas.graph,canvas.board{flex:1;display:block;width:100%;min-height:0;touch-act
   .statusbar{display:none}
   .sidebar{bottom:0}
   /* The active tab spans the strip, so the bar must clear the sheet's corner
-     on the right exactly as the sidebar strips do on the left. */
-  .tabbar{padding-inline-end:calc(var(--gutter) + var(--radius-sheet) + var(--radius-flare))}
+     on the right exactly as the sidebar strips do on the left. And on the
+     left: with the buttons before the tabs gone, the first tab stood over the
+     sheet's rounded corner, and the curve at its foot met nothing. (The strip
+     adds the curve's own width at its start.) */
+  .tabbar{
+    padding-inline-start:calc(var(--gutter) + var(--radius-sheet));
+    padding-inline-end:calc(var(--gutter) + var(--radius-sheet) + var(--radius-flare));
+  }
   .mobile-bar{
     display:flex;position:fixed;left:50%;z-index:60;
     bottom:calc(14px + env(safe-area-inset-bottom,0px));

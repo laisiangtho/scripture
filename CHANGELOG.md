@@ -425,6 +425,11 @@ first.
 
 #### Phones
 
+- **The first tab joins the page on a narrow screen.** With the buttons
+  before the tabs gone, the first tab stood over the page's rounded corner
+  and the curve at its foot met nothing; it now clears the corner as the last
+  tab does. In the store pictures the clock and the battery are level with
+  the island (and an Android phone's camera).
 - **A phone that folds.** Opened or closed mid-chapter, the reading stays
   at the verse it was at (it was several verses on: the same holds for a
   device turned on its side or a window resized). Where the fold is known,
