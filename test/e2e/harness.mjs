@@ -661,8 +661,17 @@ export async function until(read, wanted, { timeout = 6000, every = 60, what = '
 /** A locator's box once it has stopped moving. @param {import('playwright-core').Locator} locator */
 export const settledBox = (locator, options = {}) => settled(() => locator.boundingBox(), { what: String(locator), ...options });
 
-/** What the head of the page in front is: Back's box, where the title's words are, and any other Back on show. */
-export const headOf = (page) => page.evaluate(() => {
+/**
+ * What the head of the page in front is: Back's box, where the title's words
+ * are, and any other Back on show. Read once the bar has stopped coming in:
+ * a slow machine can hold the bar at its animation's first frame, 28px to the
+ * side, for long enough that two readings there agree.
+ */
+export const headOf = async (page) => {
+  await page.waitForFunction(() => !document.querySelector('.ph-nav')?.getAnimations().length, null, { timeout: 6000 });
+  return page.evaluate(readHead);
+};
+const readHead = () => {
   const shown = (el) => Boolean(el) && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && Number(getComputedStyle(el).opacity) > 0.05;
   const box = (el) => { const b = el.getBoundingClientRect(); return { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height) }; };
   const back = document.querySelector('.ph-nav .ph-back');
@@ -684,5 +693,5 @@ export const headOf = (page) => page.evaluate(() => {
     .filter((b) => b && shown(b) && !b.closest('.ph-nav, .ph-sheet'))
     .map((b) => b.className || b.textContent.trim());
   return { view: document.body.dataset.phoneView, back: shown(back) ? box(back) : null, title: title?.textContent ?? '', middle, width: window.innerWidth, strays };
-});
+};
 
