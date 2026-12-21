@@ -58,7 +58,22 @@ The report comes from one of two places.
    viewport or the posture changes.
 2. **The app's native side.** An app's web view on iPhone Duo has neither
    API (Safari 27.1 has both behind a switch; a web view cannot turn them
-   on). The native side says where the fold is with an event:
+   on). On iOS 27.1 the Tauri shell asks UIKit what the system keeps
+   (`reservedRegions`, in `targets/tauri/plugins/web-sheet`) and sends it
+   after each load and each change of layout:
+
+   ```js
+   window.dispatchEvent(new CustomEvent('laisiangtho:regions', { detail: {
+     width, height,                                   // the web view, in points
+     occlusions: [{ x, y, width, height, active }],   // camera, clock and battery
+     divisions:  [{ x, y, width, height, active }],   // the fold
+   } }));
+   ```
+
+   A division is active only while the device is partly folded;
+   `reportOfRegions` turns an active one into two segments and the posture
+   `folded`, and an inactive one into a screen in one piece. Any other shell
+   may send the fold directly:
 
    ```js
    window.dispatchEvent(new CustomEvent('laisiangtho:fold', { detail: {
@@ -67,9 +82,9 @@ The report comes from one of two places.
    } }));
    ```
 
-   Rectangles are in CSS pixels of the viewport. The event is sent again
-   whenever either value changes. What was last sent stands, and is taken
-   over the browser's own report. A `detail` that is not an object throws.
+   Rectangles are in CSS pixels of the viewport. What was last sent stands,
+   and is taken over the browser's own report. A `detail` that is not an
+   object throws.
 
 The page sets `body[data-fold]` (`book` or `tabletop`), `--fold-at` (where
 the first half ends) and `--fold-gap` (what lies between the halves).
@@ -83,6 +98,11 @@ readings with 160 px of it either side (`body[data-fold-pane]`,
 `--fold-pane`). One reading keeps the whole width. The bar of buttons over
 the foot of the reading stands in the first half.
 
+An open sidebar may leave the readings no room to meet at the fold (on an
+open iPhone Duo the fold is at 455 of 951 points and the sidebar ends at
+313). The sidebar then takes the whole first page and the readings the
+second (`body[data-fold-side]`, `--fold-side`).
+
 ## Standing half open
 
 The app is the upper half (`#app` ends at `--fold-at`) without its status
@@ -90,17 +110,42 @@ bar. The lower half is the desk (`.fold-desk`): the passage, the chapter
 before and after, reading aloud, and the text one size smaller or larger.
 Opened flat, the desk goes and the app has the screen again.
 
+## What the system keeps
+
+Measured in the iPhone Duo simulator (Xcode 27.1), in points:
+
+| Screen | Viewport | Safe area | Occlusions | Division |
+|---|---|---|---|---|
+| Closed (outer) | 466 x 678 | right 84, bottom 34, top 0 | 84 x 174 at the top right; the camera inside it | none |
+| Open (inner) | 951 x 669 | top 82, bottom 34 | 84 x 124 at the top right; the camera at 677, 21 (inactive) | 40 wide at 455.5, active while half open |
+
+- **Closed**, the phone's layout stands beside the column: `body` ends
+  where the safe area starts and holds everything fixed to the screen
+  (`body[data-inset-right]`, phone.css "the system's column"). A ruler as
+  wide as what is left is watched, since the inset can arrive after the
+  page has started.
+- **Open**, the layout is the wide one under the top safe area. The clock's
+  corner reaches 42 points below it, so the top row ends before the corner
+  (`body[data-keep-end]`, `--keep-end`).
+
+The open screen is wider than tall. The store pictures in
+`iphone-duo-inner` are drawn upright (669 x 951), the size App Store
+Connect asks for.
+
 ## What has been tried, and what has not
 
 - Tried, in `test/fold.test.js` and `test/e2e/fold.test.mjs`: the rules;
   the place kept from 466 to 669 points and back; the split at a fold off
-  the middle; the desk and its buttons; a phone's layout left alone. The
-  fold is reported through the event: the browser the checks run in has no
-  folding screen.
+  the middle; the desk and its buttons; a phone's layout left alone; the
+  closed Duo's column (Chromium, told the safe area); the open Duo with the
+  report its simulator gave.
+- Tried in the simulator (`.github/workflows/simulator.yml`,
+  `scripts/sim`): the app built for the iOS Simulator and pictured on an
+  iPhone, an iPad and a Duo closed, flat and half open. The pictures go to
+  the branch `simulator-shots`. The Duo is opened with
+  `scripts/sim/duo-hinge.m`, which drives the hinge through the
+  simulator's own private interface: `simctl` has no command for it.
 - Not tried: the browser's own two APIs (written to their specifications,
-  never run against a device that has them), any real folding device, and
-  the iPhone Duo's simulator.
-- Not built: the native side that sends the event. On iOS it belongs in the
-  Tauri shell (`targets/tauri`), reading the fold from UIKit, and needs
-  Xcode 27.1 to write and try. The Duo's safe areas are also unknown here:
-  the store pictures stand a phone's in.
+  never run against a device that has them), a Duo held upright while
+  open, standing half open with the fold across (the desk), and any real
+  folding device.
