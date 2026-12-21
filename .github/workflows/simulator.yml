@@ -24,6 +24,11 @@ on:
 permissions:
   contents: write
 
+# One at a time: each run's pictures replace the last on their branch.
+concurrency:
+  group: simulator
+  cancel-in-progress: false
+
 jobs:
   shots:
     name: Pictures from the simulators
