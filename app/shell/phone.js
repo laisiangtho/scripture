@@ -268,6 +268,10 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   }
   window.addEventListener('resize', sideInset);
   window.addEventListener('orientationchange', sideInset);
+  // The system may say what it keeps after the page has started, and without
+  // the window changing: the ruler is as wide as what is left, so it is watched.
+  new ResizeObserver(sideInset).observe(sideRuler);
+  window.addEventListener('laisiangtho:regions', sideInset);
 
   const glass = (...children) => h('div', { class: 'ph-glass ph-group' }, ...children);
   const navButton = (label, content, onclick, extra = '') => h('button', {

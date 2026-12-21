@@ -277,3 +277,51 @@ test('an iPhone Duo closed: the layout stands beside the system\'s column', { sk
   await page.waitForFunction(() => !document.body.dataset.insetRight);
   assert.equal(await page.evaluate(() => Math.round(document.body.getBoundingClientRect().right)), 430);
 });
+
+test('an iPhone Duo open, as its simulator reports it', { skip: !(await available()) }, async (t) => {
+  // What iOS said of the open screen (run 50757783575): 951 by 669, a division
+  // 40 wide down the middle that is active only while half open, and the
+  // clock's corner at the top of the far end, reaching below the safe area.
+  const regions = (active) => ({
+    width: 951, height: 669,
+    divisions: [{ active, x: 455.5, y: 0, width: 40, height: 669 }],
+    occlusions: [{ active: false, x: 677.3, y: 21, width: 37, height: 37 }, { active: true, x: 867, y: 0, width: 84, height: 124 }],
+  });
+  const say = (page, detail) => page.evaluate((d) => { window.dispatchEvent(new CustomEvent('laisiangtho:regions', { detail: d })); }, detail);
+  const app = await launch({ viewport: { width: 951, height: 669 }, colorScheme: 'light' });
+  const { page } = app;
+  t.after(() => app.close());
+  await app.open();
+  await page.waitForSelector('.wl', { timeout: 20000 });
+  await page.locator('.wl .btn.primary').click();
+  await installFromLibrary(page, 'kjv1611');
+  await page.evaluate(() => document.querySelectorAll('.toast').forEach((el) => el.remove()));
+  await page.evaluate(() => { location.hash = '#/1/1'; });
+  await page.locator('.tabbar .tab', { hasText: 'Genesis 1' }).click();
+  await page.waitForSelector('.panes .verse[id]:visible');
+  const edges = () => page.evaluate(() => {
+    const rect = (sel) => { const el = document.querySelector(sel); const r = el?.getBoundingClientRect(); return r && r.width ? { left: Math.round(r.left), right: Math.round(r.right) } : null; };
+    const bar = document.querySelector('.tabbar');
+    const last = [...bar.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().width > 0).map((b) => b.getBoundingClientRect().right);
+    return { fold: document.body.dataset.fold ?? null, side: document.body.dataset.foldSide ?? null, sidebar: rect('.sidebar.left'), work: rect('.workspace'), lastButton: Math.round(Math.max(...last)), left: document.body.dataset.left };
+  });
+
+  await say(page, regions(false));
+  let now = await edges();
+  assert.equal(now.fold, null, 'flat, the screen is one piece');
+  assert.equal(now.left, 'open', 'the sidebar is open at this width');
+  assert.ok(now.lastButton <= 867, `the top row ends before the clock's corner: ${now.lastButton}`);
+  const flat = now.sidebar.right;
+
+  await say(page, regions(true));
+  now = await edges();
+  assert.equal(now.fold, 'book');
+  assert.equal(now.side, 'on');
+  assert.ok(Math.abs(now.sidebar.right - 455.5) <= 1, `the sidebar ends at the fold: ${now.sidebar.right}`);
+  assert.ok(now.work.left >= 495, `the readings start past it: ${now.work.left}`);
+
+  await say(page, regions(false));
+  now = await edges();
+  assert.equal(now.side, null);
+  assert.equal(now.sidebar.right, flat, 'flat again, the sidebar is its own width');
+});

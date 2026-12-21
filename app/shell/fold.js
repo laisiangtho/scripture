@@ -30,7 +30,7 @@
  * `segments: null` when the screen is one piece. What was last sent stands
  * until the next; a report from the native side is taken over the browser's.
  */
-import { foldOf, reportOfRegions, sameFold } from '../core/fold.js';
+import { HALF_MIN, foldOf, reportOfRegions, sameFold } from '../core/fold.js';
 import { READING } from '../core/settings.js';
 import { h } from './dom.js';
 import { icon } from './icons.js';
@@ -233,13 +233,45 @@ export function createFold(ctx, { panes, label, settle }) {
 
   /** Where the fold falls inside the row of readings, for the pane that ends at it. */
   function fit() {
-    if (fold.kind !== 'book') { body.style.removeProperty('--fold-pane'); delete body.dataset.foldPane; return; }
+    if (fold.kind !== 'book') { body.style.removeProperty('--fold-pane'); delete body.dataset.foldPane; side(false); return; }
     const box = panes.getBoundingClientRect();
     const first = fold.at - box.left;
     // A fold outside the readings, or too near an edge of them, divides nothing there.
     const fits = first > 160 && box.right - (fold.at + fold.gap) > 160;
     if (fits) { body.style.setProperty('--fold-pane', `${first}px`); body.dataset.foldPane = 'on'; }
     else { body.style.removeProperty('--fold-pane'); delete body.dataset.foldPane; }
+    side(fits);
+  }
+
+  /**
+   * An open sidebar that leaves the readings no room to meet at the fold takes
+   * the whole first page instead: the list on one page, the reading on the other.
+   */
+  function side(/** @type {boolean} */ fits) {
+    const left = /** @type {HTMLElement | null} */ (document.querySelector('.sidebar.left'));
+    const open = left && !left.hidden && left.getClientRects().length > 0 && getComputedStyle(left).position !== 'fixed';
+    const start = open ? left.getBoundingClientRect().left : 0;
+    const room = fold.kind === 'book' && !fits && open && fold.at - start > 160 && window.innerWidth - (fold.at + fold.gap) > HALF_MIN;
+    if (room) { body.style.setProperty('--fold-side', `${fold.at - start}px`); body.dataset.foldSide = 'on'; }
+    else { body.style.removeProperty('--fold-side'); delete body.dataset.foldSide; }
+  }
+
+  /**
+   * What the system keeps in the top corner at the end of the screen (an open
+   * iPhone Duo's clock and battery) reaches below the safe area's top: the row
+   * of tabs ends before it.
+   */
+  function corner(/** @type {any} */ detail) {
+    const bar = document.querySelector('.tabbar')?.getBoundingClientRect();
+    const width = Number(detail?.width) || 0;
+    let keep = 0;
+    for (const region of Array.isArray(detail?.occlusions) ? detail.occlusions : []) {
+      if (!region?.active || !bar || bar.height === 0) continue;
+      const atEnd = region.x + region.width >= width - 1 && region.x > width / 2;
+      if (atEnd && region.y < bar.bottom && region.y + region.height > bar.top) keep = Math.max(keep, width - region.x);
+    }
+    if (keep > 0 && body.dataset.phone !== 'on') { body.style.setProperty('--keep-end', `${keep}px`); body.dataset.keepEnd = 'on'; }
+    else { body.style.removeProperty('--keep-end'); delete body.dataset.keepEnd; }
   }
 
   function apply() {
@@ -280,8 +312,11 @@ export function createFold(ctx, { panes, label, settle }) {
   });
   // The phone's layout is chosen on the same event: read again once it has been.
   window.addEventListener(REGIONS_EVENT, (event) => {
-    told = reportOfRegions(/** @type {CustomEvent} */ (event).detail);
+    const { detail } = /** @type {CustomEvent} */ (event);
+    told = reportOfRegions(detail);
     read();
+    fit();
+    corner(detail);
   });
   window.addEventListener('resize', () => { read(); fit(); requestAnimationFrame(read); });
   window.visualViewport?.addEventListener('resize', read);
