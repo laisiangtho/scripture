@@ -139,6 +139,7 @@
       const lines = [
         `viewport ${innerWidth}x${innerHeight} · screen ${screen.width}x${screen.height} · dpr ${devicePixelRatio}`,
         `safe area: top ${box.top} right ${box.right} bottom ${box.bottom} left ${box.left}`,
+        `orientation ${screen.orientation?.type ?? 'none'} ${screen.orientation?.angle ?? ''} · window.orientation ${window.orientation ?? 'none'}`,
         `phone ${document.body.dataset.phone ?? 'no'} · fold ${document.body.dataset.fold ?? 'none'} · dark ${matchMedia('(prefers-color-scheme: dark)').matches}`,
         `segments ${JSON.stringify(visualViewport.segments ?? null)} · posture ${navigator.devicePosture?.type ?? 'none'}`,
         `regions ${JSON.stringify(window.__LAI_REGIONS__ ?? 'not reported')}`,

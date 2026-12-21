@@ -104,6 +104,16 @@ device() {
   launch "$udid" setup "$setup"
   picture "$udid" "$OUT/$key/00-setup.png"
   scenes "$udid" "$OUT/$key"
+  # A phone on its side, to try the helper that turns a simulator (turn.m).
+  if [ "$key" = iphone ]; then
+    if clang -fobjc-arc -framework Foundation -o "$WORK/turn" "$HERE/turn.m" && "$WORK/turn" -d "$udid" left; then
+      sleep 3
+      scenes_turned "$udid" "$OUT/iphone-turned"
+      "$WORK/turn" -d "$udid" upright || true
+    else
+      echo "::warning::the simulator would not turn; the phone on its side is not pictured"
+    fi
+  fi
   if [ "$key" = duo ]; then
     # Opened flat, then half open like a book: the inner screen (the third).
     # Xcode has no command for the fold; duo-hinge.m is what sends it.
