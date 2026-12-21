@@ -108,7 +108,7 @@
     }
     await sleep(1500);
   }
-  async function chapter(hash) {
+  async function chapter(hash, short = 'Tedim', name = 'Tedim') {
     if (phone()) await press('.ph-tab[data-tab="read"]');
     else await press('.tabstrip .tab[data-kind="chapter"]');
     await sleep(500);
@@ -118,6 +118,9 @@
     clear();
     await sleep(600);
     clear();
+    // An earlier scene may have left another translation being read.
+    const label = () => (phone() ? find('.ph-tr') : visible('button.sb'))?.textContent ?? '';
+    if (!label().includes(short)) await translation(name);
   }
 
   const SCENES = {
@@ -177,8 +180,7 @@
     },
     /** Read aloud, in a translation the device has a voice for. */
     listen: async () => {
-      await chapter('#/43/3');
-      await translation('King James');
+      await chapter('#/43/3', 'KJV', 'King James');
       if (phone()) {
         await press('.ph-menu');
         await sleep(700);

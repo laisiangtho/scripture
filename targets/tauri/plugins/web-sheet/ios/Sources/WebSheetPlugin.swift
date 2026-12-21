@@ -63,30 +63,8 @@ class WebSheetPlugin: Plugin, ASWebAuthenticationPresentationContextProviding {
             self.statusBarFollowsHeight(webview)
             self.holdAtTop(webview)
             self.reportRegions(webview)
-            #if targetEnvironment(simulator)
-            self.turnForPicture(webview)
-            #endif
         }
     }
-
-    #if targetEnvironment(simulator)
-    /// For the Simulator workflow's pictures only (scripts/sim/shots.sh), and
-    /// built only for a simulator: launched with LAI_TURN, the app asks for
-    /// its screen on its side, since a simulator run without its window has
-    /// no command that turns the device.
-    private func turnForPicture(_ webview: WKWebView) {
-        guard let turn = ProcessInfo.processInfo.environment["LAI_TURN"], !turn.isEmpty else { return }
-        guard #available(iOS 16.0, *) else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-            guard let scene = webview.window?.windowScene else { return }
-            webview.window?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
-            let mask: UIInterfaceOrientationMask = turn == "upright" ? .portrait : .landscapeRight
-            scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { error in
-                NSLog("LAI_TURN: %@", error.localizedDescription)
-            }
-        }
-    }
-    #endif
 
     /// What of the screen the system keeps for itself, told to the page: a
     /// camera or the system's own controls over part of it (an occlusion),

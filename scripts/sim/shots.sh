@@ -46,8 +46,7 @@ launch() {
   local udid=$1 scene=$2 wait=$3 file="$WORK/$2.js"
   { printf 'window.__LAI_SCENE__ = %s;\n' "\"$scene\""; cat "$HERE/scene.js"; } > "$file"
   xcrun simctl terminate "$udid" "$BUNDLE" 2>/dev/null || true
-  # TURN asks the app for the screen on its side (the web-sheet plugin, simulator builds only).
-  SIMCTL_CHILD_LAI_SCENE="$file" SIMCTL_CHILD_LAI_TURN="${TURN:-}" xcrun simctl launch "$udid" "$BUNDLE" >/dev/null
+  SIMCTL_CHILD_LAI_SCENE="$file" xcrun simctl launch "$udid" "$BUNDLE" >/dev/null
   sleep "$wait"
 }
 
@@ -74,11 +73,11 @@ scenes() {
   done
 }
 
-# scenes_turned <udid> <folder> [side|upright]: the probe and the reading, with the screen on its side.
+# scenes_turned <udid> <folder>: the probe and the reading, with the device on its side.
 scenes_turned() {
   local keep=("${SCENES[@]}")
   SCENES=(probe read)
-  TURN=${3:-side} scenes "$1" "$2"
+  TURN=side scenes "$1" "$2"
   SCENES=("${keep[@]}")
 }
 
@@ -120,15 +119,17 @@ device() {
         fi
       done
       # Open and held with the fold across: flat it is one tall page, half
-      # open it is the app above and the desk below.
-      for pose in flat half; do
-        if "$WORK/duo-hinge" -d "$udid" "$pose"; then
+      # open it is the app above and the desk below. turn.m is what turns it.
+      if clang -fobjc-arc -framework Foundation -o "$WORK/turn" "$HERE/turn.m" && "$WORK/turn" -d "$udid" left; then
+        for pose in flat half; do
+          "$WORK/duo-hinge" -d "$udid" "$pose" || continue
           sleep 5
           scenes_turned "$udid" "$OUT/duo-$pose-turned"
-          # Which of the two the device calls upright is not known: both are asked for once.
-          [ "$pose" != flat ] || scenes_turned "$udid" "$OUT/duo-flat-upright" upright
-        fi
-      done
+        done
+        "$WORK/turn" -d "$udid" upright || true
+      else
+        echo "::warning::the simulator would not turn; the Duo held with the fold across is not pictured"
+      fi
       "$WORK/duo-hinge" -d "$udid" closed || true
     else
       echo "::warning::duo-hinge did not build; the open Duo is not pictured"
