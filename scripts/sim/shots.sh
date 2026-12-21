@@ -55,8 +55,6 @@ launch() {
 picture() {
   local udid=$1 file=$2
   xcrun simctl io "$udid" screenshot ${DISPLAY:+--display=$DISPLAY} "$file" >/dev/null 2>&1 || echo "::warning::no picture for $file"
-  # The picture is of the screen as it is built, not as it is held: turned to match.
-  [ -z "${TURN:-}" ] || [ ! -f "$file" ] || sips -r "${TURN_PICTURE:-90}" "$file" >/dev/null 2>&1 || true
 }
 
 # scenes <udid> <folder>: each scene launched afresh and pictured there.
@@ -71,14 +69,6 @@ scenes() {
     [ "$scene" != dark ] || xcrun simctl ui "$udid" appearance light
     n=$((n + 1))
   done
-}
-
-# scenes_turned <udid> <folder>: the probe and the reading, with the device on its side.
-scenes_turned() {
-  local keep=("${SCENES[@]}")
-  SCENES=(probe read)
-  TURN=side scenes "$1" "$2"
-  SCENES=("${keep[@]}")
 }
 
 # device <key> <name pattern> <setup seconds>
@@ -104,16 +94,6 @@ device() {
   launch "$udid" setup "$setup"
   picture "$udid" "$OUT/$key/00-setup.png"
   scenes "$udid" "$OUT/$key"
-  # A phone on its side, to try the helper that turns a simulator (turn.m).
-  if [ "$key" = iphone ]; then
-    if clang -fobjc-arc -framework Foundation -o "$WORK/turn" "$HERE/turn.m" && "$WORK/turn" -d "$udid" left; then
-      sleep 3
-      scenes_turned "$udid" "$OUT/iphone-turned"
-      "$WORK/turn" -d "$udid" upright || true
-    else
-      echo "::warning::the simulator would not turn; the phone on its side is not pictured"
-    fi
-  fi
   if [ "$key" = duo ]; then
     # Opened flat, then half open like a book: the inner screen (the third).
     # Xcode has no command for the fold; duo-hinge.m is what sends it.
@@ -128,18 +108,6 @@ device() {
           echo "::warning::the simulator would not fold to $pose; its pictures are skipped"
         fi
       done
-      # Open and held with the fold across: flat it is one tall page, half
-      # open it is the app above and the desk below. turn.m is what turns it.
-      if clang -fobjc-arc -framework Foundation -o "$WORK/turn" "$HERE/turn.m" && "$WORK/turn" -d "$udid" left; then
-        for pose in flat half; do
-          "$WORK/duo-hinge" -d "$udid" "$pose" || continue
-          sleep 5
-          scenes_turned "$udid" "$OUT/duo-$pose-turned"
-        done
-        "$WORK/turn" -d "$udid" upright || true
-      else
-        echo "::warning::the simulator would not turn; the Duo held with the fold across is not pictured"
-      fi
       "$WORK/duo-hinge" -d "$udid" closed || true
     else
       echo "::warning::duo-hinge did not build; the open Duo is not pictured"

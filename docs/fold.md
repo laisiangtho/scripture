@@ -146,6 +146,11 @@ Connect asks for.
   `scripts/sim/duo-hinge.m`, which drives the hinge through the
   simulator's own private interface: `simctl` has no command for it.
 - Not tried: the browser's own two APIs (written to their specifications,
-  never run against a device that has them), a Duo held upright while
-  open, standing half open with the fold across (the desk), and any real
-  folding device.
+  never run against a device that has them); an open Duo turned on its side,
+  where the fold runs across (one tall page held flat, the desk when half
+  open); and any real folding device. A simulator run without its window
+  could not be turned: asking from inside the app
+  (`requestGeometryUpdate`) and sending the device the orientation event
+  its window sends were both ignored under Xcode 27.1, on the Duo and on an
+  ordinary iPhone. It takes a hand on the Simulator's own window (Device,
+  Rotate Left) or a device.

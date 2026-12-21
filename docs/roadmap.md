@@ -165,9 +165,13 @@ testaments. In the order suggested.
     fold is; the closed screen's column and the open screen's corner kept
     clear, as measured in the simulator (`docs/fold.md`, "What the system
     keeps"); the pictures for its two screens. Left:
-    - the open Duo held upright, and standing half open with the fold
-      across (the desk), neither yet pictured in the simulator;
-    - store pictures taken from the simulator instead of drawn;
+    - the open Duo turned on its side (the fold across: one tall page, and
+      the desk when half open): written and tested with a reported fold,
+      never seen on the simulator, which cannot be turned without its
+      window. A look by hand on a Mac (Simulator, Device, Rotate Left);
+    - store pictures taken from the simulator instead of drawn: the scenes
+      are there (`scripts/sim/scene.js`: read, alongside, search, listen,
+      library, dark), the cover and the frames are not;
     - the pictures go with the listing (`apple listing`): one set for both
       screens, five of it closed and five open, under a display type
       (`APP_IPHONE_DUO`) that Apple's reference does not list yet. Apple
