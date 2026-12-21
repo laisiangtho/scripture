@@ -425,6 +425,15 @@ first.
 
 #### Phones
 
+- **An iPhone Duo, as its simulator shows it.** Closed, the system keeps a
+  column down the right of the screen for the camera, clock and battery: the
+  whole layout now stands beside it instead of running under it. Open, the
+  row of tabs ends before the clock's corner, and half open with the sidebar
+  showing, the sidebar is the first page and the reading the second, with
+  nothing across the fold. iOS tells the page what the system keeps and
+  where the screen divides; a Simulator workflow pictures the app on an
+  iPhone, an iPad and a Duo closed, flat and half open (`docs/fold.md`).
+
 - **From the earlier version, the reader's place too.** The first run after
   an update from the earlier Lai Siangtho already brought its translations,
   highlights, notes and bookmarks; it now also opens at the chapter that

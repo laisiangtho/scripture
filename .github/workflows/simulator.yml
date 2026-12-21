@@ -14,7 +14,7 @@ on:
     inputs:
       scenes:
         description: Scenes to picture (scripts/sim/scene.js), separated by spaces
-        default: read alongside library dark
+        default: read alongside search listen library dark
       devices:
         description: Devices (iphone ipad duo), separated by spaces; empty for all
         default: ''
@@ -23,6 +23,11 @@ on:
 # replaces the last, so they can be looked at where the repository is.
 permissions:
   contents: write
+
+# One at a time: each run's pictures replace the last on their branch.
+concurrency:
+  group: simulator
+  cancel-in-progress: false
 
 jobs:
   shots:

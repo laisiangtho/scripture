@@ -610,6 +610,23 @@ body[data-phone] .wk-back { display: none !important; }
    must not show through its edge. */
 body[data-phone] .workspace { background: var(--ph-under); }
 
+/* ---- the system's column ----------------------------------------------------
+   Held upright, an iPhone Duo's closed screen keeps a column down its right
+   for the camera, the clock and the battery (shell/phone.js sets the
+   attribute where the right safe area is not nothing). The layout stands
+   beside it: the page is that much narrower, and is what everything fixed to
+   the screen is placed by (`contain: layout` makes it so), so no bar, sheet
+   or card runs under the column. The column itself is the page's ground. */
+/* What the right safe area is, for the script to read. */
+.ph-side-ruler { position: fixed; visibility: hidden; pointer-events: none; top: 0; height: 0; left: 0; right: env(safe-area-inset-right, 0px); }
+body[data-phone][data-inset-right] { width: auto; margin-right: env(safe-area-inset-right, 0px); contain: layout; }
+/* The app's frame is as wide as the window by its own rule: here, as the page. */
+body[data-phone][data-inset-right] #app { width: 100%; }
+body[data-phone][data-inset-right]::after {
+  content: ""; position: fixed; z-index: 0; top: 0; bottom: 0; left: 100%; width: env(safe-area-inset-right, 0px);
+  background: var(--ph-under); pointer-events: none;
+}
+
 /* ---- a phone on its side ----------------------------------------------------
    Short and wide: height is what there is least of, and every bar costs
    reading. Three rules carry every page:

@@ -5,7 +5,7 @@ and what "done" means, so it can be picked up cold. Items marked **decide**
 need an architecture discussion before any code: they change what the app
 stores, fetches or promises.
 
-Last reviewed at 26.12.19+263 (19 December 2026). Numbers are kept as they
+Last reviewed at 26.12.21+275 (21 December 2026). Numbers are kept as they
 were, so a number said elsewhere still finds its item; what is done is listed
 at the foot.
 
@@ -159,14 +159,19 @@ testaments. In the order suggested.
     (`store/play/en-US/review-notes.txt`).
 
 32. **iPhone Duo.** Done here: the place kept when it opens and closes;
-    two readings meeting at the fold; a desk on the lower half when it stands
-    half open (`docs/fold.md`); the pictures for its two screens
-    (`store/app-store/en-US/iphone-duo-outer`, `iphone-duo-inner`). Left:
-    - the native side that tells the page where the fold is (the
-      `laisiangtho:fold` event). Without it the Duo shows the app as a
-      669-point tablet with no fold: usable, the place kept, nothing fitted
-      to the crease. Needs Xcode 27.1 and the Duo simulator;
-    - a look in that simulator: its real safe areas, the fold, the desk;
+    two readings meeting at the fold, or the sidebar and the reading either
+    side of it; a desk on the lower half when it stands half open; the
+    native side that tells the page what the system keeps and where the
+    fold is; the closed screen's column and the open screen's corner kept
+    clear, as measured in the simulator (`docs/fold.md`, "What the system
+    keeps"); the pictures for its two screens. Left:
+    - the open Duo turned on its side (the fold across: one tall page, and
+      the desk when half open): written and tested with a reported fold,
+      never seen on the simulator, which cannot be turned without its
+      window. A look by hand on a Mac (Simulator, Device, Rotate Left);
+    - store pictures taken from the simulator instead of drawn: the scenes
+      are there (`scripts/sim/scene.js`: read, alongside, search, listen,
+      library, dark), the cover and the frames are not;
     - the pictures go with the listing (`apple listing`): one set for both
       screens, five of it closed and five open, under a display type
       (`APP_IPHONE_DUO`) that Apple's reference does not list yet. Apple

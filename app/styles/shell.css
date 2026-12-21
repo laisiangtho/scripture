@@ -1923,6 +1923,13 @@ body.has-drawer .scrim-mobile{opacity:1;pointer-events:auto}
 /* Open like a book with two readings: they meet at the fold, and the divider
    between them is as wide as what the fold keeps clear. */
 body[data-fold="book"][data-fold-pane] .panes>.leaf:first-child:nth-last-child(3){flex:0 0 var(--fold-pane)!important}
+/* An open sidebar with no room beside it for two readings to meet at the fold:
+   it is the first page, and the readings are the second. */
+body[data-fold="book"][data-fold-side] .sidebar.left{width:var(--fold-side)!important;margin-inline-end:var(--fold-gap)}
+body[data-fold="book"][data-fold-side] .sidebar.left>.resizer{display:none}
+/* The system's corner (fold.js): the top row ends before it. */
+body[data-keep-end][data-right="shut"] .tabbar{padding-inline-end:var(--keep-end)}
+body[data-keep-end][data-right="open"] .sidebar.right .pane-tabs{padding-inline-end:var(--keep-end)}
 /* Pinned to the fold, it is not a handle to drag: as wide as the gap and no wider. */
 body[data-fold="book"][data-fold-pane] .panes>.leaf:first-child:nth-last-child(3)+.leaf-divider{display:block;flex:0 0 var(--fold-gap);pointer-events:none}
 body[data-fold="book"][data-fold-pane] .panes>.leaf:last-child:nth-child(3){flex:1 1 0!important}

@@ -16,7 +16,7 @@ APP=${1:?the built .app}
 OUT=${2:?a folder for the pictures}
 shift 2
 SCENES=("$@")
-[ ${#SCENES[@]} -gt 0 ] || SCENES=(read alongside library)
+[ ${#SCENES[@]} -gt 0 ] || SCENES=(read alongside search listen library dark)
 HERE=$(cd "$(dirname "$0")" && pwd)
 WORK=$(mktemp -d)
 mkdir -p "$OUT"
@@ -50,17 +50,25 @@ launch() {
   sleep "$wait"
 }
 
-# picture <udid> <file>: the screen, and on a device with more than one, each of them.
+# picture <udid> <file>: the screen on show. DISPLAY is set for a device with
+# more than one (`simctl io enumerate` numbers them).
 picture() {
   local udid=$1 file=$2
-  if [ "${MORE_SCREENS:-}" = yes ]; then
-    # An iPhone Duo's two screens, by the numbers its simulator gives them
-    # (`simctl io enumerate`): 1 is the outer, 3 the inner.
-    xcrun simctl io "$udid" screenshot --display=1 "${file%.png}.outer.png" >/dev/null 2>&1 || echo "::warning::no picture of the outer screen for $file"
-    xcrun simctl io "$udid" screenshot --display=3 "${file%.png}.inner.png" >/dev/null 2>&1 || echo "::warning::no picture of the inner screen for $file"
-  else
-    xcrun simctl io "$udid" screenshot "$file" >/dev/null 2>&1 || echo "::warning::no picture for $file"
-  fi
+  xcrun simctl io "$udid" screenshot ${DISPLAY:+--display=$DISPLAY} "$file" >/dev/null 2>&1 || echo "::warning::no picture for $file"
+}
+
+# scenes <udid> <folder>: each scene launched afresh and pictured there.
+scenes() {
+  local udid=$1 dir=$2 n=1 scene
+  mkdir -p "$dir"
+  for scene in "${SCENES[@]}"; do
+    # Dark is the reading with the device set dark, pictured before it is set back.
+    if [ "$scene" = dark ]; then xcrun simctl ui "$udid" appearance dark; launch "$udid" read 30
+    else launch "$udid" "$scene" 30; fi
+    picture "$udid" "$dir/$(printf '%02d' $n)-$scene.png"
+    [ "$scene" != dark ] || xcrun simctl ui "$udid" appearance light
+    n=$((n + 1))
+  done
 }
 
 # device <key> <name pattern> <setup seconds>
@@ -76,31 +84,42 @@ device() {
   xcrun simctl boot "$udid"
   xcrun simctl bootstatus "$udid" -b >/dev/null
   xcrun simctl status_bar "$udid" override --time '9:41' --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 2>/dev/null || true
-  if [ "$key" = duo ]; then
-    # A folding phone has two screens to picture.
-    MORE_SCREENS=yes
-  else
-    MORE_SCREENS=no
-  fi
   xcrun simctl install "$udid" "$APP"
+  # A folding phone starts closed: its outer screen is the first of its two.
+  DISPLAY=
+  [ "$key" != duo ] || DISPLAY=1
   mkdir -p "$OUT/$key"
   launch "$udid" start 20
   picture "$udid" "$OUT/$key/00-start.png"
   launch "$udid" setup "$setup"
   picture "$udid" "$OUT/$key/00-setup.png"
-  local n=1 scene
-  for scene in "${SCENES[@]}"; do
-    if [ "$scene" = dark ]; then xcrun simctl ui "$udid" appearance dark; launch "$udid" read 30; xcrun simctl ui "$udid" appearance light
-    else launch "$udid" "$scene" 30; fi
-    picture "$udid" "$OUT/$key/$(printf '%02d' $n)-$scene.png"
-    n=$((n + 1))
-  done
+  scenes "$udid" "$OUT/$key"
+  if [ "$key" = duo ]; then
+    # Opened flat, then half open like a book: the inner screen (the third).
+    # Xcode has no command for the fold; duo-hinge.m is what sends it.
+    if clang -fobjc-arc -framework Foundation -o "$WORK/duo-hinge" "$HERE/duo-hinge.m"; then
+      DISPLAY=3
+      local pose
+      for pose in flat half; do
+        if "$WORK/duo-hinge" -d "$udid" "$pose"; then
+          sleep 5
+          scenes "$udid" "$OUT/duo-$pose"
+        else
+          echo "::warning::the simulator would not fold to $pose; its pictures are skipped"
+        fi
+      done
+      "$WORK/duo-hinge" -d "$udid" closed || true
+    else
+      echo "::warning::duo-hinge did not build; the open Duo is not pictured"
+    fi
+  fi
+  DISPLAY=
   xcrun simctl shutdown "$udid" || true
 }
 
 # One device failing does not lose the others' pictures.
 failed=0
-for each in "iphone|iPhone [0-9]+ Pro Max|120" "ipad|iPad Pro 13|120" "duo|iPhone Duo|120"; do
+for each in "iphone|iPhone [0-9]+ Pro Max|200" "ipad|iPad Pro 13|200" "duo|iPhone Duo|200"; do
   IFS='|' read -r key pattern setup <<< "$each"
   [ -z "${ONLY:-}" ] || [[ " $ONLY " == *" $key "* ]] || continue
   device "$key" "$pattern" "$setup" || { echo "::error::$key: the pictures stopped (see above)"; failed=1; }

@@ -254,6 +254,25 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   const place = h('div', { class: 'ph-place', 'aria-hidden': 'true' });
   body.append(nav, rootTitle, place, dock, tabs, screen, scrim, sheet);
 
+  // The side of the screen the system keeps, held upright: an iPhone Duo
+  // closed has its camera, clock and battery in a column down the right, and
+  // says so as a safe area on that side (84 points), with none at the top.
+  // The whole layout stands beside the column (phone.css, "the system's
+  // column"); on its side a phone's side insets are the bars' own to mind.
+  const sideRuler = h('div', { class: 'ph-side-ruler', 'aria-hidden': 'true' });
+  body.append(sideRuler);
+  function sideInset() {
+    const right = parseFloat(getComputedStyle(sideRuler).right) || 0;
+    if (on() && right > 0 && window.innerHeight >= window.innerWidth) body.dataset.insetRight = 'on';
+    else delete body.dataset.insetRight;
+  }
+  window.addEventListener('resize', sideInset);
+  window.addEventListener('orientationchange', sideInset);
+  // The system may say what it keeps after the page has started, and without
+  // the window changing: the ruler is as wide as what is left, so it is watched.
+  new ResizeObserver(sideInset).observe(sideRuler);
+  window.addEventListener('laisiangtho:regions', sideInset);
+
   const glass = (...children) => h('div', { class: 'ph-glass ph-group' }, ...children);
   const navButton = (label, content, onclick, extra = '') => h('button', {
     class: `ph-btn ${extra}`.trim(), 'aria-label': label, title: label, onclick,
@@ -2478,16 +2497,18 @@ export function createPhone(ctx, { chrome, workspace, readingPanel, verseBar }) 
   const layoutChanged = () => {
     if (on() === phoneWas) return;
     phoneWas = on();
+    sideInset();
     list = null; paint(); workspace.render();
     // Its styles are in place now: anything that measures the window is told.
     window.dispatchEvent(new Event('resize'));
   };
-  query.addEventListener('change', () => { phoneWas = on(); list = null; paint(); workspace.render(); });
+  query.addEventListener('change', () => { phoneWas = on(); sideInset(); list = null; paint(); workspace.render(); });
   wide.addEventListener('change', layoutChanged);
   state.subscribe(layoutChanged);
   // Turned: translations read alongside go from under each verse to side
   // by side, or back (workspace.js).
   window.matchMedia('(orientation: landscape)').addEventListener('change', () => { if (on()) { setOff(0); workspace.render(); } });
+  sideInset();
   paint();
 
   // --- words held: the verse in the top bar, its actions in the bottom one ------

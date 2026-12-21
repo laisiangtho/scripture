@@ -234,3 +234,94 @@ test('a folding phone', { skip: !(await available()) }, async (t) => {
     assert.match(errors.join(), /laisiangtho:fold: detail is/);
   });
 });
+
+test('an iPhone Duo closed: the layout stands beside the system\'s column', { skip: !(await available()) || process.env.E2E_BROWSER === 'webkit' }, async (t) => {
+  // The column is a safe area down the right of an upright screen (84 points
+  // of 466, and none at the top), which only Chromium can be told to have.
+  const app = await launch({ viewport: CLOSED, phone: true, colorScheme: 'light' });
+  const { page } = app;
+  t.after(() => app.close());
+  await (await page.context().newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: { right: 84, bottom: 34 } });
+  await app.open();
+  await page.waitForSelector('.wl', { timeout: 20000 });
+  await page.locator('.wl .btn.primary').click();
+  await installFromLibrary(page, 'kjv1611');
+  await page.evaluate(() => document.querySelectorAll('.toast').forEach((el) => el.remove()));
+  assert.equal(await page.evaluate(() => document.body.dataset.insetRight), 'on');
+  const clear = 466 - 84;
+  /** Everything on show that is fixed to the screen, and how far right it reaches. */
+  const reach = () => page.evaluate(() => [...document.querySelectorAll('body > *, .ph-nav *, .ph-tabs *, .library-item, .lib-tab, .leaf-scroll')]
+    .filter((el) => { const b = el.getBoundingClientRect(); const cs = getComputedStyle(el); return b.width > 0 && b.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0.05; })
+    .map((el) => ({ what: el.outerHTML.slice(0, 70), right: Math.round(el.getBoundingClientRect().right) }))
+    .sort((a, b) => b.right - a.right)[0]);
+  // The Library, with its bar of tabs and its sticky choices.
+  let far = await reach();
+  assert.ok(far.right <= clear, `the Library keeps to the left of the column (${far.what} reaches ${far.right} of ${clear})`);
+  // The reading, its bar and the tabs at the foot.
+  await page.evaluate(() => document.querySelector('.ph-tab[data-tab="read"]').click());
+  await page.evaluate(() => { location.hash = '#/1/1'; });
+  await page.waitForSelector('.panes .verse');
+  await page.waitForTimeout(400);
+  far = await reach();
+  assert.ok(far.right <= clear, `the reading keeps to the left of the column (${far.what} reaches ${far.right} of ${clear})`);
+  const bar = await page.evaluate(() => { const b = document.querySelector('.ph-tabs').getBoundingClientRect(); return { left: Math.round(b.left), right: Math.round(b.right) }; });
+  assert.ok(bar.left >= 0 && bar.right <= clear && bar.right > clear - 40, `the tabs span what is left (${bar.left}–${bar.right})`);
+  // A sheet opened over it too.
+  await page.evaluate(() => document.querySelector('.ph-nav .ph-aa, .ph-nav [aria-label="Text and layout"]')?.click());
+  await page.waitForTimeout(600);
+  const sheet = await page.evaluate(() => { const el = document.querySelector('.ph-sheet'); const b = el.getBoundingClientRect(); return { open: !el.inert, right: Math.round(b.right) }; });
+  assert.ok(sheet.right <= clear, `a sheet keeps to the left of it (${sheet.right})`);
+  // With no such area the page is the whole screen, as on any phone.
+  await (await page.context().newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 47, bottom: 34 } });
+  await page.setViewportSize({ width: 430, height: 932 });
+  await page.waitForFunction(() => !document.body.dataset.insetRight);
+  assert.equal(await page.evaluate(() => Math.round(document.body.getBoundingClientRect().right)), 430);
+});
+
+test('an iPhone Duo open, as its simulator reports it', { skip: !(await available()) }, async (t) => {
+  // What iOS said of the open screen (run 50757783575): 951 by 669, a division
+  // 40 wide down the middle that is active only while half open, and the
+  // clock's corner at the top of the far end, reaching below the safe area.
+  const regions = (active) => ({
+    width: 951, height: 669,
+    divisions: [{ active, x: 455.5, y: 0, width: 40, height: 669 }],
+    occlusions: [{ active: false, x: 677.3, y: 21, width: 37, height: 37 }, { active: true, x: 867, y: 0, width: 84, height: 124 }],
+  });
+  const say = (page, detail) => page.evaluate((d) => { window.dispatchEvent(new CustomEvent('laisiangtho:regions', { detail: d })); }, detail);
+  const app = await launch({ viewport: { width: 951, height: 669 }, colorScheme: 'light' });
+  const { page } = app;
+  t.after(() => app.close());
+  await app.open();
+  await page.waitForSelector('.wl', { timeout: 20000 });
+  await page.locator('.wl .btn.primary').click();
+  await installFromLibrary(page, 'kjv1611');
+  await page.evaluate(() => document.querySelectorAll('.toast').forEach((el) => el.remove()));
+  await page.evaluate(() => { location.hash = '#/1/1'; });
+  await page.locator('.tabbar .tab', { hasText: 'Genesis 1' }).click();
+  await page.waitForSelector('.panes .verse[id]:visible');
+  const edges = () => page.evaluate(() => {
+    const rect = (sel) => { const el = document.querySelector(sel); const r = el?.getBoundingClientRect(); return r && r.width ? { left: Math.round(r.left), right: Math.round(r.right) } : null; };
+    const bar = document.querySelector('.tabbar');
+    const last = [...bar.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().width > 0).map((b) => b.getBoundingClientRect().right);
+    return { fold: document.body.dataset.fold ?? null, side: document.body.dataset.foldSide ?? null, sidebar: rect('.sidebar.left'), work: rect('.workspace'), lastButton: Math.round(Math.max(...last)), left: document.body.dataset.left };
+  });
+
+  await say(page, regions(false));
+  let now = await edges();
+  assert.equal(now.fold, null, 'flat, the screen is one piece');
+  assert.equal(now.left, 'open', 'the sidebar is open at this width');
+  assert.ok(now.lastButton <= 867, `the top row ends before the clock's corner: ${now.lastButton}`);
+  const flat = now.sidebar.right;
+
+  await say(page, regions(true));
+  now = await edges();
+  assert.equal(now.fold, 'book');
+  assert.equal(now.side, 'on');
+  assert.ok(Math.abs(now.sidebar.right - 455.5) <= 1, `the sidebar ends at the fold: ${now.sidebar.right}`);
+  assert.ok(now.work.left >= 495, `the readings start past it: ${now.work.left}`);
+
+  await say(page, regions(false));
+  now = await edges();
+  assert.equal(now.side, null);
+  assert.equal(now.sidebar.right, flat, 'flat again, the sidebar is its own width');
+});

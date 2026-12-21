@@ -69,6 +69,36 @@ export function foldOf({ segments, posture } = {}) {
 }
 
 /**
+ * A report of reserved regions (what the iOS app's native side sends: the
+ * view's size, and rectangles the system keeps, each `active` or not) as the
+ * report `foldOf` reads. A fold is a division that is active: an iPhone Duo
+ * open flat has one of no width that is not, and is one page. An active one
+ * means the device is partly folded, which is the posture `folded`.
+ * @param {unknown} detail
+ * @returns {{ segments: Segment[] | null, posture: 'continuous' | 'folded' }}
+ */
+export function reportOfRegions(detail) {
+  const flat = /** @type {const} */ ({ segments: null, posture: 'continuous' });
+  if (!detail || typeof detail !== 'object') return flat;
+  const { width, height, divisions } = /** @type {Record<string, unknown>} */ (detail);
+  if (!whole(width) || !whole(height) || !Array.isArray(divisions)) return flat;
+  const W = Number(width);
+  const H = Number(height);
+  const fold = divisions.find((r) => r && typeof r === 'object' && r.active === true && [r.x, r.y, r.width, r.height].every(whole));
+  if (!fold) return flat;
+  // A region may reach past the view: only what is inside divides it.
+  const left = Math.max(0, fold.x);
+  const right = Math.min(W, fold.x + fold.width);
+  const top = Math.max(0, fold.y);
+  const bottom = Math.min(H, fold.y + fold.height);
+  // Down the screen: the halves are side by side. Across it: one over the other.
+  const segments = bottom - top >= right - left
+    ? [{ x: 0, y: 0, width: left, height: H }, { x: right, y: 0, width: W - right, height: H }]
+    : [{ x: 0, y: 0, width: W, height: top }, { x: 0, y: bottom, width: W, height: H - bottom }];
+  return { segments, posture: 'folded' };
+}
+
+/**
  * Whether two folds are the same for the layout.
  * @param {Fold} a @param {Fold} b
  */
