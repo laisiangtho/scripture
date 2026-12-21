@@ -5,7 +5,7 @@ and what "done" means, so it can be picked up cold. Items marked **decide**
 need an architecture discussion before any code: they change what the app
 stores, fetches or promises.
 
-Last reviewed at 26.12.19+263 (19 December 2026). Numbers are kept as they
+Last reviewed at 26.12.21+275 (21 December 2026). Numbers are kept as they
 were, so a number said elsewhere still finds its item; what is done is listed
 at the foot.
 
