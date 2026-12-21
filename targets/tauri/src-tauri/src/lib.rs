@@ -38,10 +38,25 @@ fn frame() -> Option<&'static str> {
 /// shell before it lays itself out, which it cannot ask for without waiting.
 fn init_script() -> String {
     let frame = frame().map_or("null".to_string(), |f| format!("{f:?}"));
-    format!(
+    let mut script = format!(
         "Object.defineProperty(window, '__LAI_NATIVE__', {{ value: Object.freeze({{ os: {os:?}, frame: {frame} }}) }});",
         os = std::env::consts::OS,
-    )
+    );
+    script.push_str(&scene_script());
+    script
+}
+
+/// In Apple's simulator only: a script the one who launched the app names in
+/// `LAI_SCENE` (a file on the Mac), run in the page before its own. It walks
+/// the app to a screen so a picture of it can be taken (scripts/sim). The
+/// code is not in a build for a device: there is nothing to name a file to.
+#[cfg(all(target_os = "ios", target_abi = "sim"))]
+fn scene_script() -> String {
+    std::env::var("LAI_SCENE").ok().and_then(|path| std::fs::read_to_string(path).ok()).unwrap_or_default()
+}
+#[cfg(not(all(target_os = "ios", target_abi = "sim")))]
+fn scene_script() -> String {
+    String::new()
 }
 
 fn main_window<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<()> {

@@ -69,14 +69,23 @@ const INFO_TEXTS = /** @type {const} */ ([
   ['privacy-url.txt', 'privacyPolicyUrl', 255],
 ]);
 /**
- * Screenshot folders: App Store Connect's display type, the sizes it takes.
- * A folder not named here is left alone: the iPhone Duo's two
- * (iphone-duo-outer, iphone-duo-inner) are added by hand in App Store Connect
- * until its display type is known (docs/roadmap.md, 32).
+ * Screenshot sets: App Store Connect's display type, the sizes it takes, and
+ * the folders its pictures are in (the set's own name, where none is given)
+ * with how many are taken from each, in name order. A set is 1 to 10
+ * pictures.
+ *
+ * The iPhone Duo is one set for both its screens: five pictures of it closed
+ * and five of it open. Its display type is not in Apple's published
+ * reference; the service itself has taken it since October 2026.
  */
 const SHOTS = {
   'iphone-6.9': { type: 'APP_IPHONE_67', sizes: ['1320x2868', '1290x2796'] },
   'ipad-13': { type: 'APP_IPAD_PRO_3GEN_129', sizes: ['2064x2752', '2048x2732'] },
+  'iphone-duo': {
+    type: 'APP_IPHONE_DUO',
+    sizes: ['1398x2034', '2007x2853'],
+    from: [['iphone-duo-outer', 5], ['iphone-duo-inner', 5]],
+  },
 };
 /** The versions that can still be changed. */
 const EDITABLE = ['PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'REJECTED', 'METADATA_REJECTED', 'INVALID_BINARY'];
@@ -293,15 +302,24 @@ if (command === 'listing') {
   if (only !== 'texts') {
     if (!loc) fail(`version ${version.attributes.versionString} has no ${LOCALE} language for screenshots yet: send the texts first`);
     const sets = (await call('Reading the screenshot sets', `/appStoreVersionLocalizations/${loc.id}/appScreenshotSets?include=appScreenshots&limit=50`)).data ?? [];
-    for (const [folder, { type, sizes }] of Object.entries(SHOTS)) {
-      if (!files.includes(folder)) continue;
-      const names = (await readdir(join(dir, folder))).filter((f) => /\.png$/i.test(f)).sort();
-      if (!names.length || names.length > 10) fail(`${LOCALE}/${folder} holds ${names.length} pictures; the App Store takes 1–10`);
+    for (const [folder, { type, sizes, from }] of Object.entries(SHOTS)) {
+      /** @type {[string, number][]} */
+      const sources = (from ?? [[folder, 10]]).filter(([source]) => files.includes(source));
+      if (!sources.length) continue;
+      /** @type {{ source: string, file: string, name: string }[]} */
+      const names = [];
+      for (const [source, most] of sources) {
+        const held = (await readdir(join(dir, source))).filter((f) => /\.png$/i.test(f)).sort();
+        if (!from && held.length > most) fail(`${LOCALE}/${source} holds ${held.length} pictures; the App Store takes 1–10`);
+        // In a set of several folders a picture is named for its folder too: two hold a 01-cover.png.
+        for (const file of held.slice(0, most)) names.push({ source, file, name: from ? `${source}-${file}` : file });
+      }
+      if (!names.length || names.length > 10) fail(`${LOCALE}/${folder} comes to ${names.length} pictures; the App Store takes 1–10`);
       const pictures = await Promise.all(
-        names.map(async (name) => {
-          const data = await readFile(join(dir, folder, name));
+        names.map(async ({ source, file, name }) => {
+          const data = await readFile(join(dir, source, file));
           const size = `${data.readUInt32BE(16)}x${data.readUInt32BE(20)}`;
-          if (!sizes.includes(size)) fail(`${LOCALE}/${folder}/${name} is ${size}; ${type} takes ${sizes.join(' or ')}`);
+          if (!sizes.includes(size)) fail(`${LOCALE}/${source}/${file} is ${size}; ${type} takes ${sizes.join(' or ')}`);
           return { name, data, md5: createHash('md5').update(data).digest('hex') };
         }),
       );
