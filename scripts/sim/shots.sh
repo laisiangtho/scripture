@@ -16,7 +16,7 @@ APP=${1:?the built .app}
 OUT=${2:?a folder for the pictures}
 shift 2
 SCENES=("$@")
-[ ${#SCENES[@]} -gt 0 ] || SCENES=(read alongside library)
+[ ${#SCENES[@]} -gt 0 ] || SCENES=(read alongside search listen library dark)
 HERE=$(cd "$(dirname "$0")" && pwd)
 WORK=$(mktemp -d)
 mkdir -p "$OUT"
@@ -46,7 +46,8 @@ launch() {
   local udid=$1 scene=$2 wait=$3 file="$WORK/$2.js"
   { printf 'window.__LAI_SCENE__ = %s;\n' "\"$scene\""; cat "$HERE/scene.js"; } > "$file"
   xcrun simctl terminate "$udid" "$BUNDLE" 2>/dev/null || true
-  SIMCTL_CHILD_LAI_SCENE="$file" xcrun simctl launch "$udid" "$BUNDLE" >/dev/null
+  # TURN asks the app for the screen on its side (the web-sheet plugin, simulator builds only).
+  SIMCTL_CHILD_LAI_SCENE="$file" SIMCTL_CHILD_LAI_TURN="${TURN:-}" xcrun simctl launch "$udid" "$BUNDLE" >/dev/null
   sleep "$wait"
 }
 
@@ -55,6 +56,8 @@ launch() {
 picture() {
   local udid=$1 file=$2
   xcrun simctl io "$udid" screenshot ${DISPLAY:+--display=$DISPLAY} "$file" >/dev/null 2>&1 || echo "::warning::no picture for $file"
+  # The picture is of the screen as it is built, not as it is held: turned to match.
+  [ -z "${TURN:-}" ] || [ ! -f "$file" ] || sips -r "${TURN_PICTURE:-90}" "$file" >/dev/null 2>&1 || true
 }
 
 # scenes <udid> <folder>: each scene launched afresh and pictured there.
@@ -69,6 +72,14 @@ scenes() {
     [ "$scene" != dark ] || xcrun simctl ui "$udid" appearance light
     n=$((n + 1))
   done
+}
+
+# scenes_turned <udid> <folder> [side|upright]: the probe and the reading, with the screen on its side.
+scenes_turned() {
+  local keep=("${SCENES[@]}")
+  SCENES=(probe read)
+  TURN=${3:-side} scenes "$1" "$2"
+  SCENES=("${keep[@]}")
 }
 
 # device <key> <name pattern> <setup seconds>
@@ -108,6 +119,16 @@ device() {
           echo "::warning::the simulator would not fold to $pose; its pictures are skipped"
         fi
       done
+      # Open and held with the fold across: flat it is one tall page, half
+      # open it is the app above and the desk below.
+      for pose in flat half; do
+        if "$WORK/duo-hinge" -d "$udid" "$pose"; then
+          sleep 5
+          scenes_turned "$udid" "$OUT/duo-$pose-turned"
+          # Which of the two the device calls upright is not known: both are asked for once.
+          [ "$pose" != flat ] || scenes_turned "$udid" "$OUT/duo-flat-upright" upright
+        fi
+      done
       "$WORK/duo-hinge" -d "$udid" closed || true
     else
       echo "::warning::duo-hinge did not build; the open Duo is not pictured"
@@ -119,7 +140,7 @@ device() {
 
 # One device failing does not lose the others' pictures.
 failed=0
-for each in "iphone|iPhone [0-9]+ Pro Max|120" "ipad|iPad Pro 13|120" "duo|iPhone Duo|120"; do
+for each in "iphone|iPhone [0-9]+ Pro Max|200" "ipad|iPad Pro 13|200" "duo|iPhone Duo|200"; do
   IFS='|' read -r key pattern setup <<< "$each"
   [ -z "${ONLY:-}" ] || [[ " $ONLY " == *" $key "* ]] || continue
   device "$key" "$pattern" "$setup" || { echo "::error::$key: the pictures stopped (see above)"; failed=1; }
