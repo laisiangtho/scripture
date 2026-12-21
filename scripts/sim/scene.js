@@ -40,6 +40,8 @@
     document.querySelectorAll('.toast').forEach((el) => el.remove());
   };
   const phone = () => document.body.dataset.phone === 'on';
+  // What the native side reports of reserved regions, kept for the probe.
+  window.addEventListener('laisiangtho:regions', (event) => { window.__LAI_REGIONS__ = event.detail; });
   const say = (text, colour) => {
     const note = document.createElement('div');
     note.textContent = text;
@@ -91,6 +93,26 @@
   const SCENES = {
     /** Nothing pressed: the app as it starts. */
     start: async () => {},
+    /**
+     * What the device tells a page of its screen, written on it: the
+     * viewport, the safe areas, and what the app's native side has reported
+     * of reserved regions (a camera, a fold). For reading off a picture.
+     */
+    probe: async () => {
+      const ruler = document.createElement('div');
+      ruler.style.cssText = 'position:fixed;visibility:hidden;top:env(safe-area-inset-top,0px);right:env(safe-area-inset-right,0px);bottom:env(safe-area-inset-bottom,0px);left:env(safe-area-inset-left,0px)';
+      document.body.append(ruler);
+      const box = getComputedStyle(ruler);
+      const lines = [
+        `viewport ${innerWidth}x${innerHeight} · screen ${screen.width}x${screen.height} · dpr ${devicePixelRatio}`,
+        `safe area: top ${box.top} right ${box.right} bottom ${box.bottom} left ${box.left}`,
+        `phone ${document.body.dataset.phone ?? 'no'} · fold ${document.body.dataset.fold ?? 'none'} · dark ${matchMedia('(prefers-color-scheme: dark)').matches}`,
+        `segments ${JSON.stringify(visualViewport.segments ?? null)} · posture ${navigator.devicePosture?.type ?? 'none'}`,
+        `regions ${JSON.stringify(window.__LAI_REGIONS__ ?? 'not reported')}`,
+      ];
+      ruler.remove();
+      say(lines.join('\n'), '#1f2937').style.top = '45%';
+    },
     /** The translations the other scenes read, got once for a device. */
     setup: async () => {
       await install('tedim1932');

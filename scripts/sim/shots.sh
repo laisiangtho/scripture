@@ -90,9 +90,11 @@ device() {
   picture "$udid" "$OUT/$key/00-setup.png"
   local n=1 scene
   for scene in "${SCENES[@]}"; do
-    if [ "$scene" = dark ]; then xcrun simctl ui "$udid" appearance dark; launch "$udid" read 30; xcrun simctl ui "$udid" appearance light
+    # Dark is the reading with the device set dark, pictured before it is set back.
+    if [ "$scene" = dark ]; then xcrun simctl ui "$udid" appearance dark; launch "$udid" read 30
     else launch "$udid" "$scene" 30; fi
     picture "$udid" "$OUT/$key/$(printf '%02d' $n)-$scene.png"
+    [ "$scene" != dark ] || xcrun simctl ui "$udid" appearance light
     n=$((n + 1))
   done
   xcrun simctl shutdown "$udid" || true
