@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { foldOf, sameFold, segmentsOf } from '../app/core/fold.js';
+import { foldOf, reportOfRegions, sameFold, segmentsOf } from '../app/core/fold.js';
 
 const book = [{ x: 0, y: 0, width: 328, height: 951 }, { x: 341, y: 0, width: 328, height: 951 }];
 const table = [{ x: 0, y: 0, width: 951, height: 328 }, { x: 0, y: 341, width: 951, height: 328 }];
@@ -46,4 +46,20 @@ test('the same fold twice is no change', () => {
   assert.ok(!sameFold({ kind: 'book', at: 328, gap: 13 }, { kind: 'book', at: 334, gap: 13 }));
   assert.ok(!sameFold({ kind: 'book', at: 328, gap: 13 }, { kind: 'tabletop', at: 328, gap: 13 }));
   assert.ok(!sameFold({ kind: 'none' }, { kind: 'book', at: 328, gap: 0 }));
+});
+
+test('reserved regions from the iOS app: an active division is a fold, an inactive one is not', () => {
+  const open = { width: 951, height: 669, occlusions: [], divisions: [{ x: 475.5, y: 0, width: 0, height: 669, active: false }] };
+  assert.deepEqual(reportOfRegions(open), { segments: null, posture: 'continuous' });
+  assert.deepEqual(foldOf(reportOfRegions(open)), { kind: 'none' });
+
+  const book = { width: 951, height: 669, occlusions: [], divisions: [{ x: 465, y: -20, width: 21, height: 720, active: true }] };
+  assert.deepEqual(foldOf(reportOfRegions(book)), { kind: 'book', at: 465, gap: 21 });
+
+  const table = { width: 669, height: 951, occlusions: [], divisions: [{ x: 0, y: 465, width: 669, height: 21, active: true }] };
+  assert.deepEqual(foldOf(reportOfRegions(table)), { kind: 'tabletop', at: 465, gap: 21 });
+
+  for (const bad of [null, 'x', {}, { width: 1, height: 1 }, { width: 951, height: 669, divisions: [{ x: 'a', active: true }] }, { width: 951, height: 669, divisions: [null] }]) {
+    assert.deepEqual(reportOfRegions(bad), { segments: null, posture: 'continuous' });
+  }
 });

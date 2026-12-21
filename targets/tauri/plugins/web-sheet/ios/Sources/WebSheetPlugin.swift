@@ -29,16 +29,93 @@ class OpenArgs: Decodable {
     let callbackScheme: String
 }
 
+/// A clear view over the web view, its size, that touches pass through. It
+/// asks UIKit for the reserved regions in its own layout passes, which is
+/// where UIKit notes the asking and runs the pass again when they change.
+private final class RegionWatch: UIView {
+    var changed: (() -> Void)?
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        changed?()
+    }
+
+    override func updateConstraints() {
+        changed?()
+        super.updateConstraints()
+    }
+
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        changed?()
+    }
+}
+
 class WebSheetPlugin: Plugin, ASWebAuthenticationPresentationContextProviding {
     private var session: ASWebAuthenticationSession?
     private var offsetWatch: NSKeyValueObservation?
     private var keyboardWatch: [NSObjectProtocol] = []
+    private var loadingWatch: NSKeyValueObservation?
+    private var regionsSent = ""
 
     override func load(webview: WKWebView) {
         DispatchQueue.main.async {
             self.statusBarFollowsHeight(webview)
             self.holdAtTop(webview)
+            self.reportRegions(webview)
         }
+    }
+
+    /// What of the screen the system keeps for itself, told to the page: a
+    /// camera or the system's own controls over part of it (an occlusion),
+    /// and a fold across it (a division). On an iPhone Duo the safe areas do
+    /// not say all of it: closed, the clock and the camera stand in a corner
+    /// the page is drawn under. A web view is given none of this itself, so
+    /// the page hears it as an event (app/shell/fold.js):
+    ///
+    ///   laisiangtho:regions  { width, height,
+    ///                          occlusions: [{ x, y, width, height, active }],
+    ///                          divisions:  [{ x, y, width, height, active }] }
+    ///
+    /// in the web view's points, which are the page's CSS pixels. Sent when
+    /// the regions or the view's size change, and again when a page has
+    /// loaded (it was not there to hear the last). Before iOS 27.1 there is
+    /// nothing to ask, and nothing is sent.
+    private func reportRegions(_ webview: WKWebView) {
+        guard #available(iOS 27.1, *) else { return }
+        let watch = RegionWatch(frame: webview.bounds)
+        watch.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        watch.isUserInteractionEnabled = false
+        watch.backgroundColor = .clear
+        webview.addSubview(watch)
+        let send: (Bool) -> Void = { [weak self, weak webview, weak watch] again in
+            guard let self = self, let webview = webview, let watch = watch else { return }
+            let list: ([UIView.ReservedRegion]) -> [[String: Any]] = { regions in
+                regions.map { region in
+                    ["x": region.frame.minX, "y": region.frame.minY, "width": region.frame.width, "height": region.frame.height, "active": region.isActive]
+                }
+            }
+            let detail: [String: Any] = [
+                "width": watch.bounds.width,
+                "height": watch.bounds.height,
+                "occlusions": list(watch.reservedRegions(kind: .occlusion, options: .includeInactive)),
+                "divisions": list(watch.reservedRegions(kind: .division, options: .includeInactive)),
+            ]
+            guard let data = try? JSONSerialization.data(withJSONObject: detail, options: [.sortedKeys]),
+                  let json = String(data: data, encoding: .utf8) else { return }
+            if !again && json == self.regionsSent { return }
+            self.regionsSent = json
+            webview.evaluateJavaScript("window.dispatchEvent(new CustomEvent('laisiangtho:regions',{detail:\(json)}))", completionHandler: nil)
+        }
+        watch.changed = { send(false) }
+        loadingWatch = webview.observe(\.isLoading, options: [.new]) { view, _ in
+            // The page's own scripts run a little after the load ends.
+            if !view.isLoading {
+                for delay in [0.3, 1.5, 4.0] { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { send(true) } }
+            }
+        }
+        watch.setNeedsUpdateConstraints()
+        send(true)
     }
 
     /// The web view's own scroll held at zero: no bounce, no inset of its

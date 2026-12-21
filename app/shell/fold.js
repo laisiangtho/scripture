@@ -30,7 +30,7 @@
  * `segments: null` when the screen is one piece. What was last sent stands
  * until the next; a report from the native side is taken over the browser's.
  */
-import { foldOf, sameFold } from '../core/fold.js';
+import { foldOf, reportOfRegions, sameFold } from '../core/fold.js';
 import { READING } from '../core/settings.js';
 import { h } from './dom.js';
 import { icon } from './icons.js';
@@ -38,6 +38,8 @@ import { L } from './i18n.js';
 
 /** The event an app's native side reports a fold with. */
 export const FOLD_EVENT = 'laisiangtho:fold';
+/** The event the iOS app reports the screen's reserved regions with (plugins/web-sheet): a fold is among them. */
+export const REGIONS_EVENT = 'laisiangtho:regions';
 
 /**
  * Keep the top verse of every reading in place across a change of width.
@@ -277,6 +279,10 @@ export function createFold(ctx, { panes, label, settle }) {
     read();
   });
   // The phone's layout is chosen on the same event: read again once it has been.
+  window.addEventListener(REGIONS_EVENT, (event) => {
+    told = reportOfRegions(/** @type {CustomEvent} */ (event).detail);
+    read();
+  });
   window.addEventListener('resize', () => { read(); fit(); requestAnimationFrame(read); });
   window.visualViewport?.addEventListener('resize', read);
   /** @type {any} */ (navigator).devicePosture?.addEventListener('change', read);
