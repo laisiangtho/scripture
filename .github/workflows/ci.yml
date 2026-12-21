@@ -173,12 +173,15 @@ jobs:
 
   ios:
     if: ${{ github.event_name != 'workflow_dispatch' && (!inputs.gate && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'release:'))) }}
-    runs-on: macos-latest
-    # Advisory although it builds: twice in three runs on 2026-11-30 no macOS
-    # runner was assigned at all, and the job was dropped from the queue after
-    # 15 minutes without a step run. Required, that would mark a check red for
-    # no fault in the code. Make it required once macOS runners are reliable
-    # for this repository.
+    # The image the store build and the Simulator workflow use (app.yml):
+    # the same Xcode, and a runner each time it was asked for. The web-sheet
+    # plugin names UIKit types of the iOS 27.1 SDK (the reserved regions),
+    # which no earlier Xcode compiles. On
+    # macos-latest no runner was assigned at all on 2026-11-30 and twice on
+    # 2026-12-21: the job was dropped from the queue after 15 minutes without
+    # a step run, and the commit was marked red for no fault in the code.
+    # Advisory still, until that has held for a while.
+    runs-on: xcode-27
     continue-on-error: true
     # A stuck macOS runner ends here rather than at GitHub's six hours.
     timeout-minutes: 45
