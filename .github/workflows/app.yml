@@ -66,6 +66,11 @@ on:
         description: play-aab — put the bundle on the track (otherwise only built)
         type: boolean
         default: true
+      runner:
+        description: test-mac, mac-testflight — the macOS image to build on
+        type: choice
+        options: [macos-latest, xcode-27]
+        default: macos-latest
   # The Run workflow (run.yml), for the build commands of shared/commands.js.
   workflow_call:
     inputs:
@@ -269,9 +274,10 @@ jobs:
   mac:
     name: macOS (test-mac)
     if: inputs.build == 'test-mac'
-    # The image the iOS build uses: a runner each time it was asked for,
-    # where macos-latest has left jobs waiting (ci.yml, the iOS check).
-    runs-on: xcode-27
+    # Nothing here needs the iOS SDK, so any macOS image does. Neither kind
+    # is always to be had: on 2026-12-22 no xcode-27 runner came online all
+    # morning. "runner" chooses; change it and run again when one is short.
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -303,7 +309,8 @@ jobs:
   mac-store:
     name: macOS (TestFlight)
     if: inputs.build == 'mac-testflight'
-    runs-on: xcode-27
+    # As for test-mac: the macOS SDK of either image will do.
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     timeout-minutes: 60
     env:
       TEAM: AY23P8UZ8P
@@ -342,7 +349,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: targets/tauri/src-tauri
-          key: xcode-27-store
+          key: ${{ inputs.runner || 'macos-latest' }}-store
 
       - name: Build
         # Signed ad hoc with the sandbox's entitlements; Xcode signs it again
