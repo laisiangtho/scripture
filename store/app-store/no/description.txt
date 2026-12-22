@@ -1,0 +1,18 @@
+Lai Siangtho er appen for «Den hellige Bibel», og en videreføring av det vi ga ut i 2008. Den er laget på nytt fra én kodebase som kjører på iPhone, iPad, Mac og nettet.
+
+64 oversettelser på 29 språk, og flere kommer til i katalogen med tiden: tedim, sizang, paite, falam, hakha, mizo, mara, matu, zo og thadou; fire burmesiske oversettelser; jinghpaw; 21 på engelsk; og dansk, norsk, svensk, finsk, fransk, tysk, spansk, hebraisk, arabisk, hindi, tamil, thai, kinesisk, japansk, koreansk og tagalog. Hver leses i sin egen skrift.
+
+FUNKSJONER
+• Parallelt: så mange oversettelser du vil, side om side
+• Frakoblet: en oversettelse som først er på enheten, leses uten nett
+• Søk i hele Bibelen, med forslag og treff med en gang
+• Strongs numre og ordstudier på hebraisk og gresk, der en oversettelse har dem
+• Bokmerker, markeringer og notater til vers
+• Tekststørrelse fra liten til svært stor, lyst og mørkt
+• Ingen konto trengs for å lese. Innlogging (Google, GitHub eller Apple) er der bare for å ha de samme notatene på alle enheter
+• Ingen reklame, gratis og åpen kildekode
+
+LAI SIANGTHO
+«Lai Siangtho» betyr «Den hellige Bibel» på zolai, skriftspråket til zomi-folket i Myanmar og India, også kjent som chin, tedim, falam, hakha, paite, mizo, kuki og mange flere. Hver har sin egen dialekt og tradisjon, og mange leser hverandres. Det er her Lai Siangtho trengs.
+
+Appen er i aktiv utvikling, så gi den gjerne en vurdering og skriv en omtale, slik at vi kan lage en bedre bibelapp, eller skriv til oss fra kontaktsiden i appen.

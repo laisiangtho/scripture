@@ -210,6 +210,12 @@ newest first.
 
 ### Unreleased
 
+#### The stores
+
+- **Norwegian on the App Store.** The iOS and the macOS listings in
+  Norwegian (`store/app-store/no/`), and `apple listing` sends every
+  language's folder, where it knew only English.
+
 #### Desktop
 
 - **The Mac App Store's listing.** Its own description, keywords,

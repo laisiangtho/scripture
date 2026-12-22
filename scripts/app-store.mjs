@@ -42,7 +42,10 @@
  *     review-notes.txt       at most 4000: the notes for App Review
  *     iphone-6.9/*.png       1320×2868 (or 1290×2796), up to 10
  *     ipad-13/*.png          2064×2752 (or 2048×2732), up to 10
- *   store/app-store/en-US/mac/     the macOS app's own
+ *   store/app-store/<language>/    another language (`no`, Norwegian): the
+ *     same files, each optional. The notes for review are the primary
+ *     language's; a language with no pictures shows the primary's.
+ *   store/app-store/<language>/mac/     the macOS app's own
  *     description.txt, keywords.txt, promotional-text.txt, whats-new.txt,
  *     review-notes.txt, support-url.txt, marketing-url.txt
  *     screens/*.png          2880×1800, 2560×1600, 1440×900 or 1280×800, up to 10
@@ -62,7 +65,10 @@ import { result } from './lib/result.mjs';
 const BUNDLE = 'zotune.willsol.zo.laisiangtho';
 const API = 'https://api.appstoreconnect.apple.com/v1';
 const ROOT = new URL('../store/app-store/', import.meta.url).pathname;
-const LOCALE = 'en-US';
+/** The language the notes for review and, where a language has none of its own, the pictures are kept in. */
+const PRIMARY = 'en-US';
+/** The language being sent: each folder of store/app-store in turn (the listing command). */
+let LOCALE = PRIMARY;
 /** Texts of the version's localization: file, field, longest. */
 const VERSION_TEXTS = /** @type {const} */ ([
   ['description.txt', 'description', 4000],
@@ -124,7 +130,7 @@ const MAC = platformName === 'mac';
 const PLATFORM = MAC ? 'MAC_OS' : 'IOS';
 const SHOTS = /** @type {Record<string, { type: string, sizes: string[], from?: [string, number][] }>} */ (MAC ? MAC_SHOTS : IOS_SHOTS);
 /** Where the platform's texts and pictures are, under the language's folder. */
-const FOLDER = MAC ? `${LOCALE}/mac` : LOCALE;
+let FOLDER = MAC ? `${LOCALE}/mac` : LOCALE;
 
 /** A token for the API: a JWT the key signs (ES256), good for 20 minutes. */
 function token() {
@@ -224,16 +230,6 @@ async function prepared(make) {
 if (command === 'listing') {
   const only = option('--only');
   if (only && !['texts', 'screenshots', 'all'].includes(only)) fail(`--only "${only}": texts or screenshots`);
-  const dir = join(ROOT, FOLDER);
-  const files = await readdir(dir).catch(() => fail(`no folder ${dir}`));
-  /** @param {string} file @param {number} max */
-  const text = async (file, max) => {
-    if (!files.includes(file)) return undefined;
-    const t = (await readFile(join(dir, file), 'utf8')).trim();
-    if (!t) fail(`${FOLDER}/${file} is empty`);
-    if ([...t].length > max) fail(`${FOLDER}/${file} has ${[...t].length} characters; the App Store takes at most ${max}`);
-    return t;
-  };
   // The version being prepared; made, for the newest processed build's
   // version number, when there is none.
   let version = await editable();
@@ -243,152 +239,174 @@ if (command === 'listing') {
     version = await prepared(await buildVersion(newest));
   }
   let changes = 0;
+  const locales = (await readdir(ROOT, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name)
+    .sort((a, b) => Number(b === PRIMARY) - Number(a === PRIMARY) || a.localeCompare(b));
+  if (version) console.log(`version ${version.attributes.versionString} (${state(version)})`);
+  // Each language's folder in turn, the primary first.
+  for (const locale of locales) {
+    LOCALE = locale;
+    FOLDER = MAC ? `${LOCALE}/mac` : LOCALE;
+    const dir = join(ROOT, FOLDER);
+    const files = await readdir(dir).catch(() => null);
+    // A language with nothing for this platform (no mac folder) is left as it is.
+    if (!files) { if (LOCALE === PRIMARY) fail(`no folder ${dir}`); continue; }
+    /** @param {string} file @param {number} max */
+    const text = async (file, max) => {
+      if (!files.includes(file)) return undefined;
+      const t = (await readFile(join(dir, file), 'utf8')).trim();
+      if (!t) fail(`${FOLDER}/${file} is empty`);
+      if ([...t].length > max) fail(`${FOLDER}/${file} has ${[...t].length} characters; the App Store takes at most ${max}`);
+      return t;
+    };
 
-  if (only !== 'screenshots') {
-    // The app's information: name, subtitle, privacy policy.
-    const infos = (await call('Reading the app information', `/apps/${app.id}/appInfos`)).data ?? [];
-    const info = infos.find((/** @type {any} */ i) => !['READY_FOR_DISTRIBUTION', 'REPLACED_WITH_NEW_INFO'].includes(i.attributes.state ?? i.attributes.appStoreState)) ?? infos[0];
-    const infoLoc = (await call('Reading its languages', `/appInfos/${info.id}/appInfoLocalizations`)).data.find((/** @type {any} */ l) => l.attributes.locale === LOCALE);
-    /** @type {Record<string, string>} */
-    const infoChange = {};
-    for (const [file, field, max] of INFO_TEXTS) {
-      const t = await text(file, max);
-      if (t !== undefined && infoLoc?.attributes[field] !== t) infoChange[field] = t;
+    if (only !== 'screenshots') {
+      // The app's information: name, subtitle, privacy policy.
+      const infos = (await call('Reading the app information', `/apps/${app.id}/appInfos`)).data ?? [];
+      const info = infos.find((/** @type {any} */ i) => !['READY_FOR_DISTRIBUTION', 'REPLACED_WITH_NEW_INFO'].includes(i.attributes.state ?? i.attributes.appStoreState)) ?? infos[0];
+      const infoLoc = (await call('Reading its languages', `/appInfos/${info.id}/appInfoLocalizations`)).data.find((/** @type {any} */ l) => l.attributes.locale === LOCALE);
+      /** @type {Record<string, string>} */
+      const infoChange = {};
+      for (const [file, field, max] of INFO_TEXTS) {
+        const t = await text(file, max);
+        if (t !== undefined && infoLoc?.attributes[field] !== t) infoChange[field] = t;
+      }
+      if (Object.keys(infoChange).length) {
+        changes++;
+        console.log(`app information (${LOCALE}): ${Object.keys(infoChange).join(', ')}`);
+        for (const [field, t] of Object.entries(infoChange)) console.log(`  ${field}: ${infoLoc?.attributes[field] ?? '(none)'}  →  ${t}`);
+        if (apply) {
+          if (!infoLoc) fail(`the app information has no ${LOCALE} language to change`);
+          await call('Changing the app information', `/appInfoLocalizations/${infoLoc.id}`, { method: 'PATCH', body: patch('appInfoLocalizations', infoLoc.id, infoChange) });
+        }
+      }
     }
-    if (Object.keys(infoChange).length) {
-      changes++;
-      console.log(`app information (${LOCALE}): ${Object.keys(infoChange).join(', ')}`);
-      for (const [field, t] of Object.entries(infoChange)) console.log(`  ${field}: ${infoLoc?.attributes[field] ?? '(none)'}  →  ${t}`);
-      if (apply) {
-        if (!infoLoc) fail(`the app information has no ${LOCALE} language to change`);
-        await call('Changing the app information', `/appInfoLocalizations/${infoLoc.id}`, { method: 'PATCH', body: patch('appInfoLocalizations', infoLoc.id, infoChange) });
+
+    if (!version) continue;
+    const locs = (await call('Reading the version\'s languages', `/appStoreVersions/${version.id}/appStoreVersionLocalizations`)).data ?? [];
+    let loc = locs.find((/** @type {any} */ l) => l.attributes.locale === LOCALE);
+
+    if (only !== 'screenshots') {
+      /** @type {Record<string, string>} */
+      const change = {};
+      const first = (await versions()).length === 1;
+      for (const [file, field, max] of VERSION_TEXTS) {
+        if (field === 'whatsNew' && first) continue;
+        const t = await text(file, max);
+        if (t !== undefined && loc?.attributes[field] !== t) change[field] = t;
+      }
+      if (Object.keys(change).length) {
+        changes++;
+        console.log(`version texts (${LOCALE}): ${Object.keys(change).join(', ')}`);
+        if (apply) {
+          if (loc) await call('Changing the version texts', `/appStoreVersionLocalizations/${loc.id}`, { method: 'PATCH', body: patch('appStoreVersionLocalizations', loc.id, change) });
+          else
+            loc = (
+              await call('Adding the version language', '/appStoreVersionLocalizations', {
+                method: 'POST',
+                body: { data: { type: 'appStoreVersionLocalizations', attributes: { locale: LOCALE, ...change }, relationships: { appStoreVersion: { data: { type: 'appStoreVersions', id: version.id } } } } },
+              })
+            ).data;
+        }
+      }
+    }
+
+    if (only !== 'screenshots' && LOCALE === PRIMARY) {
+      // The notes for App Review: the version's review details, made if there are none.
+      const notes = await text('review-notes.txt', 4000);
+      if (notes !== undefined) {
+        const detail = (await call('Reading the review details', `/appStoreVersions/${version.id}/appStoreReviewDetail`, { allow404: true }))?.data ?? null;
+        if (detail?.attributes?.notes !== notes) {
+          changes++;
+          console.log('review notes');
+          if (apply) {
+            if (detail) await call('Changing the review notes', `/appStoreReviewDetails/${detail.id}`, { method: 'PATCH', body: patch('appStoreReviewDetails', detail.id, { notes }) });
+            else
+              await call('Adding the review details', '/appStoreReviewDetails', {
+                method: 'POST',
+                body: { data: { type: 'appStoreReviewDetails', attributes: { notes }, relationships: { appStoreVersion: { data: { type: 'appStoreVersions', id: version.id } } } } },
+              });
+          }
+        }
+      }
+    }
+
+    // A language with no pictures of its own shows the primary language's.
+    const pictured = Object.entries(SHOTS).some(([folder, { from }]) => (from ?? [[folder, 10]]).some(([source]) => files.includes(source)));
+    if (only !== 'texts' && pictured) {
+      if (!loc) fail(`version ${version.attributes.versionString} has no ${LOCALE} language for screenshots yet: send the texts first`);
+      const sets = (await call('Reading the screenshot sets', `/appStoreVersionLocalizations/${loc.id}/appScreenshotSets?include=appScreenshots&limit=50`)).data ?? [];
+      for (const [folder, { type, sizes, from }] of Object.entries(SHOTS)) {
+        /** @type {[string, number][]} */
+        const sources = (from ?? [[folder, 10]]).filter(([source]) => files.includes(source));
+        if (!sources.length) continue;
+        /** @type {{ source: string, file: string, name: string }[]} */
+        const names = [];
+        for (const [source, most] of sources) {
+          const held = (await readdir(join(dir, source))).filter((f) => /\.png$/i.test(f)).sort();
+          if (!from && held.length > most) fail(`${FOLDER}/${source} holds ${held.length} pictures; the App Store takes 1–10`);
+          // In a set of several folders a picture is named for its folder too: two hold a 01-cover.png.
+          for (const file of held.slice(0, most)) names.push({ source, file, name: from ? `${source}-${file}` : file });
+        }
+        if (!names.length || names.length > 10) fail(`${FOLDER}/${folder} comes to ${names.length} pictures; the App Store takes 1–10`);
+        const pictures = await Promise.all(
+          names.map(async ({ source, file, name }) => {
+            const data = await readFile(join(dir, source, file));
+            const size = `${data.readUInt32BE(16)}x${data.readUInt32BE(20)}`;
+            if (!sizes.includes(size)) fail(`${FOLDER}/${source}/${file} is ${size}; ${type} takes ${sizes.join(' or ')}`);
+            return { name, data, md5: createHash('md5').update(data).digest('hex') };
+          }),
+        );
+        let set = sets.find((/** @type {any} */ x) => x.attributes.screenshotDisplayType === type);
+        const now = set ? ((await call('Reading the screenshots', `/appScreenshotSets/${set.id}/appScreenshots?limit=10`)).data ?? []) : [];
+        const same = now.length === pictures.length && now.every((/** @type {any} */ x, /** @type {number} */ i) => x.attributes.sourceFileChecksum === pictures[i].md5);
+        if (same) continue;
+        changes++;
+        console.log(`${folder}: ${pictures.length} screenshots (now ${now.length})`);
+        if (!apply) continue;
+        if (!set)
+          set = (
+            await call(`Making the ${type} set`, '/appScreenshotSets', {
+              method: 'POST',
+              body: { data: { type: 'appScreenshotSets', attributes: { screenshotDisplayType: type }, relationships: { appStoreVersionLocalization: { data: { type: 'appStoreVersionLocalizations', id: loc.id } } } } },
+            })
+          ).data;
+        for (const x of now) await call('Removing a screenshot', `/appScreenshots/${x.id}`, { method: 'DELETE' });
+        for (const p of pictures) {
+          const made = (
+            await call(`Reserving ${p.name}`, '/appScreenshots', {
+              method: 'POST',
+              body: { data: { type: 'appScreenshots', attributes: { fileName: p.name, fileSize: p.data.length }, relationships: { appScreenshotSet: { data: { type: 'appScreenshotSets', id: set.id } } } } },
+            })
+          ).data;
+          for (const op of made.attributes.uploadOperations) {
+            const res = await fetch(op.url, {
+              method: op.method,
+              headers: Object.fromEntries(op.requestHeaders.map((/** @type {{ name: string, value: string }} */ h) => [h.name, h.value])),
+              body: p.data.subarray(op.offset, op.offset + op.length),
+            });
+            if (!res.ok) fail(`Uploading ${p.name}: ${res.status} ${await res.text()}`);
+          }
+          await call(`Finishing ${p.name}`, `/appScreenshots/${made.id}`, { method: 'PATCH', body: patch('appScreenshots', made.id, { uploaded: true, sourceFileChecksum: p.md5 }) });
+        }
+        console.log(`${folder}: sent; Apple processes them in a few minutes`);
+      }
+    }
+    if (only !== 'texts' && loc) {
+      // Sets of older sizes, carried over from an earlier version: removed,
+      // so the App Store scales the 6.9" and 13" pictures down instead of
+      // showing old ones.
+      const ours = Object.values(SHOTS).map((x) => x.type);
+      const sets = (await call('Reading the screenshot sets', `/appStoreVersionLocalizations/${loc.id}/appScreenshotSets?limit=50`)).data ?? [];
+      for (const set of sets.filter((/** @type {any} */ x) => !ours.includes(x.attributes.screenshotDisplayType) && /^APP_(IPHONE|IPAD)/.test(x.attributes.screenshotDisplayType))) {
+        changes++;
+        console.log(`${set.attributes.screenshotDisplayType}: ${apply ? 'removed' : 'would be removed'} (an older size; scaled from ours instead)`);
+        if (apply) await call(`Removing the ${set.attributes.screenshotDisplayType} set`, `/appScreenshotSets/${set.id}`, { method: 'DELETE' });
       }
     }
   }
-
   if (!version) {
     console.log(`Dry run: ${changes} change(s) to the app information; the version's texts and screenshots follow once it exists. Add --apply.`);
     process.exit(0);
-  }
-  console.log(`version ${version.attributes.versionString} (${state(version)})`);
-  const locs = (await call('Reading the version\'s languages', `/appStoreVersions/${version.id}/appStoreVersionLocalizations`)).data ?? [];
-  let loc = locs.find((/** @type {any} */ l) => l.attributes.locale === LOCALE);
-
-  if (only !== 'screenshots') {
-    /** @type {Record<string, string>} */
-    const change = {};
-    const first = (await versions()).length === 1;
-    for (const [file, field, max] of VERSION_TEXTS) {
-      if (field === 'whatsNew' && first) continue;
-      const t = await text(file, max);
-      if (t !== undefined && loc?.attributes[field] !== t) change[field] = t;
-    }
-    if (Object.keys(change).length) {
-      changes++;
-      console.log(`version texts (${LOCALE}): ${Object.keys(change).join(', ')}`);
-      if (apply) {
-        if (loc) await call('Changing the version texts', `/appStoreVersionLocalizations/${loc.id}`, { method: 'PATCH', body: patch('appStoreVersionLocalizations', loc.id, change) });
-        else
-          loc = (
-            await call('Adding the version language', '/appStoreVersionLocalizations', {
-              method: 'POST',
-              body: { data: { type: 'appStoreVersionLocalizations', attributes: { locale: LOCALE, ...change }, relationships: { appStoreVersion: { data: { type: 'appStoreVersions', id: version.id } } } } },
-            })
-          ).data;
-      }
-    }
-  }
-
-  if (only !== 'screenshots') {
-    // The notes for App Review: the version's review details, made if there are none.
-    const notes = await text('review-notes.txt', 4000);
-    if (notes !== undefined) {
-      const detail = (await call('Reading the review details', `/appStoreVersions/${version.id}/appStoreReviewDetail`, { allow404: true }))?.data ?? null;
-      if (detail?.attributes?.notes !== notes) {
-        changes++;
-        console.log('review notes');
-        if (apply) {
-          if (detail) await call('Changing the review notes', `/appStoreReviewDetails/${detail.id}`, { method: 'PATCH', body: patch('appStoreReviewDetails', detail.id, { notes }) });
-          else
-            await call('Adding the review details', '/appStoreReviewDetails', {
-              method: 'POST',
-              body: { data: { type: 'appStoreReviewDetails', attributes: { notes }, relationships: { appStoreVersion: { data: { type: 'appStoreVersions', id: version.id } } } } },
-            });
-        }
-      }
-    }
-  }
-
-  if (only !== 'texts') {
-    if (!loc) fail(`version ${version.attributes.versionString} has no ${LOCALE} language for screenshots yet: send the texts first`);
-    const sets = (await call('Reading the screenshot sets', `/appStoreVersionLocalizations/${loc.id}/appScreenshotSets?include=appScreenshots&limit=50`)).data ?? [];
-    for (const [folder, { type, sizes, from }] of Object.entries(SHOTS)) {
-      /** @type {[string, number][]} */
-      const sources = (from ?? [[folder, 10]]).filter(([source]) => files.includes(source));
-      if (!sources.length) continue;
-      /** @type {{ source: string, file: string, name: string }[]} */
-      const names = [];
-      for (const [source, most] of sources) {
-        const held = (await readdir(join(dir, source))).filter((f) => /\.png$/i.test(f)).sort();
-        if (!from && held.length > most) fail(`${FOLDER}/${source} holds ${held.length} pictures; the App Store takes 1–10`);
-        // In a set of several folders a picture is named for its folder too: two hold a 01-cover.png.
-        for (const file of held.slice(0, most)) names.push({ source, file, name: from ? `${source}-${file}` : file });
-      }
-      if (!names.length || names.length > 10) fail(`${FOLDER}/${folder} comes to ${names.length} pictures; the App Store takes 1–10`);
-      const pictures = await Promise.all(
-        names.map(async ({ source, file, name }) => {
-          const data = await readFile(join(dir, source, file));
-          const size = `${data.readUInt32BE(16)}x${data.readUInt32BE(20)}`;
-          if (!sizes.includes(size)) fail(`${FOLDER}/${source}/${file} is ${size}; ${type} takes ${sizes.join(' or ')}`);
-          return { name, data, md5: createHash('md5').update(data).digest('hex') };
-        }),
-      );
-      let set = sets.find((/** @type {any} */ x) => x.attributes.screenshotDisplayType === type);
-      const now = set ? ((await call('Reading the screenshots', `/appScreenshotSets/${set.id}/appScreenshots?limit=10`)).data ?? []) : [];
-      const same = now.length === pictures.length && now.every((/** @type {any} */ x, /** @type {number} */ i) => x.attributes.sourceFileChecksum === pictures[i].md5);
-      if (same) continue;
-      changes++;
-      console.log(`${folder}: ${pictures.length} screenshots (now ${now.length})`);
-      if (!apply) continue;
-      if (!set)
-        set = (
-          await call(`Making the ${type} set`, '/appScreenshotSets', {
-            method: 'POST',
-            body: { data: { type: 'appScreenshotSets', attributes: { screenshotDisplayType: type }, relationships: { appStoreVersionLocalization: { data: { type: 'appStoreVersionLocalizations', id: loc.id } } } } },
-          })
-        ).data;
-      for (const x of now) await call('Removing a screenshot', `/appScreenshots/${x.id}`, { method: 'DELETE' });
-      for (const p of pictures) {
-        const made = (
-          await call(`Reserving ${p.name}`, '/appScreenshots', {
-            method: 'POST',
-            body: { data: { type: 'appScreenshots', attributes: { fileName: p.name, fileSize: p.data.length }, relationships: { appScreenshotSet: { data: { type: 'appScreenshotSets', id: set.id } } } } },
-          })
-        ).data;
-        for (const op of made.attributes.uploadOperations) {
-          const res = await fetch(op.url, {
-            method: op.method,
-            headers: Object.fromEntries(op.requestHeaders.map((/** @type {{ name: string, value: string }} */ h) => [h.name, h.value])),
-            body: p.data.subarray(op.offset, op.offset + op.length),
-          });
-          if (!res.ok) fail(`Uploading ${p.name}: ${res.status} ${await res.text()}`);
-        }
-        await call(`Finishing ${p.name}`, `/appScreenshots/${made.id}`, { method: 'PATCH', body: patch('appScreenshots', made.id, { uploaded: true, sourceFileChecksum: p.md5 }) });
-      }
-      console.log(`${folder}: sent; Apple processes them in a few minutes`);
-    }
-  }
-  if (only !== 'texts' && loc) {
-    // Sets of older sizes, carried over from an earlier version: removed,
-    // so the App Store scales the 6.9" and 13" pictures down instead of
-    // showing old ones.
-    const ours = Object.values(SHOTS).map((x) => x.type);
-    const sets = (await call('Reading the screenshot sets', `/appStoreVersionLocalizations/${loc.id}/appScreenshotSets?limit=50`)).data ?? [];
-    for (const set of sets.filter((/** @type {any} */ x) => !ours.includes(x.attributes.screenshotDisplayType) && /^APP_(IPHONE|IPAD)/.test(x.attributes.screenshotDisplayType))) {
-      changes++;
-      console.log(`${set.attributes.screenshotDisplayType}: ${apply ? 'removed' : 'would be removed'} (an older size; scaled from ours instead)`);
-      if (apply) await call(`Removing the ${set.attributes.screenshotDisplayType} set`, `/appScreenshotSets/${set.id}`, { method: 'DELETE' });
-    }
   }
   console.log(apply ? `Done: ${changes} change(s).` : `Dry run: ${changes} change(s); nothing sent. Add --apply.`);
   process.exit(0);

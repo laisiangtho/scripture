@@ -389,6 +389,16 @@ version goes up once.
 Before the first run: the macOS platform added to the app in App Store
 Connect.
 
+### The App Store's languages
+
+Each folder of `store/app-store/` is a language by App Store Connect's code
+(`en-US`, `no` for Norwegian), holding the same files, every one optional;
+`apple listing` sends them all, the primary (`en-US`) first. The notes for
+review are the primary's. A language without pictures of its own shows the
+primary's, so only the texts need translating. App Store Connect asks for a
+description, keywords and (from a second version on) "What's New" in every
+language the app has.
+
 ### The Mac App Store's listing
 
 The macOS app is a platform of the iOS app's record, so the name, subtitle
