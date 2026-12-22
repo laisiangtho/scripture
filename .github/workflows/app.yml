@@ -364,7 +364,10 @@ jobs:
             conf.bundle.macOS.bundleVersion = process.argv[1];
             fs.writeFileSync(process.env.RUNNER_TEMP + "/store.conf.json", JSON.stringify(conf));
           ' "$BUILD"
-          npm run tauri -- build --bundles app --target universal-apple-darwin --features store --config "$RUNNER_TEMP/store.conf.json"
+          # Without the key's variables: seeing them, Tauri sends the app to be
+          # notarized, which is for a Developer ID build and refuses this one.
+          env -u APPLE_API_ISSUER -u APPLE_API_KEY -u APPLE_API_KEY_PATH \
+            npm run tauri -- build --bundles app --target universal-apple-darwin --features store --config "$RUNNER_TEMP/store.conf.json"
           { echo "BUILD=$BUILD"; echo "SHORT=$SHORT"; } >> "$GITHUB_ENV"
 
       - name: An archive around the app
