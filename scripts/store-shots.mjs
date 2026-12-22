@@ -8,7 +8,7 @@
  *
  *   npm run build
  *   node scripts/store-shots.mjs                 every set
- *   node scripts/store-shots.mjs --only ios-phone   one set: ios-phone, ios-tablet, ios-duo-outer, ios-duo-inner, play-phone, play-tablet-7, play-tablet-10, play-feature
+ *   node scripts/store-shots.mjs --only ios-phone   one set: ios-phone, ios-tablet, ios-duo-outer, ios-duo-inner, mac, play-phone, play-tablet-7, play-tablet-10, play-feature
  *   node scripts/store-shots.mjs --raw           the screens only (dist/store-raw)
  *   node scripts/store-shots.mjs --raw --scenes listen,read   those screens only
  *
@@ -55,6 +55,10 @@ const FORMS = {
   // Apple has not said what its safe areas are: a phone's are stood in.
   duoOuter: { layout: 'phone', viewport: { width: 466, height: 780 }, deviceScaleFactor: 3, insets: { top: 62, bottom: 34 } },
   duoInner: { layout: 'tablet', viewport: { width: 669, height: 951 }, deviceScaleFactor: 3, insets: { top: 62, bottom: 34 } },
+  // A Mac's window, at two pixels to a point: the desktop's layout, with a
+  // mouse, told it is on a Mac so the band starts after the window's three
+  // buttons (drawn on the page, as the system would draw them).
+  mac: { layout: 'desktop', viewport: { width: 1200, height: 750 }, deviceScaleFactor: 2, insets: { top: 0, bottom: 0 } },
 };
 
 /**
@@ -67,6 +71,7 @@ const SETS = [
   { id: 'ios-tablet', dir: 'app-store/en-US/ipad-13', width: 2064, height: 2752, form: 'tablet', os: 'ios' },
   { id: 'ios-duo-outer', dir: 'app-store/en-US/iphone-duo-outer', width: 1398, height: 2034, form: 'duoOuter', os: 'ios' },
   { id: 'ios-duo-inner', dir: 'app-store/en-US/iphone-duo-inner', width: 2007, height: 2853, form: 'duoInner', os: 'ios' },
+  { id: 'mac', dir: 'app-store/en-US/mac/screens', width: 2880, height: 1800, form: 'mac', os: 'mac' },
   { id: 'play-phone', dir: 'play/en-US/phoneScreenshots', width: 1080, height: 1920, form: 'phone', os: 'android' },
   { id: 'play-tablet-7', dir: 'play/en-US/sevenInchScreenshots', width: 1200, height: 1920, form: 'tablet', os: 'android' },
   { id: 'play-tablet-10', dir: 'play/en-US/tenInchScreenshots', width: 1600, height: 2560, form: 'tablet', os: 'android' },
@@ -239,8 +244,9 @@ const browser = await chromium.launch({ executablePath: chromiumPath() || undefi
  * @param {keyof typeof FORMS} form @param {boolean} dark
  */
 async function device(form, dark, voice = false) {
-  const { insets, layout: _layout, ...screen } = FORMS[form];
-  const ctx = await browser.newContext({ ...screen, isMobile: true, hasTouch: true, colorScheme: dark ? 'dark' : 'light', serviceWorkers: 'block' });
+  const { insets, layout, ...screen } = FORMS[form];
+  const hand = layout !== 'desktop';
+  const ctx = await browser.newContext({ ...screen, isMobile: hand, hasTouch: hand, colorScheme: dark ? 'dark' : 'light', serviceWorkers: 'block' });
   if (voice) {
     // One English voice that reads two verses and holds on the third.
     await ctx.addInitScript(() => {
@@ -293,6 +299,8 @@ async function device(form, dark, voice = false) {
   await page.locator('.wl .btn.primary').click();
   for (const id of TRANSLATIONS) await installFromLibrary(page, id, { timeout: 180000 });
   await page.evaluate(() => document.querySelectorAll('.toast').forEach((el) => el.remove()));
+  // As the desktop target tells the page on a Mac (chrome.js, `frame: 'inset'`).
+  if (layout === 'desktop') await page.evaluate(() => { document.body.dataset.platform = 'darwin'; });
   return { ctx, page };
 }
 
@@ -310,7 +318,7 @@ for (const form of /** @type {(keyof typeof FORMS)[]} */ (forms)) {
     await page.evaluate(() => document.documentElement.style.setProperty('--font-text', '"Bitstream Charter", Charter, Georgia, serif'));
     // The welcome and the library, tabs of the first run, closed on a tablet.
     const { layout } = FORMS[form];
-    if (layout === 'tablet') {
+    if (layout !== 'phone') {
       for (const name of scene.name === 'library' ? ['Welcome'] : ['Welcome', 'Library']) {
         await page.evaluate((n) => /** @type {HTMLElement | undefined} */ ([...document.querySelectorAll('.tabstrip .tab')].find((t) => t.textContent?.includes(n))?.querySelector('.t-close'))?.click(), name);
       }
@@ -341,7 +349,9 @@ if (!RAW_ONLY) {
     await mkdir(out, { recursive: true });
     for (const [i, frame] of FRAMES.entries()) {
       // A form may have words of its own (a tablet has no bar of books).
-      const caption = captions[frame.name]?.[FORMS[/** @type {keyof typeof FORMS} */ (set.form)].layout] ?? captions[frame.name];
+      // A desktop without words of its own takes a tablet's.
+      const { layout } = FORMS[/** @type {keyof typeof FORMS} */ (set.form)];
+      const caption = captions[frame.name]?.[layout] ?? (layout === 'desktop' ? captions[frame.name]?.tablet : undefined) ?? captions[frame.name];
       if (!caption) throw new Error(`store/captions.json has no caption for ${frame.name}`);
       const shot = join(RAW, set.form, `${frame.screen}.png`);
       await writeFile(join(RAW, 'page.html'), framed(set, frame, caption, shot, { cover }));
@@ -431,6 +441,7 @@ function gilt(s) {
  * @param {{ cover: { name: string, text: string, rtl: boolean }[] }} extra
  */
 function framed(set, frame, caption, shot, { cover }) {
+  if (set.os === 'mac') return framedMac(set, frame, caption, shot, cover);
   const { width: W, height: H } = set;
   const form = FORMS[/** @type {keyof typeof FORMS} */ (set.form)];
   // The frame drawn is a phone's for a narrow screen, whatever layout the app takes on it.
@@ -527,6 +538,66 @@ ${phone && android ? `.dev::after{content:"";position:absolute;left:50%;top:${ho
 .pb span{display:block;width:12%;height:100%;background:#f6efe2;border-radius:99px}
 .times{display:flex;justify-content:space-between;font-size:${px(28)};color:rgba(246,239,226,.55)}
 .ctl{display:flex;justify-content:center;align-items:center;gap:${px(150)};margin-top:${px(22)}}
+</style></head><body>${body}</body></html>`;
+}
+
+/**
+ * A Mac App Store page, 16:10: the caption over the app's window, which runs
+ * off the foot of the page; the cover has its words beside the window. The
+ * window is drawn at the size it was taken, with the system's three buttons
+ * where lib.rs places them (13 points in, their middle 21 down).
+ * @param {{ width: number, height: number, form: string, id: string }} set
+ * @param {typeof FRAMES[number]} frame
+ * @param {{ title: string, line: string }} caption
+ * @param {string} shot
+ * @param {{ name: string, text: string, rtl: boolean }[]} cover
+ */
+function framedMac(set, frame, caption, shot, cover) {
+  const { width: W, height: H } = set;
+  const form = FORMS[/** @type {keyof typeof FORMS} */ (set.form)];
+  const k = W / 2880;
+  const px = (/** @type {number} */ n) => `${(n * k).toFixed(1)}px`;
+  const dark = Boolean(frame.dark);
+  const ground = dark
+    ? `radial-gradient(120% 90% at 50% 0%, ${shade(frame.hue, -0.25)} 0%, ${shade(frame.hue, -0.6)} 50%, ${shade(frame.hue, -0.78)} 100%)`
+    : `radial-gradient(120% 90% at 50% 0%, ${shade(frame.hue, 0.18)} 0%, ${shade(frame.hue, -0.12)} 48%, ${shade(frame.hue, -0.42)} 100%)`;
+  const scale = form.deviceScaleFactor * k;
+  const ww = form.viewport.width * scale;
+  const wh = form.viewport.height * scale;
+  const left = frame.cover ? W * 0.43 : (W - ww) / 2;
+  const top = frame.cover ? H * 0.2 : H * 0.235;
+  if (top + wh < H) throw new Error(`${set.id} ${frame.name}: the window ends ${Math.ceil(H - top - wh)}px above the foot of the page`);
+  const lights = ['#ff5f57', '#febc2e', '#28c840'].map((c, i) => `<i style="left:${(13 + i * 20) * scale}px;background:${c}"></i>`).join('');
+  const win = `<div class="win"><img src="file://${shot}" alt="">${lights}</div>`;
+  const fonts = ['noto-serif-hebrew', 'noto-naskh-arabic', 'noto-serif-devanagari', 'noto-serif-thai', 'noto-serif-myanmar', 'noto-serif-tamil']
+    .map((f) => `<link rel="stylesheet" href="file://${join(ROOT, 'node_modules/@fontsource', f, '400.css')}">`).join('');
+  const body = frame.cover
+    ? `<div class="wall">${cover.map((v, i) => `<div class="ln" style="--i:${i}" dir="${v.rtl ? 'rtl' : 'ltr'}">${esc(v.text)}</div>`).join('')}</div>
+<div class="side"><img src="file://${join(ROOT, 'public/icons/icon-512.png')}" alt=""><div class="name">Lai Siangtho</div><h1 class="serif">${gilt(caption.title)}</h1><h2>${gilt(caption.line)}</h2><p>for the Mac</p></div>${win}`
+    : `<div class="cap"><h1>${gilt(caption.title)}</h1><p>${gilt(caption.line)}</p></div>${win}`;
+  return `<!doctype html><html><head><meta charset="utf-8">${fonts}<style>
+html,body{margin:0;width:${W}px;height:${H}px;overflow:hidden}
+body{position:relative;background:${ground};font-family:"Inter Display","Inter",sans-serif;color:#f6efe2}
+body::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.22;mix-blend-mode:overlay;
+ background:repeating-linear-gradient(0deg,rgba(255,255,255,.10) 0 1px,transparent 1px ${px(5)}),repeating-linear-gradient(90deg,rgba(0,0,0,.14) 0 1px,transparent 1px ${px(6)})}
+.gold{color:#e8c36a}
+.serif{font-family:"Bitstream Charter",Charter,serif}
+.cap{position:absolute;left:0;right:0;top:0;height:${top}px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center}
+.cap h1{margin:0;font-weight:700;font-size:${px(136)};line-height:1.03;letter-spacing:-.025em}
+.cap p{margin:${px(26)} 0 0;font-weight:500;font-size:${px(56)};line-height:1.3;color:rgba(246,239,226,.78)}
+.win{position:absolute;left:${left}px;top:${top}px;width:${ww}px;height:${wh}px;border-radius:${12 * scale}px;overflow:hidden;background:#000;
+ box-shadow:0 0 0 ${px(2)} rgba(255,255,255,.14),0 0 0 ${px(3)} rgba(0,0,0,.5),0 ${px(70)} ${px(150)} rgba(0,0,0,.5),0 ${px(24)} ${px(50)} rgba(0,0,0,.32)}
+.win img{display:block;width:100%;height:auto}
+.win i{position:absolute;top:${(21 - 7) * scale}px;width:${14 * scale}px;height:${14 * scale}px;border-radius:50%;box-shadow:inset 0 0 0 ${0.5 * scale}px rgba(0,0,0,.18)}
+.side{position:absolute;left:${px(170)};top:0;bottom:0;width:${W * 0.43 - 230 * k}px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+.side img{width:${px(210)};height:${px(210)};border-radius:${px(48)};box-shadow:0 ${px(18)} ${px(40)} rgba(0,0,0,.35)}
+.name{margin-top:${px(54)};font-size:${px(42)};font-weight:600;letter-spacing:.34em;text-transform:uppercase;color:#e8c36a}
+.side h1{margin:${px(30)} 0 0;font-weight:700;font-size:${px(176)};line-height:1;letter-spacing:-.01em}
+.side h2{margin:${px(24)} 0 0;font-family:"Bitstream Charter",Charter,serif;font-weight:400;font-size:${px(104)};line-height:1.1}
+.side p{margin:${px(40)} 0 0;font-size:${px(50)};font-weight:500;color:rgba(246,239,226,.72)}
+.wall{position:absolute;left:${-W * 0.1}px;right:${-W * 0.1}px;top:${H * 0.06}px;transform:rotate(-7deg);display:flex;flex-direction:column;gap:${px(40)};opacity:.16}
+.ln{white-space:nowrap;font-size:${px(76)};line-height:1.5;margin-inline-start:calc(var(--i) * ${px(-110)});
+ font-family:"Bitstream Charter","Noto Serif Hebrew","Noto Naskh Arabic","Noto Serif Devanagari","Noto Serif Thai","Noto Serif Myanmar","Noto Serif Tamil",serif}
 </style></head><body>${body}</body></html>`;
 }
 

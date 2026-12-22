@@ -1,0 +1,18 @@
+No account is needed. Every feature for reading works without signing in: open the app, choose a translation in the Library, and read.
+
+THE SAME APP AS ON iPHONE AND iPAD
+This is the macOS version of Lai Siangtho (the iOS app of the same record), built from the same code with a desktop layout: tabs, panes side by side and a sidebar.
+
+SIGNING IN (optional)
+Signing in with Apple, Google or GitHub unlocks nothing that reading needs. It opens in the default browser and returns to the app. An account keeps what a reader makes (bookmarks, highlights, notes, a reading plan, projects) the same on every device they sign in on; only that reader can read them, and they are deleted with the account. An account is deleted from within the app (the account, then Delete the account, confirmed by typing the text it asks for), or at https://laisiangtho.com/account.
+
+TRANSLATIONS
+The translations are downloaded once from the Lai Siangtho catalog (github.com/laisiangtho/bible) and from the public sources getBible.net and eBible.org, then read offline. The app does not change their text.
+
+SANDBOX
+The app uses the network (com.apple.security.network.client) for those downloads, the account and sync, and writes a file only where the reader chooses one in a save dialog (com.apple.security.files.user-selected.read-write), for exporting notes. It has no updater of its own.
+
+READ ALOUD
+A chapter is spoken with the Mac's own voices: open a chapter and press the speaker button in the side rail.
+
+No ads, no in-app purchases, and no tracking. Open source: https://github.com/laisiangtho/scripture

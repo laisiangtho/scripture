@@ -219,6 +219,8 @@ fields:
 | `apple review build --apply` | The newest processed build chosen for the version being prepared (made when there is none) |
 | `apple review submit --apply` | That version sent for review, released by hand once approved |
 | `apple release --apply` | The approved version released |
+| `apple build mac` | The macOS app, to TestFlight ("The Mac App Store build") |
+| `apple … --platform mac` | `status`, `listing`, `review build`, `review submit` and `release` for the macOS app of the same record: its own versions, builds, texts (`store/app-store/en-US/mac/`) and pictures (`mac/screens/`). The name, subtitle and privacy policy are the app's, one for both |
 | `database status` | The accounts database's migrations: applied and waiting |
 | `database migrate --apply` | The waiting migrations applied |
 | `database grant --email … --role owner --apply` | A member given a level |
@@ -247,13 +249,13 @@ safety form (Play) stay in each store's own console.
 the app itself, with real translations from the catalog, and sets each on a
 page of the store's size; it also draws Play's feature graphic and copies
 the Play icon. `--only <set>` makes one set (`ios-phone`, `ios-tablet`,
-`play-phone`, `play-tablet-7`, `play-tablet-10`, `play-feature`), `--raw`
+`ios-duo-outer`, `ios-duo-inner`, `mac`, `play-phone`, `play-tablet-7`, `play-tablet-10`, `play-feature`), `--raw`
 the screens alone (`dist/store-raw`), `--scenes a,b` those screens only.
 
 | Part | What decides it |
 |---|---|
 | Pages and their order | `FRAMES` in the script: the cover, then one page per scene, each on the cloth colour of one of the Library's book marks |
-| Words | `store/captions.json`: a `title` and a `line` per page, `*these words*` in gold; a page may carry words for one form (`"tablet": { … }`) |
+| Words | `store/captions.json`: a `title` and a `line` per page, `*these words*` in gold; a page may carry words for one form (`"tablet": { … }`, `"desktop": { … }` for the Mac's, which takes a tablet's where it has none) |
 | The cover | John 3:16 in nine translations of the catalog whose text is free to show, over the reading; the figure in its caption (languages) is checked by hand against the catalog |
 | Device frame | Each store its own (`os` on the set): the App Store's an iPhone and its status bar, Play's a phone with a punch-hole camera and Android's status bar. Play does not take another platform's device in its pictures |
 | Who the app thinks is there | A signed-in member with reading groups open, answered by the script in place of the website, so the tab bar is the one readers have |
@@ -386,6 +388,29 @@ version goes up once.
 
 Before the first run: the macOS platform added to the app in App Store
 Connect.
+
+### The Mac App Store's listing
+
+The macOS app is a platform of the iOS app's record, so the name, subtitle
+and privacy policy are shared and everything else is its own:
+`store/app-store/en-US/mac/` holds `description.txt`, `keywords.txt`,
+`promotional-text.txt`, `review-notes.txt` (and `whats-new.txt` from its
+second version on), and `screens/`, seven pages at 2880 × 1800 drawn by
+`node scripts/store-shots.mjs --only mac`: the desktop's layout in a window,
+with the system's three buttons drawn where the app leaves them room.
+
+A first release, in order, each a line for the Run workflow:
+
+1. `apple build mac` — the build, to TestFlight.
+2. `apple review build --platform mac --apply` — the newest processed build
+   chosen; the version App Store Connect made as 1.0 takes the build's
+   number, having had no build.
+3. `apple listing --platform mac --apply` — the texts and the pictures.
+4. In App Store Connect, once: the macOS app's price and availability, its
+   age rating and privacy answers where they are asked again, and a look at
+   the page.
+5. `apple review submit --platform mac --apply`, then
+   `apple release --platform mac --apply` once approved.
 
 ## A Mac build to try
 

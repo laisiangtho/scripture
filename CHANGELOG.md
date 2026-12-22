@@ -212,6 +212,13 @@ newest first.
 
 #### Desktop
 
+- **The Mac App Store's listing.** Its own description, keywords,
+  promotional text and notes for review (`store/app-store/en-US/mac/`),
+  seven pictures of the desktop's layout in a Mac's window
+  (`store-shots.mjs --only mac`), and `--platform mac` on the App Store
+  commands, which before knew only the iOS app (`docs/releasing.md`, "The
+  Mac App Store's listing"). Builds are now read per platform: the two
+  apps may share a build number.
 - The desktop apps carry the Bible-cover icon: the icons kept in the
   repository for them were still the candle's, which the phones' builds
   replaced on the way and the desktop's did not.

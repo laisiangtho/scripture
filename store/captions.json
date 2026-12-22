@@ -1,9 +1,9 @@
 {
   "cover": {"title": "The Holy Bible", "line": "in *29 languages*"},
-  "listen": {"title": "*Listen* along", "line": "Read aloud in the voices of your device, on with the screen off"},
-  "alongside": {"title": "Two translations, *side by side*", "line": "Read one, compare with another"},
+  "listen": {"title": "*Listen* along", "line": "Read aloud in the voices of your device, on with the screen off", "desktop": {"title": "*Listen* along", "line": "Read aloud in the voices of your Mac, the verse lit as it is read"}},
+  "alongside": {"title": "Two translations, *side by side*", "line": "Read one, compare with another", "desktop": {"title": "Translations, *side by side*", "line": "In tabs and panes, scrolling together"}},
   "myanmar": {"title": "Every script, *as it should be*", "line": "Burmese, Hebrew, Chinese, Thai…"},
-  "search": {"title": "*Find* any word", "line": "Then slide along the bar of books to go from one to the next", "tablet": {"title": "*Find* any word", "line": "Across the whole Bible, in any translation"}},
-  "library": {"title": "*64* translations, 29 languages", "line": "Kept on your device, read without a connection"},
+  "search": {"title": "*Find* any word", "line": "Then slide along the bar of books to go from one to the next", "tablet": {"title": "*Find* any word", "line": "Across the whole Bible, in any translation"}, "desktop": {"title": "*Find* any word", "line": "Across the whole Bible, in any translation"}},
+  "library": {"title": "*64* translations, 29 languages", "line": "Kept on your device, read without a connection", "desktop": {"title": "*64* translations, 29 languages", "line": "Kept on your Mac, read without a connection"}},
   "dark": {"title": "Easy on the eyes *at night*", "line": "Light, dark, and the size you read best"}
 }

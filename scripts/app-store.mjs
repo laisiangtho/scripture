@@ -11,6 +11,10 @@
  *   node scripts/app-store.mjs submit [--release manual|after-approval] [--apply]
  *   node scripts/app-store.mjs release [--apply]
  *
+ *   Each is for the iOS app; with --platform mac, for the macOS app of the
+ *   same record (the Mac App Store), which has its own versions, builds,
+ *   texts and screenshots.
+ *
  *   status    the app's versions and their state, the newest builds and
  *             their processing. Changes nothing.
  *   listing   the version being prepared given the texts and screenshots of
@@ -38,6 +42,12 @@
  *     review-notes.txt       at most 4000: the notes for App Review
  *     iphone-6.9/*.png       1320×2868 (or 1290×2796), up to 10
  *     ipad-13/*.png          2064×2752 (or 2048×2732), up to 10
+ *   store/app-store/en-US/mac/     the macOS app's own
+ *     description.txt, keywords.txt, promotional-text.txt, whats-new.txt,
+ *     review-notes.txt, support-url.txt, marketing-url.txt
+ *     screens/*.png          2880×1800, 2560×1600, 1440×900 or 1280×800, up to 10
+ *   The name, subtitle and privacy policy are the app's, one for both.
+ *
  *   A file left out leaves that field as App Store Connect has it. The
  *   screenshots are taken of the app by scripts/store-shots.mjs.
  *
@@ -78,7 +88,7 @@ const INFO_TEXTS = /** @type {const} */ ([
  * and five of it open. Its display type is not in Apple's published
  * reference; the service itself has taken it since October 2026.
  */
-const SHOTS = {
+const IOS_SHOTS = {
   'iphone-6.9': { type: 'APP_IPHONE_67', sizes: ['1320x2868', '1290x2796'] },
   'ipad-13': { type: 'APP_IPAD_PRO_3GEN_129', sizes: ['2064x2752', '2048x2732'] },
   'iphone-duo': {
@@ -87,6 +97,8 @@ const SHOTS = {
     from: [['iphone-duo-outer', 5], ['iphone-duo-inner', 5]],
   },
 };
+/** The Mac App Store's one set: a window at 16:10. */
+const MAC_SHOTS = { screens: { type: 'APP_DESKTOP', sizes: ['2880x1800', '2560x1600', '1440x900', '1280x800'] } };
 /** The versions that can still be changed. */
 const EDITABLE = ['PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'REJECTED', 'METADATA_REJECTED', 'INVALID_BINARY'];
 const args = process.argv.slice(2);
@@ -104,7 +116,15 @@ function fail(message) {
   process.exit(1);
 }
 
-if (!['status', 'listing', 'build', 'submit', 'release'].includes(command)) fail('usage: node scripts/app-store.mjs status | listing [--only texts|screenshots] | build [--build N] | submit [--release manual|after-approval] | release [--apply]');
+if (!['status', 'listing', 'build', 'submit', 'release'].includes(command)) fail('usage: node scripts/app-store.mjs status | listing [--only texts|screenshots] | build [--build N] | submit [--release manual|after-approval] | release [--platform ios|mac] [--apply]');
+const platformName = option('--platform') ?? 'ios';
+if (!['ios', 'mac'].includes(platformName)) fail(`--platform "${platformName}": ios or mac`);
+const MAC = platformName === 'mac';
+/** App Store Connect's name for the platform. */
+const PLATFORM = MAC ? 'MAC_OS' : 'IOS';
+const SHOTS = /** @type {Record<string, { type: string, sizes: string[], from?: [string, number][] }>} */ (MAC ? MAC_SHOTS : IOS_SHOTS);
+/** Where the platform's texts and pictures are, under the language's folder. */
+const FOLDER = MAC ? `${LOCALE}/mac` : LOCALE;
 
 /** A token for the API: a JWT the key signs (ES256), good for 20 minutes. */
 function token() {
@@ -144,15 +164,15 @@ const patch = (type, id, attributes) => ({ data: { type, id, attributes } });
 
 const app = (await call('Finding the app', `/apps?filter[bundleId]=${BUNDLE}`)).data?.[0];
 if (!app) fail(`App Store Connect has no app ${BUNDLE} the key can see`);
-console.log(`${app.attributes.name} (${BUNDLE}, ${app.id})`);
+console.log(`${app.attributes.name} (${BUNDLE}, ${app.id}), ${MAC ? 'macOS' : 'iOS'}`);
 
-/** The app's versions for iOS, newest first. */
+/** The app's versions for the platform, newest first. */
 async function versions() {
-  return (await call('Reading the versions', `/apps/${app.id}/appStoreVersions?filter[platform]=IOS&limit=10`)).data ?? [];
+  return (await call('Reading the versions', `/apps/${app.id}/appStoreVersions?filter[platform]=${PLATFORM}&limit=10`)).data ?? [];
 }
-/** The newest builds, newest first. */
+/** The platform's newest builds, newest first: the iOS and macOS apps count builds apart, and may share a number. */
 async function builds() {
-  return (await call('Reading the builds', `/builds?filter[app]=${app.id}&sort=-uploadedDate&limit=10&include=preReleaseVersion`)).data ?? [];
+  return (await call('Reading the builds', `/builds?filter[app]=${app.id}&filter[preReleaseVersion.platform]=${PLATFORM}&sort=-uploadedDate&limit=10&include=preReleaseVersion`)).data ?? [];
 }
 /** @param {any} b */
 const buildVersion = async (b) => (await call('Reading a build\'s version', `/builds/${b.id}/preReleaseVersion`)).data?.attributes?.version;
@@ -196,7 +216,7 @@ async function prepared(make) {
   if (!apply) return null;
   const made = await call('Making the version', '/appStoreVersions', {
     method: 'POST',
-    body: { data: { type: 'appStoreVersions', attributes: { platform: 'IOS', versionString: make, releaseType: 'MANUAL' }, relationships: { app: { data: { type: 'apps', id: app.id } } } } },
+    body: { data: { type: 'appStoreVersions', attributes: { platform: PLATFORM, versionString: make, releaseType: 'MANUAL' }, relationships: { app: { data: { type: 'apps', id: app.id } } } } },
   });
   return made.data;
 }
@@ -204,14 +224,14 @@ async function prepared(make) {
 if (command === 'listing') {
   const only = option('--only');
   if (only && !['texts', 'screenshots', 'all'].includes(only)) fail(`--only "${only}": texts or screenshots`);
-  const dir = join(ROOT, LOCALE);
+  const dir = join(ROOT, FOLDER);
   const files = await readdir(dir).catch(() => fail(`no folder ${dir}`));
   /** @param {string} file @param {number} max */
   const text = async (file, max) => {
     if (!files.includes(file)) return undefined;
     const t = (await readFile(join(dir, file), 'utf8')).trim();
-    if (!t) fail(`${LOCALE}/${file} is empty`);
-    if ([...t].length > max) fail(`${LOCALE}/${file} has ${[...t].length} characters; the App Store takes at most ${max}`);
+    if (!t) fail(`${FOLDER}/${file} is empty`);
+    if ([...t].length > max) fail(`${FOLDER}/${file} has ${[...t].length} characters; the App Store takes at most ${max}`);
     return t;
   };
   // The version being prepared; made, for the newest processed build's
@@ -310,16 +330,16 @@ if (command === 'listing') {
       const names = [];
       for (const [source, most] of sources) {
         const held = (await readdir(join(dir, source))).filter((f) => /\.png$/i.test(f)).sort();
-        if (!from && held.length > most) fail(`${LOCALE}/${source} holds ${held.length} pictures; the App Store takes 1–10`);
+        if (!from && held.length > most) fail(`${FOLDER}/${source} holds ${held.length} pictures; the App Store takes 1–10`);
         // In a set of several folders a picture is named for its folder too: two hold a 01-cover.png.
         for (const file of held.slice(0, most)) names.push({ source, file, name: from ? `${source}-${file}` : file });
       }
-      if (!names.length || names.length > 10) fail(`${LOCALE}/${folder} comes to ${names.length} pictures; the App Store takes 1–10`);
+      if (!names.length || names.length > 10) fail(`${FOLDER}/${folder} comes to ${names.length} pictures; the App Store takes 1–10`);
       const pictures = await Promise.all(
         names.map(async ({ source, file, name }) => {
           const data = await readFile(join(dir, source, file));
           const size = `${data.readUInt32BE(16)}x${data.readUInt32BE(20)}`;
-          if (!sizes.includes(size)) fail(`${LOCALE}/${source}/${file} is ${size}; ${type} takes ${sizes.join(' or ')}`);
+          if (!sizes.includes(size)) fail(`${FOLDER}/${source}/${file} is ${size}; ${type} takes ${sizes.join(' or ')}`);
           return { name, data, md5: createHash('md5').update(data).digest('hex') };
         }),
       );
@@ -385,7 +405,14 @@ if (command === 'build') {
     console.log(`Would choose build ${build.attributes.version} for it`);
     process.exit(0);
   }
-  if (bv !== version.attributes.versionString) fail(`build ${build.attributes.version} is version ${bv}; the version being prepared is ${version.attributes.versionString}`);
+  if (bv !== version.attributes.versionString) {
+    // A version App Store Connect made with a number of its own (a new
+    // platform starts at 1.0) and that has had no build takes the build's.
+    const held = (await call('Reading the version\'s build', `/appStoreVersions/${version.id}/build`)).data;
+    if (held) fail(`build ${build.attributes.version} is version ${bv}; the version being prepared is ${version.attributes.versionString}, with build ${held.attributes.version}`);
+    console.log(`${apply ? 'Renaming' : 'Would rename'} version ${version.attributes.versionString} to ${bv}: it has had no build`);
+    if (apply) await call('Renaming the version', `/appStoreVersions/${version.id}`, { method: 'PATCH', body: patch('appStoreVersions', version.id, { versionString: bv }) });
+  }
   console.log(`${apply ? 'Choosing' : 'Would choose'} build ${build.attributes.version} for version ${bv}`);
   if (apply) await call('Choosing the build', `/appStoreVersions/${version.id}/relationships/build`, { method: 'PATCH', body: { data: { type: 'builds', id: build.id } } });
   process.exit(0);
@@ -403,7 +430,7 @@ if (command === 'submit') {
   if (!apply) process.exit(0);
   if (version.attributes.releaseType !== releaseType) await call('Setting the release', `/appStoreVersions/${version.id}`, { method: 'PATCH', body: patch('appStoreVersions', version.id, { releaseType }) });
   const submission = (
-    await call('Opening a review submission', '/reviewSubmissions', { method: 'POST', body: { data: { type: 'reviewSubmissions', attributes: { platform: 'IOS' }, relationships: { app: { data: { type: 'apps', id: app.id } } } } } })
+    await call('Opening a review submission', '/reviewSubmissions', { method: 'POST', body: { data: { type: 'reviewSubmissions', attributes: { platform: PLATFORM }, relationships: { app: { data: { type: 'apps', id: app.id } } } } } })
   ).data;
   await call('Adding the version', '/reviewSubmissionItems', {
     method: 'POST',
