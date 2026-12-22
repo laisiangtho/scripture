@@ -84,7 +84,8 @@ export function createPlatform() {
     });
   }
 
-  if (!mobile) {
+  // Not a store's build (the Mac App Store's): the store keeps that current.
+  if (!mobile && !native.store) {
     // { current, latest, url, newer, install }: install is whether this copy
     // can replace itself (not a .deb or .rpm; see src-tauri/src/update.rs).
     capabilities.checkUpdate = () => invoke('check_update');

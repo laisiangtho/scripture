@@ -39,10 +39,13 @@ pub struct Checked {
     install: bool,
 }
 
-/// Can this copy replace itself? Not a .deb or .rpm, whose files belong to
-/// the system's package manager; an AppImage is one file the app may swap.
+/// Can this copy replace itself? Not a store's build, which the store keeps
+/// current; not a .deb or .rpm, whose files belong to the system's package
+/// manager; an AppImage is one file the app may swap.
 fn installs_itself() -> bool {
-    if cfg!(target_os = "linux") {
+    if cfg!(feature = "store") {
+        false
+    } else if cfg!(target_os = "linux") {
         std::env::var_os("APPIMAGE").is_some()
     } else {
         true
@@ -51,6 +54,9 @@ fn installs_itself() -> bool {
 
 #[tauri::command]
 pub async fn check_update<R: Runtime>(app: AppHandle<R>, pending: State<'_, Pending>) -> Result<Checked, String> {
+    if cfg!(feature = "store") {
+        return Err("update check: this copy is kept current by the App Store".to_string());
+    }
     let updater = app
         .updater_builder()
         // semver alone calls 26.10.18+2 equal to 26.10.18+1; the app compares

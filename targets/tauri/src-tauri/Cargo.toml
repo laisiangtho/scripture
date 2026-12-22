@@ -15,6 +15,12 @@ publish = false
 name = "lai_siangtho_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+# The Mac App Store's build (app.yml, mac-testflight): the store keeps the app
+# current and starts one copy of it, so the app's own updater and its
+# single-instance socket (in /tmp, outside the sandbox) are left out.
+store = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

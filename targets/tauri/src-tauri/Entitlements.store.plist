@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- What the Mac App Store's build may do inside the sandbox every store app
+     runs in (tauri.macos-store.conf.json): reach the network (translations,
+     the account, sync) and write the one file a reader chooses in a save
+     dialog (commands.rs, save_file). Everything else it keeps is in its own
+     container. Xcode adds the application and team identifiers on export. -->
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
+</dict>
+</plist>

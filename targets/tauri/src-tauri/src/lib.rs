@@ -15,7 +15,7 @@ mod policy;
 #[cfg(desktop)]
 mod update;
 
-use tauri::{Manager, Runtime, WebviewUrl, WebviewWindowBuilder, utils::config::Color};
+use tauri::{Runtime, WebviewUrl, WebviewWindowBuilder, utils::config::Color};
 use url::Url;
 
 /// The dark background the app starts on, so the first paint is not a white flash.
@@ -39,8 +39,10 @@ fn frame() -> Option<&'static str> {
 fn init_script() -> String {
     let frame = frame().map_or("null".to_string(), |f| format!("{f:?}"));
     let mut script = format!(
-        "Object.defineProperty(window, '__LAI_NATIVE__', {{ value: Object.freeze({{ os: {os:?}, frame: {frame} }}) }});",
+        "Object.defineProperty(window, '__LAI_NATIVE__', {{ value: Object.freeze({{ os: {os:?}, frame: {frame}, store: {store} }}) }});",
         os = std::env::consts::OS,
+        // A store's build is kept current by the store (Cargo.toml, `store`).
+        store = cfg!(feature = "store"),
     );
     script.push_str(&scene_script());
     script
@@ -121,18 +123,20 @@ fn main_window<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<()> {
 pub fn run() {
     let builder = tauri::Builder::default();
 
-    #[cfg(desktop)]
+    #[cfg(all(desktop, not(feature = "store")))]
     let builder = builder
         // A second launch brings the open window forward instead of opening
         // another copy over the same library.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            use tauri::Manager;
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
                 let _ = window.set_focus();
             }
         }))
-        .plugin(tauri_plugin_window_state::Builder::new().with_denylist(&[]).skip_initial_state("main").build())
         .plugin(tauri_plugin_updater::Builder::new().build());
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_window_state::Builder::new().with_denylist(&[]).skip_initial_state("main").build());
 
     // Read aloud by the phone itself: Android's speech for its webview, and
     // whole chapters with the screen off on both (plugins/speech).

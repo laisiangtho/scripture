@@ -361,6 +361,32 @@ keeping only `LICENSE` and a `CNAME` if one is added later. A custom domain is
 set by adding that `CNAME` to the site repository by hand; the deploy leaves it
 in place.
 
+## The Mac App Store build
+
+Actions → App → Run workflow with "What to build" set to `mac-testflight`
+builds the macOS app for App Store Connect, where it reaches TestFlight on a
+Mac. It is the desktop app with three differences, none of them in the
+direct download:
+
+| | Direct download (`.dmg`) | Mac App Store |
+|---|---|---|
+| Identifier | `org.laisiangtho.app` | `zotune.willsol.zo.laisiangtho`, the iOS app's, so both are one app in App Store Connect |
+| Sandbox | none | on (`Entitlements.store.plist`): the network, and the one file chosen in a save dialog |
+| Updates | the app's own updater | the store; the updater and the single-instance socket are left out (Cargo feature `store`) |
+
+The two keep separate data on one Mac: the store's build in its sandbox
+container, the download in Application Support.
+
+No certificate or profile is kept: Tauri builds the app signed ad hoc with
+the sandbox's entitlements, the workflow lays an Xcode archive around it,
+and `xcodebuild -exportArchive` signs it and writes the `.pkg` through the
+App Store Connect API key the iOS build uses ("App Store: the API key").
+The build number is the stamped version's last part, as on iOS, so a
+version goes up once.
+
+Before the first run: the macOS platform added to the app in App Store
+Connect.
+
 ## A Mac build to try
 
 Actions → App → Run workflow, on `dev`, with "What to build" set to

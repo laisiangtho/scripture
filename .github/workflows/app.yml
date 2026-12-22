@@ -13,6 +13,12 @@
 #                   no updater files and no release made of it. macOS holds
 #                   back an app downloaded unsigned; docs/releasing.md,
 #                   "A Mac build to try", says how it is let through.
+#   mac-testflight  the macOS app for the Mac App Store: sandboxed, without
+#                   the app's own updater (Cargo.toml, `store`), under the
+#                   iOS app's identifier so both are one app in App Store
+#                   Connect. Tauri builds the app; Xcode signs and uploads
+#                   it through the same API key as the iOS build, from an
+#                   archive made by hand around it.
 #   ios-testflight  the iOS app, signed through the App Store Connect API key
 #                   (secrets APPLE_API_ISSUER, APPLE_API_KEY, APPLE_API_KEY_P8)
 #                   and uploaded to App Store Connect, where it reaches
@@ -36,7 +42,7 @@ on:
       build:
         description: What to build
         type: choice
-        options: [test-apk, test-mac, play-aab, ios-testflight]
+        options: [test-apk, test-mac, play-aab, ios-testflight, mac-testflight]
         default: test-apk
       server:
         description: The site the app signs in to
@@ -293,6 +299,138 @@ jobs:
           name: LaiSiangtho-macos-test
           path: LaiSiangtho-*-test.dmg
           if-no-files-found: error
+
+  mac-store:
+    name: macOS (TestFlight)
+    if: inputs.build == 'mac-testflight'
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      TEAM: AY23P8UZ8P
+      BUNDLE_ID: zotune.willsol.zo.laisiangtho
+    steps:
+      # Xcode signs through this key: it makes the distribution certificate and
+      # profile itself, so none is kept in the repository or its secrets.
+      - name: The App Store Connect API key
+        env:
+          ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          KEY_ID: ${{ secrets.APPLE_API_KEY }}
+          P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          for name in ISSUER KEY_ID P8; do
+            test -n "${!name}" || { echo "::error::A secret is missing: APPLE_API_ISSUER, APPLE_API_KEY and APPLE_API_KEY_P8 are needed (docs/releasing.md, The store builds)"; exit 1; }
+          done
+          grep -q 'BEGIN PRIVATE KEY' <<< "$P8" || { echo "::error::APPLE_API_KEY_P8 is not the .p8 file's text"; exit 1; }
+          dir="$HOME/.appstoreconnect/private_keys"
+          mkdir -p "$dir"
+          printf '%s\n' "$P8" > "$dir/AuthKey_$KEY_ID.p8"
+          {
+            echo "APPLE_API_ISSUER=$ISSUER"
+            echo "APPLE_API_KEY=$KEY_ID"
+            echo "APPLE_API_KEY_PATH=$dir/AuthKey_$KEY_ID.p8"
+          } >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: targets/tauri/src-tauri
+          key: xcode-27-store
+
+      - name: Build
+        # Signed ad hoc with the sandbox's entitlements; Xcode signs it again
+        # for the store below and keeps those entitlements. The build number
+        # is the stamped version's last part, as on iOS.
+        run: |
+          BUILD=$(node -p "require('./package.json').version.split('+')[1]")
+          SHORT=$(node -p "require('./package.json').version.split('+')[0]")
+          node -e '
+            const fs = require("fs");
+            const conf = JSON.parse(fs.readFileSync("targets/tauri/src-tauri/tauri.macos-store.conf.json", "utf8"));
+            conf.bundle.macOS.bundleVersion = process.argv[1];
+            fs.writeFileSync(process.env.RUNNER_TEMP + "/store.conf.json", JSON.stringify(conf));
+          ' "$BUILD"
+          npm run tauri -- build --bundles app --target universal-apple-darwin --features store --config "$RUNNER_TEMP/store.conf.json"
+          { echo "BUILD=$BUILD"; echo "SHORT=$SHORT"; } >> "$GITHUB_ENV"
+
+      - name: An archive around the app
+        # What Xcode's own Archive makes, written by hand: the app under
+        # Products/Applications and a list saying what it is.
+        run: |
+          app="targets/tauri/src-tauri/target/universal-apple-darwin/release/bundle/macos/Lai Siangtho.app"
+          test -d "$app" || { echo "::error::No app was built at $app"; exit 1; }
+          got=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")
+          test "$got" = "$BUNDLE_ID" || { echo "::error::The app's identifier is $got, not $BUNDLE_ID"; exit 1; }
+          codesign -d --entitlements - "$app" 2>/dev/null | grep -q 'com.apple.security.app-sandbox' || { echo "::error::The app was built without the sandbox entitlement"; exit 1; }
+          archive="$RUNNER_TEMP/LaiSiangtho.xcarchive"
+          mkdir -p "$archive/Products/Applications"
+          cp -R "$app" "$archive/Products/Applications/"
+          cat > "$archive/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>ArchiveVersion</key><integer>2</integer>
+            <key>Name</key><string>Lai Siangtho</string>
+            <key>SchemeName</key><string>Lai Siangtho</string>
+            <key>CreationDate</key><date>$(date -u '+%Y-%m-%dT%H:%M:%SZ')</date>
+            <key>ApplicationProperties</key>
+            <dict>
+              <key>ApplicationPath</key><string>Applications/Lai Siangtho.app</string>
+              <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
+              <key>CFBundleShortVersionString</key><string>$SHORT</string>
+              <key>CFBundleVersion</key><string>$BUILD</string>
+              <key>SigningIdentity</key><string>-</string>
+              <key>Team</key><string>$TEAM</string>
+              <key>Architectures</key><array><string>arm64</string><string>x86_64</string></array>
+            </dict>
+          </dict>
+          </plist>
+          EOF
+          plutil -lint "$archive/Info.plist"
+          cat > "$RUNNER_TEMP/export.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>export</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>signingStyle</key><string>automatic</string>
+          </dict>
+          </plist>
+          EOF
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+
+      - name: Sign for the store
+        # Xcode makes the distribution and installer certificates and the
+        # profile through the key, as it does for iOS, and writes a .pkg.
+        run: |
+          xcodebuild -exportArchive \
+            -archivePath "$ARCHIVE" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$APPLE_API_KEY_PATH" \
+            -authenticationKeyID "$APPLE_API_KEY" \
+            -authenticationKeyIssuerID "$APPLE_API_ISSUER"
+          ls -la "$RUNNER_TEMP/export"
+
+      - name: Upload to App Store Connect
+        run: |
+          pkg=$(find "$RUNNER_TEMP/export" -name '*.pkg' | head -n 1)
+          test -n "$pkg" || { echo "::error::Xcode exported no .pkg"; exit 1; }
+          xcrun altool --upload-app --type macos --file "$pkg" --apiKey "$APPLE_API_KEY" --apiIssuer "$APPLE_API_ISSUER"
+      - name: Remove the key
+        if: always()
+        run: rm -rf "$HOME/.appstoreconnect"
 
   ios:
     name: iOS (TestFlight)

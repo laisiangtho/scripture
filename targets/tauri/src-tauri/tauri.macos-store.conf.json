@@ -1,0 +1,11 @@
+{
+  "identifier": "zotune.willsol.zo.laisiangtho",
+  "bundle": {
+    "createUpdaterArtifacts": false,
+    "macOS": {
+      "entitlements": "Entitlements.store.plist",
+      "infoPlist": "Info.store.plist",
+      "signingIdentity": "-"
+    }
+  }
+}
