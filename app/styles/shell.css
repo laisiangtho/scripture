@@ -89,7 +89,7 @@ body[data-motion="off"] *,body[data-motion="off"] *::before,body[data-motion="of
   --bar-gap:6px;       /* breathing room above the tabs; raise this, not bar-h */
   --bar-h:calc(var(--tab-h) + var(--bar-gap));   /* the single top band */
   --wc-w:138px;        /* space the window buttons occupy at the corner */
-  --mac-inset:0px;     /* traffic-light strip, set only on darwin */
+  --mac-inset:0px;     /* what the system keeps above the band (a tablet's clock) */
   --statusbar-h:calc(var(--ui-size) + 11px);
   --reading-width:44rem;
   --speed:.14s;
@@ -241,11 +241,32 @@ body:not([data-phone]) > #app{padding-bottom:env(safe-area-inset-bottom,0px)}
 /* The shell's frame stands inside the page's: the insets are the outer one's,
    once, and the inner fills what is left of it. */
 #app > #app{padding-top:0;flex:1 1 auto;min-height:0;height:auto}
-body[data-platform="darwin"]{--mac-inset:28px}
-body[data-platform="darwin"]::before{
-  content:"";position:fixed;top:0;left:0;right:0;height:28px;z-index:60;
-  background:var(--tabstrip-bg);border-bottom:1px solid var(--border);
-  -webkit-app-region:drag;app-region:drag;
+/* macOS: the system draws no title bar and the app keeps no strip for one.
+   The window's three buttons (the traffic lights) stand over the band's first
+   corner, level with the tabs (lib.rs places them), and the band starts after
+   them: the app's menu first, then the sidebar's tabs or the readings'. The
+   corner under the lights is the ribbon's head, a handle like the rest of the
+   band. In a full-screen window the lights are gone and the corner is empty. */
+body[data-platform="darwin"]{--lights-w:78px;--lights-menu:34px}
+body[data-platform="darwin"] .rib-menu{
+  position:fixed;z-index:47;inset-inline-start:var(--lights-w);
+  top:calc(var(--mac-inset) + var(--bar-gap) + (var(--tab-h) - 30px) / 2);
+}
+body[data-platform="darwin"][data-left="open"] .sidebar.left .side-group:first-child .pane-tabs,
+body[data-platform="darwin"][data-left="shut"] .tabbar{
+  padding-inline-start:calc(var(--lights-w) + var(--lights-menu) - var(--ribbon-w));
+}
+body[data-platform="darwin"][data-ribbon="off"] .rib-head{position:static;width:auto}
+body[data-platform="darwin"][data-ribbon="off"][data-left="open"] .sidebar.left .side-group:first-child .pane-tabs,
+body[data-platform="darwin"][data-ribbon="off"][data-left="shut"] .tabbar{
+  padding-inline-start:calc(var(--lights-w) + var(--lights-menu));
+}
+/* Sidebars as drawers (a narrow window): the readings' band starts after the
+   lights whatever is open, and a drawer's own tabs start under the band. */
+@media (max-width:900px){
+  body[data-platform="darwin"] .tabbar{padding-inline-start:var(--lights-w)!important}
+  body[data-platform="darwin"] .sidebar.left{padding-top:var(--bar-h)}
+  body[data-platform="darwin"] .sidebar.left .side-group:first-child .pane-tabs{padding-inline-start:calc(var(--sheet-inset) + var(--radius-sheet) + var(--radius-flare))!important}
 }
 /* The empty part of the tab strip is the largest stretch of the band, so it
    stays part of the handle; only the tabs themselves are cut out of it. A tab
@@ -1696,7 +1717,7 @@ body.has-drawer .scrim-mobile{opacity:1;pointer-events:auto}
      tabs are what the app looks like, in every layout. */
   .sidebar{
     position:fixed;top:0;bottom:0;z-index:50;box-shadow:var(--shadow-l);
-    /* Its tabs start under the system's bar (a tablet) or the title strip (a Mac). */
+    /* Its tabs start under the system's bar (a tablet). */
     padding-top:var(--mac-inset);
     padding-bottom:calc(var(--gutter) + env(safe-area-inset-bottom,0px));
   }

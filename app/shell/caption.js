@@ -22,8 +22,6 @@ import { L } from './i18n.js';
 const DRAG = '.band-drag, .caption';
 /** What inside those regions is a control of its own (shell.css, `.band-drag button, …`). */
 const NO_DRAG = 'button, input, select, textarea, a, [contenteditable], .tab, .no-drag, [role="button"], [role="tab"]';
-/** The strip macOS's traffic lights sit in (shell.css, `body[data-platform="darwin"]::before`, 28px). */
-const MAC_STRIP = 28;
 
 /**
  * @param {{ buttons: boolean, minimize(): Promise<void>, toggleMaximize(): Promise<void>, close(): Promise<void>,
@@ -36,10 +34,8 @@ export function createCaption(controls) {
   document.addEventListener('mousedown', (event) => {
     if (event.button !== 0) return;
     const target = event.target instanceof Element ? event.target : null;
-    const inStrip = document.body.dataset.platform === 'darwin' && event.clientY < MAC_STRIP
-      && (target === document.body || target === document.documentElement || target?.id === 'app');
     const inBand = target?.closest(DRAG) && !target.closest(NO_DRAG);
-    if (!inStrip && !inBand) return;
+    if (!inBand) return;
     event.preventDefault();
     if (event.detail === 2) controls.toggleMaximize().catch(report);
     else controls.startDragging().catch(report);

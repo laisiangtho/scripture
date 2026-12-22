@@ -210,7 +210,15 @@ newest first.
 
 ### Unreleased
 
-Nothing yet.
+#### Desktop
+
+- **A Mac's window without a strip of its own.** The 28-point strip that
+  stood above the band for the window's three buttons is gone: the buttons
+  stand over the band's first corner, level with the tabs, and the band
+  starts after them with the app's menu, then the sidebar's tabs or the
+  readings'. The corner under them still moves the window. Not yet seen on
+  a Mac: the places are measured in a browser told it is one
+  (`test/e2e/mac.test.mjs`).
 
 ### 26.12.21.275 — 21 December 2026
 

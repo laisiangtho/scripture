@@ -95,7 +95,10 @@ fn main_window<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<()> {
         let builder = builder
             .title_bar_style(tauri::TitleBarStyle::Overlay)
             .hidden_title(true)
-            .traffic_light_position(tauri::LogicalPosition::new(12.0, 12.0));
+            // Level with the tabs of the page's band (shell.css, --bar-gap and
+            // --tab-h: their middle is 21 points down at the default size). The
+            // buttons stand 2 points below the inset given here.
+            .traffic_light_position(tauri::LogicalPosition::new(13.0, 19.0));
         #[cfg(not(target_os = "macos"))]
         let builder = builder.decorations(false);
         builder
