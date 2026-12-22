@@ -5,7 +5,8 @@ and what "done" means, so it can be picked up cold. Items marked **decide**
 need an architecture discussion before any code: they change what the app
 stores, fetches or promises.
 
-Last reviewed at 26.12.21+275 (21 December 2026). Numbers are kept as they
+Last reviewed at 26.12.21+275 (22 December 2026), the version in production on
+Google Play and on the App Store. Numbers are kept as they
 were, so a number said elsewhere still finds its item; what is done is listed
 at the foot.
 
@@ -184,13 +185,14 @@ testaments. In the order suggested.
     does not build for watchOS). The smallest piece worth making is a verse
     of the day on the watch face; after the stores have the first release.
 
-34. **The update from the earlier app, tried on a phone.** The bring-over
-    (`docs/bring-over.md`) has never read a file the Flutter app itself
-    wrote, nor run on a phone. Before the first store release, on iOS and on
-    Android: the earlier app from the store with translations, a highlight, a
-    note and a bookmark, then this app over it from TestFlight or Play's
-    internal track. Later: remove the earlier app's files once a version has
-    gone by.
+34. **The update from the earlier app, watched.** 26.12.21+275 is in the
+    stores in place of the earlier app, so the bring-over
+    (`docs/bring-over.md`) now runs on readers' own phones; it was never
+    tried here on a file the Flutter app itself wrote. To do: one update on
+    an iPhone and one on an Android phone with a highlight, a note and a
+    bookmark made in the earlier app, and a watch on reviews and the Inbox
+    for anything lost. Later: remove the earlier app's files once a version
+    has gone by.
 
 35. **An iOS privacy manifest, if Apple asks.** The iOS app carries no
     `PrivacyInfo.xcprivacy`. App Store Connect scans each upload for the

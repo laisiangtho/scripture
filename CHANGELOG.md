@@ -6,7 +6,8 @@ PWA at laisiangtho.github.io), the desktop (Windows, macOS, Linux) and phones
 Versions are a date and a build number: `26.12.17.231` is build 231, made on
 17 December 2026 (`package.json` keeps it as `26.12.17+231`). The build number
 is one counter for every platform and only goes up; the stores read it as the
-build. Every release on GitHub is tagged `v` plus that version.
+build. Every release on GitHub is tagged `v` plus that version; a release to
+the stores alone has no tag.
 
 The first part lists what the application does. The second lists each release,
 newest first.
@@ -148,6 +149,13 @@ newest first.
   finger, pages turned and taken back by a swipe, Search and the Library as
   whole pages, two translations side by side when the phone is on its side,
   text size by pinching.
+- Coming from the earlier Lai Siangtho, the translations already downloaded
+  and the highlights, notes and bookmarks made in it are brought over on the
+  first start (`docs/bring-over.md`).
+- A folding phone: the place kept as it opens and closes, two readings
+  meeting at the fold or the sidebar and the reading either side of it, a
+  desk on the lower half when it stands half open, and the layout kept
+  clear of what the system keeps of the screen (`docs/fold.md`).
 
 ### Accounts and the website
 
@@ -155,6 +163,8 @@ newest first.
   the `dev` branch), with privacy and contact pages.
 - Sign in with Google, GitHub or Apple; the apps sign in by a code approved on
   the website. An account can be deleted, in the app or on the site.
+- Signed in, everything a reader makes (notes, bookmarks, highlights, plans,
+  projects and the rest) is the same on every device (`docs/sync.md`).
 - Workspace for owners and admins: Members, Inbox, Overview of the app's use
   (counted in Cloudflare Analytics Engine, no Google Analytics), Groups,
   Corrections and site settings.
@@ -189,14 +199,30 @@ newest first.
   permanent link to the newest release, for example
   `https://github.com/laisiangtho/scripture/releases/latest/download/LaiSiangtho.win.x64.exe`.
 
+- The phones' builds go to Google Play and the App Store from the `App`
+  workflow, and are moved between tracks, sent for review and released by
+  one command line in the `Run` workflow (`docs/releasing.md`, "The store
+  builds"); the listings and their pictures are kept in `store/`.
+
 ---
 
 ## Releases
 
 ### Unreleased
 
-Everything since 26.10.18.1, built and tried on beta; not yet released. Newest
-first.
+Nothing yet.
+
+### 26.12.21.275 — 21 December 2026
+
+The first release of this application to phones: in production on Google
+Play and ready for distribution on the App Store on 22 December 2026, in
+place of the earlier Lai Siangtho (1.2.7), whose translations, highlights,
+notes and bookmarks it brings over. Builds on the way to it reached the
+stores from 26.12.10.227 (11 December). laisiangtho.com serves the same
+version from `master`. The desktop installers are not part of this release:
+the newest of those is 26.10.18.1.
+
+Everything since 26.10.18.1, newest first.
 
 #### Reading groups (behind the site switch `groups.enabled`)
 
