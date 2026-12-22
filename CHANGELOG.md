@@ -212,6 +212,9 @@ newest first.
 
 #### Desktop
 
+- The desktop apps carry the Bible-cover icon: the icons kept in the
+  repository for them were still the candle's, which the phones' builds
+  replaced on the way and the desktop's did not.
 - **A build for the Mac App Store.** The desktop app can be built sandboxed
   and without its own updater, under the iOS app's identifier, and sent to
   App Store Connect for TestFlight on a Mac (`docs/releasing.md`, "The Mac
