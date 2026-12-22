@@ -8,6 +8,11 @@
 #                   ANDROID_UPLOAD_ALIAS) and, with "upload", put on the Play
 #                   track asked for (secret GOOGLE_PLAY_ACCOUNT;
 #                   scripts/play-upload.mjs).
+#   test-mac        the macOS app as a disk image, to open on a Mac for
+#                   testing: for Apple silicon and Intel, signed ad hoc, with
+#                   no updater files and no release made of it. macOS holds
+#                   back an app downloaded unsigned; docs/releasing.md,
+#                   "A Mac build to try", says how it is let through.
 #   ios-testflight  the iOS app, signed through the App Store Connect API key
 #                   (secrets APPLE_API_ISSUER, APPLE_API_KEY, APPLE_API_KEY_P8)
 #                   and uploaded to App Store Connect, where it reaches
@@ -31,7 +36,7 @@ on:
       build:
         description: What to build
         type: choice
-        options: [test-apk, play-aab, ios-testflight]
+        options: [test-apk, test-mac, play-aab, ios-testflight]
         default: test-apk
       server:
         description: The site the app signs in to
@@ -253,6 +258,40 @@ jobs:
           path: |
             LaiSiangtho-*-test.apk
             LaiSiangtho-play-*.aab
+          if-no-files-found: error
+
+  mac:
+    name: macOS (test-mac)
+    if: inputs.build == 'test-mac'
+    # The image the iOS build uses: a runner each time it was asked for,
+    # where macos-latest has left jobs waiting (ci.yml, the iOS check).
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: targets/tauri/src-tauri
+      - run: npm ci
+      - name: Build
+        # No updater files: they are signed with the release's key, which a
+        # build to try has no use for.
+        run: npm run tauri -- build --bundles dmg --target universal-apple-darwin --config '{"bundle":{"createUpdaterArtifacts":false}}'
+      - name: Name the disk image
+        run: |
+          VERSION=$(node -p "require('./package.json').version.replace('+', '.')")
+          cp targets/tauri/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg "LaiSiangtho-$VERSION-test.dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LaiSiangtho-macos-test
+          path: LaiSiangtho-*-test.dmg
           if-no-files-found: error
 
   ios:

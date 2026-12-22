@@ -361,6 +361,29 @@ keeping only `LICENSE` and a `CNAME` if one is added later. A custom domain is
 set by adding that `CNAME` to the site repository by hand; the deploy leaves it
 in place.
 
+## A Mac build to try
+
+Actions → App → Run workflow, on `dev`, with "What to build" set to
+`test-mac`, builds the macOS app without releasing anything: one disk image
+for Apple silicon and Intel, kept with the run as the artifact
+`LaiSiangtho-macos-test` (a zip holding `LaiSiangtho-<version>-test.dmg`).
+Nothing is tagged or published, and the installed app's updater is not told
+of it.
+
+The build is signed ad hoc, so macOS holds it back once it has been
+downloaded. To open it:
+
+1. Unzip the artifact, open the disk image and drag Lai Siangtho to
+   Applications.
+2. Open it once; macOS refuses.
+3. System Settings → Privacy & Security → "Lai Siangtho was blocked…" →
+   Open Anyway. Or, in Terminal:
+   `xattr -dr com.apple.quarantine "/Applications/Lai Siangtho.app"`.
+
+It takes the place of an installed Lai Siangtho and keeps its data. A build
+signed with a Developer ID and notarized needs none of this ("Signing
+later").
+
 ## Signing later
 
 - **macOS:** with a Developer ID Application certificate, pass it to the
