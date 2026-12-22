@@ -218,8 +218,7 @@ newest first.
 - **A build for the Mac App Store.** The desktop app can be built sandboxed
   and without its own updater, under the iOS app's identifier, and sent to
   App Store Connect for TestFlight on a Mac (`docs/releasing.md`, "The Mac
-  App Store build"). Not yet run to the end: no macOS runner was to be had
-  on the day it was written.
+  App Store build"). First sent on 22 December 2026 (build 277).
 - A macOS build to try without a release (`test-mac` in the App workflow).
 - **A Mac's window without a strip of its own.** The 28-point strip that
   stood above the band for the window's three buttons is gone: the buttons
